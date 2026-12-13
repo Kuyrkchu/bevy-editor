@@ -884,3 +884,18 @@ fn forma_panel_preview() {
     });
     assert_eq!(ed.saved, ed.p);
 }
+
+#[test]
+fn localized_editor_previews() {
+    for (code, snapshot) in [("en", "English"), ("de", "German"), ("ja", "Japanese")] {
+        locale::preview_language(code);
+        let mut ed = Editor::new(gate_example("Rill Studio"), PathBuf::new(), false);
+        ed.sel = Some(2);
+        ed.plan = true;
+        ed.work.add = Some(default());
+        preview_test::capture(snapshot, |ctx| {
+            ui::draw(ctx, &mut ed);
+        });
+    }
+    locale::preview_language("ru");
+}

@@ -267,6 +267,7 @@ fn show(
     Ok(())
 }
 fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
+    locale::ensure_fonts(ctx);
     let mut root = e::Ui::new(
         ctx.clone(),
         "start".into(),

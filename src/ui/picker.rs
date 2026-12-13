@@ -226,13 +226,15 @@ impl Picker {
                     return !self.folded[k.group];
                 }
                 let hay = format!(
-                    "{} {} {} {:?} {:?} {}",
+                    "{} {} {} {} {:?} {:?} {} {}",
                     k.name,
+                    tr(k.name),
                     k.class,
                     name(k, side),
                     k.role,
                     k.shape,
-                    GROUPS[k.group]
+                    GROUPS[k.group],
+                    tr(GROUPS[k.group])
                 )
                 .to_lowercase();
                 q.split_whitespace().all(|word| hay.contains(word))

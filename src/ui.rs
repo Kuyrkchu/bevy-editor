@@ -708,6 +708,7 @@ fn plan(u: &mut e::Ui, ed: &mut Editor) {
     );
 }
 pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
+    locale::ensure_fonts(ctx);
     if !ed.styled {
         let mut v = e::Visuals::dark();
         v.panel_fill = PANEL;
