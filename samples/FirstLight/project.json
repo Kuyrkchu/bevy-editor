@@ -1,0 +1,428 @@
+{
+  "version": 1,
+  "title": "FirstLight",
+  "start": 0,
+  "scenes": [
+    {
+      "name": "Courtyard",
+      "background": [
+        32,
+        37,
+        46
+      ],
+      "flat": false,
+      "distance": 18.0,
+      "actors": [
+        {
+          "name": "Slate",
+          "shape": "Box",
+          "role": "Decoration",
+          "parent": null,
+          "pos": [
+            0.0,
+            -0.24,
+            0.0
+          ],
+          "size": [
+            16.0,
+            0.46,
+            10.0
+          ],
+          "yaw": 0.0,
+          "tint": [
+            58,
+            79,
+            103
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "name": "Wall",
+          "shape": "Box",
+          "role": "Solid",
+          "parent": null,
+          "pos": [
+            0.0,
+            0.5,
+            5.0
+          ],
+          "size": [
+            16.0,
+            1.0,
+            0.3
+          ],
+          "yaw": 0.0,
+          "tint": [
+            104,
+            141,
+            166
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "name": "Wall",
+          "shape": "Box",
+          "role": "Solid",
+          "parent": null,
+          "pos": [
+            0.0,
+            0.5,
+            -5.0
+          ],
+          "size": [
+            16.0,
+            1.0,
+            0.3
+          ],
+          "yaw": 0.0,
+          "tint": [
+            104,
+            141,
+            166
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "name": "Wall",
+          "shape": "Box",
+          "role": "Solid",
+          "parent": null,
+          "pos": [
+            -8.0,
+            0.5,
+            0.0
+          ],
+          "size": [
+            0.3,
+            1.0,
+            10.0
+          ],
+          "yaw": 0.0,
+          "tint": [
+            104,
+            141,
+            166
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "name": "Wall",
+          "shape": "Box",
+          "role": "Solid",
+          "parent": null,
+          "pos": [
+            8.0,
+            0.5,
+            0.0
+          ],
+          "size": [
+            0.3,
+            1.0,
+            10.0
+          ],
+          "yaw": 0.0,
+          "tint": [
+            104,
+            141,
+            166
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "name": "Wall",
+          "shape": "Box",
+          "role": "Solid",
+          "parent": null,
+          "pos": [
+            -2.0,
+            0.5,
+            -2.0
+          ],
+          "size": [
+            0.65,
+            1.0,
+            5.0
+          ],
+          "yaw": 0.0,
+          "tint": [
+            104,
+            141,
+            166
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "name": "Wall",
+          "shape": "Box",
+          "role": "Solid",
+          "parent": null,
+          "pos": [
+            2.0,
+            0.5,
+            2.0
+          ],
+          "size": [
+            0.65,
+            1.0,
+            5.0
+          ],
+          "yaw": 0.0,
+          "tint": [
+            104,
+            141,
+            166
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "name": "Pilot",
+          "shape": "Sphere",
+          "role": "Player",
+          "parent": null,
+          "pos": [
+            -6.0,
+            0.5,
+            0.0
+          ],
+          "size": [
+            0.9,
+            0.9,
+            0.9
+          ],
+          "yaw": 0.0,
+          "tint": [
+            64,
+            236,
+            206
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "name": "Portal",
+          "shape": "Cylinder",
+          "role": "Exit",
+          "parent": null,
+          "pos": [
+            6.0,
+            0.2,
+            0.0
+          ],
+          "size": [
+            1.4,
+            0.4,
+            1.4
+          ],
+          "yaw": 0.0,
+          "tint": [
+            126,
+            113,
+            238
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "name": "Star",
+          "shape": "Box",
+          "role": "Pickup",
+          "parent": null,
+          "pos": [
+            -5.0,
+            0.65,
+            3.0
+          ],
+          "size": [
+            0.6,
+            0.6,
+            0.6
+          ],
+          "yaw": 0.0,
+          "tint": [
+            255,
+            180,
+            51
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 70.0,
+          "travel": [
+            0.0,
+            0.25,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "name": "Star",
+          "shape": "Box",
+          "role": "Pickup",
+          "parent": null,
+          "pos": [
+            0.0,
+            0.65,
+            -3.0
+          ],
+          "size": [
+            0.6,
+            0.6,
+            0.6
+          ],
+          "yaw": 0.0,
+          "tint": [
+            255,
+            180,
+            51
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 70.0,
+          "travel": [
+            0.0,
+            0.25,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "name": "Star",
+          "shape": "Box",
+          "role": "Pickup",
+          "parent": null,
+          "pos": [
+            5.0,
+            0.65,
+            2.0
+          ],
+          "size": [
+            0.6,
+            0.6,
+            0.6
+          ],
+          "yaw": 0.0,
+          "tint": [
+            255,
+            180,
+            51
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 70.0,
+          "travel": [
+            0.0,
+            0.25,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        }
+      ],
+      "music": ""
+    }
+  ]
+}
