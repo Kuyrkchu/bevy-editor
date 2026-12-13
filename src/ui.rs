@@ -38,6 +38,7 @@ macro_rules! ico {
         )
     };
 }
+#[path = "ui/picker.rs"]
 pub(crate) mod picker;
 pub(crate) fn logo(u: &e::Ui) -> e::Image<'static> {
     ico!(u, "Rill")
@@ -235,7 +236,7 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
                 a.model_animation = None;
                 a.model_move_animation = None;
             }
-            crate::forma_ui::animation_picker(u, &ed.dir, a);
+            super::forma_ui::animation_picker(u, &ed.dir, a);
         } else if !matches!(a.shape, Shape::Group | Shape::Light) {
             files(u, &ed.files, &mut a.file, ".png");
             u.add(e::Slider::new(&mut a.roughness, 0.0..=1.).text(tr("Шероховатость")));
@@ -1488,7 +1489,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     ed.work.palette.toggle();
                     u.close();
                 }
-                crate::locale::selector(u);
+                super::locale::selector(u);
                 let mut stacked = ed.work.stacked();
                 if u.checkbox(&mut stacked, tr("Вертикальная раскладка"))
                     .changed()
