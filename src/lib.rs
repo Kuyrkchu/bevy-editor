@@ -1,0 +1,457 @@
+//! Portable project data and deterministic fixed-step game logic.
+use glam::Vec3;
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+pub type Result<T> = std::result::Result<T, String>;
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Shape {
+    Box,
+    Sphere,
+    Cylinder,
+    Model,
+    Light,
+    Group,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Role {
+    Decoration,
+    Solid,
+    Player,
+    Pickup,
+    Reset,
+    Exit,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Node {
+    pub name: String,
+    pub shape: Shape,
+    pub role: Role,
+    pub parent: Option<usize>,
+    pub pos: Vec3,
+    pub size: Vec3,
+    pub yaw: f32,
+    pub tint: [u8; 3],
+    pub file: String,
+    pub speed: f32,
+    pub spin: f32,
+    pub travel: Vec3,
+    pub period: f32,
+    pub visible: bool,
+    pub roughness: f32,
+    pub metallic: f32,
+}
+impl Node {
+    pub fn new(shape: Shape) -> Self {
+        Self {
+            name: format!("{shape:?}"),
+            shape,
+            role: Role::Decoration,
+            parent: None,
+            pos: Vec3::Y * 0.5,
+            size: Vec3::ONE,
+            yaw: 0.,
+            tint: [160, 182, 214],
+            file: String::new(),
+            speed: 5.,
+            spin: 0.,
+            travel: Vec3::ZERO,
+            period: 3.,
+            visible: true,
+            roughness: 0.68,
+            metallic: 0.,
+        }
+    }
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Scene {
+    pub name: String,
+    pub background: [u8; 3],
+    pub flat: bool,
+    pub distance: f32,
+    pub actors: Vec<Node>,
+    pub music: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Project {
+    pub version: u32,
+    pub title: String,
+    pub start: usize,
+    pub scenes: Vec<Scene>,
+}
+impl Scene {
+    pub fn blank(name: &str) -> Self {
+        Self {
+            name: name.into(),
+            background: [32, 37, 46],
+            flat: false,
+            distance: 18.,
+            actors: vec![],
+            music: String::new(),
+        }
+    }
+    pub fn world(&self, mut i: usize) -> Vec3 {
+        let mut pos = self.actors[i].pos;
+        while let Some(parent) = self.actors[i].parent {
+            pos += self.actors[parent].pos;
+            i = parent
+        }
+        pos
+    }
+    pub fn reparent(&mut self, i: usize, parent: Option<usize>) -> Result<()> {
+        if i >= self.actors.len() || parent.is_some_and(|p| p >= self.actors.len()) {
+            return Err("Unknown node".into());
+        }
+        let mut cur = parent;
+        while let Some(p) = cur {
+            if p == i {
+                return Err("Hierarchy cycle".into());
+            }
+            cur = self.actors[p].parent
+        }
+        self.actors[i].pos = self.world(i) - parent.map_or(Vec3::ZERO, |p| self.world(p));
+        self.actors[i].parent = parent;
+        Ok(())
+    }
+    pub fn remove(&mut self, i: usize) {
+        let parent = self.actors[i].parent;
+        for k in 0..self.actors.len() {
+            if self.actors[k].parent == Some(i) {
+                self.reparent(k, parent).unwrap();
+            }
+        }
+        self.actors.remove(i);
+        for a in &mut self.actors {
+            if let Some(p) = &mut a.parent
+                && *p > i
+            {
+                *p -= 1
+            }
+        }
+    }
+}
+pub fn asset(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || "_.- ".contains(c))
+        && matches!(name.rsplit('.').next(), Some("png" | "glb" | "ogg"))
+}
+impl Project {
+    pub fn template(title: &str, demo: bool) -> Self {
+        let mut s = Scene::blank("Courtyard");
+        let mut add = |name: &str, shape, role, x, y, z, w, h, d, color| {
+            let mut a = Node::new(shape);
+            a.role = role;
+            a.name = name.into();
+            a.pos = Vec3::new(x, y, z);
+            a.size = Vec3::new(w, h, d);
+            a.tint = color;
+            s.actors.push(a)
+        };
+        if demo {
+            add(
+                "Slate",
+                Shape::Box,
+                Role::Decoration,
+                0.,
+                -0.24,
+                0.,
+                16.,
+                0.46,
+                10.,
+                [58, 79, 103],
+            );
+            for (x, z, w, d) in [
+                (0., 5., 16., 0.3),
+                (0., -5., 16., 0.3),
+                (-8., 0., 0.3, 10.),
+                (8., 0., 0.3, 10.),
+                (-2., -2., 0.65, 5.),
+                (2., 2., 0.65, 5.),
+            ] {
+                add(
+                    "Wall",
+                    Shape::Box,
+                    Role::Solid,
+                    x,
+                    0.5,
+                    z,
+                    w,
+                    1.,
+                    d,
+                    [104, 141, 166],
+                );
+            }
+            add(
+                "Pilot",
+                Shape::Sphere,
+                Role::Player,
+                -6.,
+                0.5,
+                0.,
+                0.9,
+                0.9,
+                0.9,
+                [64, 236, 206],
+            );
+            add(
+                "Portal",
+                Shape::Cylinder,
+                Role::Exit,
+                6.,
+                0.2,
+                0.,
+                1.4,
+                0.4,
+                1.4,
+                [126, 113, 238],
+            );
+            for (x, z) in [(-5., 3.), (0., -3.), (5., 2.)] {
+                add(
+                    "Star",
+                    Shape::Box,
+                    Role::Pickup,
+                    x,
+                    0.65,
+                    z,
+                    0.6,
+                    0.6,
+                    0.6,
+                    [255, 180, 51],
+                );
+            }
+            for a in s.actors.iter_mut().filter(|a| a.role == Role::Pickup) {
+                a.spin = 70.;
+                a.travel.y = 0.25;
+            }
+        }
+        Self {
+            version: 1,
+            title: title.into(),
+            scenes: vec![s],
+            start: 0,
+        }
+    }
+    pub fn validate(&self) -> Result<()> {
+        if self.version != 1 || self.start >= self.scenes.len() || self.title.trim().is_empty() {
+            return Err("Invalid project header".into());
+        }
+        for s in &self.scenes {
+            let n = s.actors.len();
+            if n > 4096
+                || !(2.0..=200.).contains(&s.distance)
+                || (!s.music.is_empty() && (!asset(&s.music) || !s.music.ends_with(".ogg")))
+            {
+                return Err("Invalid scene".into());
+            }
+            for (i, a) in s.actors.iter().enumerate() {
+                if !a.pos.is_finite()
+                    || !a.size.is_finite()
+                    || a.size.min_element() <= 0.
+                    || !a.travel.is_finite()
+                    || a.period < 0.05
+                    || !a.period.is_finite()
+                    || !a.yaw.is_finite()
+                    || !a.speed.is_finite()
+                    || !a.spin.is_finite()
+                    || (!a.file.is_empty()
+                        && (!asset(&a.file)
+                            || !a.file.ends_with(if a.shape == Shape::Model {
+                                ".glb"
+                            } else {
+                                ".png"
+                            })))
+                {
+                    return Err(format!("Invalid node {}", a.name));
+                }
+                let mut p = a.parent;
+                for _ in 0..=n {
+                    let Some(k) = p else { break };
+                    if k >= n || k == i {
+                        return Err("Invalid parent".into());
+                    }
+                    p = s.actors[k].parent;
+                }
+                if p.is_some() {
+                    return Err("Invalid tree".into());
+                }
+            }
+        }
+        Ok(())
+    }
+    pub fn load(dir: &Path) -> Result<Self> {
+        let p: Self = serde_json::from_slice(&fs::read(dir.join("project.json")).map_err(err)?)
+            .map_err(err)?;
+        p.validate()?;
+        Ok(p)
+    }
+    pub fn save(&self, dir: &Path) -> Result<()> {
+        self.validate()?;
+        fs::create_dir_all(dir.join("assets")).map_err(err)?;
+        let tmp = dir.join("project.tmp");
+        let bytes = serde_json::to_vec_pretty(self).map_err(err)?;
+        fs::File::create_new(&tmp)
+            .and_then(|mut f| {
+                use std::io::Write;
+                f.write_all(&bytes)?;
+                f.sync_all()
+            })
+            .map_err(err)?;
+        fs::rename(tmp, dir.join("project.json")).map_err(err)
+    }
+    pub fn export(&self, src: &Path, out: &Path, exe: &Path) -> Result<PathBuf> {
+        self.validate()?;
+        let mut files = std::collections::BTreeSet::new();
+        for s in &self.scenes {
+            for file in s
+                .actors
+                .iter()
+                .map(|a| &a.file)
+                .chain([&s.music])
+                .filter(|f| !f.is_empty())
+            {
+                if !src
+                    .join("assets")
+                    .join(file)
+                    .symlink_metadata()
+                    .is_ok_and(|m| m.is_file())
+                {
+                    return Err(format!("Missing asset {file}"));
+                }
+                files.insert(file);
+            }
+        }
+        fs::create_dir(out).map_err(err)?;
+        self.save(out)?;
+        for file in files {
+            fs::copy(src.join("assets").join(file), out.join("assets").join(file)).map_err(err)?;
+        }
+        let dest = out.join(format!("Game{}", std::env::consts::EXE_SUFFIX));
+        fs::copy(exe, &dest).map_err(err)?;
+        fs::write(out.join("run.rill"), b"1").map_err(err)?;
+        Ok(dest)
+    }
+}
+pub fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+#[derive(Clone)]
+pub struct Run {
+    pub scene: Scene,
+    pub original: Scene,
+    pub index: usize,
+    pub time: f32,
+    pub won: bool,
+    pub paused: bool,
+    pub score: usize,
+}
+impl Run {
+    pub fn start(p: &Project, index: usize) -> Self {
+        let original = p.scenes[index].clone();
+        Self {
+            scene: original.clone(),
+            original,
+            index,
+            time: 0.,
+            won: false,
+            paused: false,
+            score: 0,
+        }
+    }
+    pub fn tick(&mut self, p: &Project, input: Vec3) {
+        if self.won || self.paused {
+            return;
+        }
+        let dt = 1. / 60.;
+        self.time += dt;
+        for (a, start) in self.scene.actors.iter_mut().zip(&self.original.actors) {
+            a.yaw = start.yaw + self.time * a.spin;
+            if a.role != Role::Player {
+                a.pos = start.pos + a.travel * (std::f32::consts::TAU * self.time / a.period).sin();
+            }
+        }
+        for i in 0..self.scene.actors.len() {
+            if self.scene.actors[i].role != Role::Player || !self.scene.actors[i].visible {
+                continue;
+            }
+            let speed = self.scene.actors[i].speed;
+            let delta = input.normalize_or_zero() * speed * dt;
+            for k in [0, 2] {
+                let old = self.scene.actors[i].pos[k];
+                self.scene.actors[i].pos[k] += delta[k];
+                if self
+                    .scene
+                    .actors
+                    .iter()
+                    .enumerate()
+                    .any(|(j, a)| a.role == Role::Solid && self.hit(i, j))
+                {
+                    self.scene.actors[i].pos[k] = old
+                }
+            }
+            for j in 0..self.scene.actors.len() {
+                if !self.hit(i, j) {
+                    continue;
+                }
+                match self.scene.actors[j].role {
+                    Role::Pickup => {
+                        self.scene.actors[j].visible = false;
+                        self.score += 1;
+                    }
+                    Role::Reset => {
+                        *self = Self::start(p, self.index);
+                        return;
+                    }
+                    Role::Exit
+                        if !self
+                            .scene
+                            .actors
+                            .iter()
+                            .any(|a| a.visible && a.role == Role::Pickup) =>
+                    {
+                        if self.index + 1 == p.scenes.len() {
+                            self.won = true
+                        } else {
+                            *self = Self::start(p, self.index + 1)
+                        }
+                        return;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    fn hit(&self, i: usize, j: usize) -> bool {
+        let a = &self.scene.actors[i];
+        let b = &self.scene.actors[j];
+        b.visible
+            && (self.scene.world(i) - self.scene.world(j))
+                .abs()
+                .cmplt((a.size + b.size) * 0.5)
+                .all()
+    }
+}
+/// Copy dropped files without replacing another asset with the same name.
+pub fn import_asset(src: &Path, project: &Path) -> Result<String> {
+    let file = src
+        .file_name()
+        .and_then(|f| f.to_str())
+        .filter(|f| asset(f))
+        .ok_or("Нужен файл .glb, .png или .ogg")?;
+    if !src.symlink_metadata().is_ok_and(|m| m.is_file()) {
+        return Err("Expected regular file".into());
+    }
+    let dir = project.join("assets");
+    fs::create_dir_all(&dir).map_err(err)?;
+    let dest = dir.join(file);
+    let mut input = fs::File::open(src).map_err(err)?;
+    let mut output = fs::File::create_new(&dest).map_err(err)?;
+    if let Err(e) = std::io::copy(&mut input, &mut output) {
+        drop(output);
+        let _ = fs::remove_file(dest);
+        return Err(err(e));
+    }
+    Ok(file.into())
+}
