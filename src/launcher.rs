@@ -345,7 +345,7 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                 u.add(ui::bevy_logo(u).fit_to_exact_size(e::vec2(24., 24.)));
                 u.label(R::new("Powered by Bevy").color(MUTED));
             });
-            u.label(R::new("0.8 · independent editor").monospace().color(MUTED));
+            u.label(R::new(concat!(env!("CARGO_PKG_VERSION"), " · independent editor")).monospace().color(MUTED));
             u.add_space(12.);
             crate::locale::selector(u);
             u.add_space(20.);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+
+- Consolidate Rill and Rill Bevy development into one release candidate, retaining hierarchy duplication, Forma, GLB animation, localization and workspace layouts.
+- Derive the displayed editor version from Cargo metadata.
+
 ## 0.8.0
 
 - Rework the default editor layout to match the prototype's left Scene Tree/Properties stack and viewport/Asset Browser, with File/Edit/Build/Window/Help menus, interchangeable side pane types, split controls and saved divider dimensions.

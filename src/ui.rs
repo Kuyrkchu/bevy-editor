@@ -1358,7 +1358,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 }
             });
             u.menu_button(tr("Помощь"), |u| {
-                u.label("Rill 0.8 · Powered by Bevy");
+                u.label(concat!("Rill ", env!("CARGO_PKG_VERSION"), " · Powered by Bevy"));
                 u.hyperlink_to(
                     "Rill documentation",
                     "https://github.com/Kuyrkchu/rill-engine",
@@ -1465,7 +1465,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         .frame(dock(BG))
         .show(&mut root, |u| {
             u.horizontal(|u| {
-                u.colored_label(DIM, "Rill 0.8");
+                u.colored_label(DIM, concat!("Rill ", env!("CARGO_PKG_VERSION")));
                 u.add(bevy_logo(u));
                 u.label("Powered by Bevy");
                 u.separator();

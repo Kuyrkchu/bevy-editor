@@ -1,4 +1,4 @@
-# Rill 0.8 — Powered by Bevy
+# Rill 0.8.1 — Powered by Bevy
 
 ![Bevy engine attribution](icons/Bevy.png) **Powered by Bevy.** Rill is an independent editor, not the official Bevy Editor or endorsed by the Bevy Foundation.
 
@@ -6,6 +6,15 @@
 [![Scout asset](https://github.com/Kuyrkchu/rill-engine/actions/workflows/scout.yml/badge.svg)](https://github.com/Kuyrkchu/rill-engine/actions/workflows/scout.yml)
 
 **Independent open-source game editor and runtime built with Rust, Bevy 0.20.1 and egui.** Rill has a Godot-inspired layout, its own project format, an optional Forma 0.4.6 modeling bridge and GLB animation playback. Early alpha, not a Godot fork.
+
+## Unified project
+
+Rill Engine and the earlier Rill Bevy Engine development track share this repository, executable and project format. The scene hierarchy duplication changes from PR #1 are included in this branch, alongside the 0.7 Forma and GLB animation features, localization and the 0.8 Bevy-inspired editor. Bevy 0.20.1 remains the engine dependency; this is not a separate Bevy fork. See [architecture and integration](docs/Architecture.md).
+
+## What's new in 0.8.1
+
+- Consolidate the editor and runtime development tracks into one candidate for `main`.
+- Use the Cargo package version for editor and launcher version labels.
 
 ## What's new in 0.8
 
