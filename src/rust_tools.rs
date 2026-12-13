@@ -39,6 +39,9 @@ pub struct Panel {
     output: String,
     source: String,
     session: Option<rust_lsp::Session>,
+    line: usize,
+    column: usize,
+    symbol: String,
 }
 
 fn workspace(path: &Path) -> std::result::Result<PathBuf, String> {
@@ -157,6 +160,53 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
         if let Some(session) = &panel.session {
             let (state, diagnostics) = session.snapshot();
             u.label(state);
+            let (ready, pending, answer) = session.query_status();
+            panel.line = panel.line.max(1);
+            panel.column = panel.column.max(1);
+            u.horizontal_wrapped(|u| {
+                u.label("Line");
+                u.add(e::DragValue::new(&mut panel.line).range(1..=262145));
+                u.label("Column");
+                u.add(e::DragValue::new(&mut panel.column).range(1..=262145));
+            });
+            u.weak("One-based positions in the connected source snapshot");
+            u.add(e::TextEdit::singleline(&mut panel.symbol).hint_text("Workspace symbol search"));
+            u.horizontal_wrapped(|u| {
+                for kind in [
+                    rust_queries::Kind::Completion,
+                    rust_queries::Kind::Hover,
+                    rust_queries::Kind::Definition,
+                    rust_queries::Kind::Symbols,
+                ] {
+                    let enabled = ready
+                        && !pending
+                        && (kind == rust_queries::Kind::Symbols || !panel.source.trim().is_empty());
+                    if u.add_enabled(enabled, e::Button::new(kind.label()))
+                        .clicked()
+                    {
+                        let query = rust_queries::Query {
+                            kind,
+                            line: panel.line,
+                            column: panel.column,
+                            symbol: panel.symbol.clone(),
+                        };
+                        if let Err(error) = session.request(query) {
+                            panel.output = error;
+                        }
+                    }
+                }
+            });
+            if pending {
+                u.spinner();
+            }
+            if !answer.is_empty() {
+                e::ScrollArea::vertical()
+                    .id_salt("lsp_query_result")
+                    .max_height(160.)
+                    .show(u, |u| {
+                        u.monospace(answer);
+                    });
+            }
             e::ScrollArea::vertical()
                 .id_salt("lsp_diagnostics")
                 .max_height(160.)
