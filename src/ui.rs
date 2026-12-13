@@ -872,7 +872,10 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     }
     let ctrl = ctx.input(|i| i.modifiers.command);
     use command_palette::Action;
-    if !ed.manager && ed.work.add.is_none() && ctx.input(|i| i.modifiers.command && i.modifiers.shift && i.key_pressed(Key::P)) {
+    if !ed.manager
+        && ed.work.add.is_none()
+        && ctx.input(|i| i.modifiers.command && i.modifiers.shift && i.key_pressed(Key::P))
+    {
         ed.work.palette.toggle();
     }
     let action = command_palette::draw(ctx, &mut ed.work.palette);
@@ -904,8 +907,8 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     if action == Some(Action::AddNode) || (ctrl && !ed.manager && key(Key::A)) {
         ed.work.add = Some(picker::Picker::open(&ed.dir));
     }
-    let mut play = action == Some(Action::Play)
-        || (!editing_nodes && ctx.input(|i| i.key_pressed(Key::F5)));
+    let mut play =
+        action == Some(Action::Play) || (!editing_nodes && ctx.input(|i| i.key_pressed(Key::F5)));
     let mut save = action == Some(Action::Save)
         || (!editing_nodes && ctrl && ctx.input(|i| i.key_pressed(Key::S)));
     let mut undo = ctrl && key(Key::Z);
@@ -972,7 +975,10 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     u.close();
                 }
             });
-            if u.button(tr("Команды")).on_hover_text("Ctrl+Shift+P").clicked() {
+            if u.button(tr("Команды"))
+                .on_hover_text("Ctrl+Shift+P")
+                .clicked()
+            {
                 ed.work.palette.toggle();
             }
             crate::locale::selector(u);
@@ -985,7 +991,8 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     ed.work.reset_layout();
                     u.close();
                 }
-                if u.button(tr("Сбросить все рабочие пространства")).clicked() {
+                if u.button(tr("Сбросить все рабочие пространства")).clicked()
+                {
                     ed.work.reset_all_layouts();
                     u.close();
                 }

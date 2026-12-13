@@ -190,8 +190,8 @@ impl Workbench {
             self.layouts[self.workspace.index()] = Some(self.pane_layout());
             self.workspace = workspace;
         }
-        let layout = self.layouts[workspace.index()]
-            .unwrap_or_else(|| PaneLayout::preset(workspace));
+        let layout =
+            self.layouts[workspace.index()].unwrap_or_else(|| PaneLayout::preset(workspace));
         self.apply_layout(layout);
         self.focus_mode = false;
         self.compact_panel = 0;

@@ -16,19 +16,69 @@ pub enum Action {
 }
 
 const COMMANDS: &[(Action, &str, &str, &str)] = &[
-    (Action::Workspace(Workspace::Scene), "Сцена", "Scene workspace", "Ctrl+1"),
-    (Action::Workspace(Workspace::Modeling), "Моделирование", "Forma modeling workspace", "Ctrl+2"),
-    (Action::Workspace(Workspace::Animation), "Анимация", "Animation workspace", "Ctrl+3"),
-    (Action::Workspace(Workspace::Scripting), "Скрипт", "Scripting workspace", "Ctrl+4"),
-    (Action::Workspace(Workspace::Debug), "Отладка", "Debug workspace", "Ctrl+5"),
+    (
+        Action::Workspace(Workspace::Scene),
+        "Сцена",
+        "Scene workspace",
+        "Ctrl+1",
+    ),
+    (
+        Action::Workspace(Workspace::Modeling),
+        "Моделирование",
+        "Forma modeling workspace",
+        "Ctrl+2",
+    ),
+    (
+        Action::Workspace(Workspace::Animation),
+        "Анимация",
+        "Animation workspace",
+        "Ctrl+3",
+    ),
+    (
+        Action::Workspace(Workspace::Scripting),
+        "Скрипт",
+        "Scripting workspace",
+        "Ctrl+4",
+    ),
+    (
+        Action::Workspace(Workspace::Debug),
+        "Отладка",
+        "Debug workspace",
+        "Ctrl+5",
+    ),
     (Action::Save, "Сохранить проект", "Save project", "Ctrl+S"),
-    (Action::Play, "Запустить текущую сцену", "Run current scene", "F5"),
+    (
+        Action::Play,
+        "Запустить текущую сцену",
+        "Run current scene",
+        "F5",
+    ),
     (Action::AddNode, "Создать узел", "Create node", "Ctrl+A"),
-    (Action::FocusSelection, "Фокус на выбранном узле   F", "Frame selection", "F"),
-    (Action::FocusMode, "Скрыть или вернуть панели   F11", "Toggle focus mode", "F11"),
+    (
+        Action::FocusSelection,
+        "Фокус на выбранном узле   F",
+        "Frame selection",
+        "F",
+    ),
+    (
+        Action::FocusMode,
+        "Скрыть или вернуть панели   F11",
+        "Toggle focus mode",
+        "F11",
+    ),
     (Action::ToggleGrid, "Показать сетку", "Toggle grid", ""),
-    (Action::ToggleSnap, "Привязка к сетке 0,5 м", "Toggle snapping", ""),
-    (Action::ResetLayout, "Сбросить панели", "Reset current workspace layout", ""),
+    (
+        Action::ToggleSnap,
+        "Привязка к сетке 0,5 м",
+        "Toggle snapping",
+        "",
+    ),
+    (
+        Action::ResetLayout,
+        "Сбросить панели",
+        "Reset current workspace layout",
+        "",
+    ),
 ];
 
 #[derive(Default)]
@@ -48,7 +98,10 @@ impl Palette {
 
 fn matches(query: &str, key: &str, english: &str, shortcut: &str) -> bool {
     let haystack = format!("{} {} {} {}", tr(key), key, english, shortcut).to_lowercase();
-    query.to_lowercase().split_whitespace().all(|word| haystack.contains(word))
+    query
+        .to_lowercase()
+        .split_whitespace()
+        .all(|word| haystack.contains(word))
 }
 
 pub fn draw(ctx: &e::Context, palette: &mut Palette) -> Option<Action> {
@@ -93,7 +146,9 @@ pub fn draw(ctx: &e::Context, palette: &mut Palette) -> Option<Action> {
                     } else {
                         format!("{}    ·    {}", tr(key), shortcut)
                     };
-                    if u.add_sized([u.available_width(), 26.], e::Button::new(label)).clicked() {
+                    if u.add_sized([u.available_width(), 26.], e::Button::new(label))
+                        .clicked()
+                    {
                         action = Some(command);
                     }
                 }
@@ -119,9 +174,29 @@ mod tests {
     use super::*;
     #[test]
     fn search_matches_source_english_and_shortcut() {
-        assert!(matches("forma", "Моделирование", "Forma modeling workspace", "Ctrl+2"));
-        assert!(matches("модел", "Моделирование", "Forma modeling workspace", "Ctrl+2"));
-        assert!(matches("ctrl+2", "Моделирование", "Forma modeling workspace", "Ctrl+2"));
-        assert!(!matches("save", "Моделирование", "Forma modeling workspace", "Ctrl+2"));
+        assert!(matches(
+            "forma",
+            "Моделирование",
+            "Forma modeling workspace",
+            "Ctrl+2"
+        ));
+        assert!(matches(
+            "модел",
+            "Моделирование",
+            "Forma modeling workspace",
+            "Ctrl+2"
+        ));
+        assert!(matches(
+            "ctrl+2",
+            "Моделирование",
+            "Forma modeling workspace",
+            "Ctrl+2"
+        ));
+        assert!(!matches(
+            "save",
+            "Моделирование",
+            "Forma modeling workspace",
+            "Ctrl+2"
+        ));
     }
 }
