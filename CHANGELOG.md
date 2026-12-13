@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Add opt-in XY platformer scenes with gravity, moving and one-way platforms, jump buffering, coyote time, checkpoints and camera tracking.
+- Draw solid rectangles, preview free flight and inspect character velocity in the editor.
+- Add the Skyline sample, combined movement and jump replay, and Rhai contact properties.
+
 ## 0.4.0
 
 - Add scene tabs, a searchable child node picker, tree folding, resource browsing and editor icons from Godot 4.8.

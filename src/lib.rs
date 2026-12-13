@@ -1,6 +1,7 @@
 //! Portable project data and deterministic fixed-step game logic.
 mod authoring;
 pub mod godot;
+pub mod platform;
 pub mod scripts;
 pub use authoring::*;
 use glam::Vec3;
@@ -23,6 +24,8 @@ pub enum Shape {
 pub enum Role {
     Decoration,
     Solid,
+    OneWay,
+    Checkpoint,
     Player,
     Pickup,
     Reset,
@@ -104,6 +107,8 @@ impl Node {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Scene {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<platform::Settings>,
     pub name: String,
     pub background: [u8; 3],
     pub flat: bool,
@@ -126,6 +131,7 @@ impl Scene {
     pub fn blank(name: &str) -> Self {
         Self {
             name: name.into(),
+            platform: None,
             background: [32, 37, 46],
             flat: false,
             distance: 18.,
@@ -341,7 +347,8 @@ impl Project {
         for s in self.scenes.iter().chain(&self.prefabs) {
             s.validate_links()?;
             let n = s.actors.len();
-            if n > MAX_SCENE_ACTORS
+            if s.platform.is_some_and(|cfg| !cfg.valid())
+                || n > MAX_SCENE_ACTORS
                 || !(2.0..=200.).contains(&s.distance)
                 || (!s.music.is_empty() && (!asset(&s.music) || !s.music.ends_with(".ogg")))
             {
@@ -450,6 +457,7 @@ pub fn err(e: impl std::fmt::Display) -> String {
 }
 #[derive(Clone)]
 pub struct Run {
+    pub motion: Vec<platform::Motion>,
     pub scripts: scripts::Runtime,
     pub events: usize,
     inside: std::collections::HashSet<usize>,
@@ -465,8 +473,9 @@ pub struct Run {
 impl Run {
     pub fn start(p: &Project, index: usize) -> Self {
         let original = p.scenes[index].clone();
-        Self {
+        let mut run = Self {
             scripts: scripts::Runtime::new(&original),
+            motion: vec![platform::Motion::default(); original.actors.len()],
             events: 0,
             inside: Default::default(),
             clocks: vec![0.; original.actors.len()],
@@ -477,7 +486,9 @@ impl Run {
             won: false,
             paused: false,
             score: 0,
-        }
+        };
+        run.initial_support();
+        run
     }
     pub fn tick(&mut self, p: &Project, input: Vec3) {
         self.tick_action(p, input, false)
@@ -502,6 +513,13 @@ impl Run {
         }
         for i in 0..self.scene.actors.len() {
             if self.scene.actors[i].role != Role::Player || !self.scene.actors[i].visible {
+                continue;
+            }
+            if let Some(cfg) = self.scene.platform {
+                if self.platform_step(i, input.x, held && !self.scripts.held, cfg) {
+                    *self = Self::start(p, self.index);
+                    return;
+                }
                 continue;
             }
             let speed = self.scene.actors[i].speed;
@@ -530,6 +548,11 @@ impl Run {
                     continue;
                 }
                 match self.scene.actors[j].role {
+                    Role::Checkpoint
+                        if self.scene.platform.is_some() && self.motion[i].grounded =>
+                    {
+                        self.motion[i].checkpoint = Some(self.scene.world(i));
+                    }
                     Role::Pickup => {
                         self.scene.actors[j].visible = false;
                         self.score += 1;
@@ -560,13 +583,14 @@ impl Run {
     fn hit(&self, i: usize, j: usize) -> bool {
         let a = &self.scene.actors[i];
         let b = &self.scene.actors[j];
+        let mut d = (self.scene.world(i) - self.scene.world(j)).abs();
+        if self.scene.platform.is_some() {
+            d.z = 0.;
+        }
         b.visible
             && a.mask & b.layer != 0
             && b.mask & a.layer != 0
-            && (self.scene.world(i) - self.scene.world(j))
-                .abs()
-                .cmplt((a.size + b.size) * 0.5)
-                .all()
+            && d.cmplt((a.size + b.size) * 0.5).all()
     }
 }
 /// Copy dropped files without replacing another asset with the same name.

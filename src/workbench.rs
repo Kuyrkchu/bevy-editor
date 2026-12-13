@@ -3,6 +3,9 @@ use e::{Color32 as C, RichText};
 use rill::Button as Bind;
 #[derive(Default)]
 pub struct Workbench {
+    pub brush: bool,
+    pub stroke: Option<Vec3>,
+    pub arcs: bool,
     pub add: Option<String>,
     pub code: bool,
     pub debug: crate::script_ui::Panel,

@@ -57,7 +57,9 @@ pub fn edit(u: &mut e::Ui, ed: &mut Editor) {
                     );
                 });
             u.separator();
-            u.monospace("dt  frame  inside  entered  left  pressed  held  score");
+            u.monospace(
+                "dt  frame  inside  entered  left  pressed  held  score  grounded  landed  vy",
+            );
             u.monospace("state  timer  speed  spin  visible  emit  hint  log");
         });
 }
@@ -156,9 +158,8 @@ fn highlight(ui: &e::Ui, buf: &dyn e::TextBuffer, width: f32) -> std::sync::Arc<
                     C::from_rgb(255, 131, 166)
                 }
                 "state" | "timer" | "dt" | "frame" | "inside" | "entered" | "left" | "pressed"
-                | "held" | "score" | "speed" | "spin" | "visible" | "emit" | "hint" | "log" => {
-                    C::from_rgb(141, 205, 255)
-                }
+                | "grounded" | "landed" | "vy" | "held" | "score" | "speed" | "spin"
+                | "visible" | "emit" | "hint" | "log" => C::from_rgb(141, 205, 255),
                 _ if c.is_ascii_digit() => C::from_rgb(151, 238, 200),
                 _ => C::LIGHT_GRAY,
             }
