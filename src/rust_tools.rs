@@ -9,6 +9,7 @@ enum Tool {
     Version,
     Analyzer,
     Cargo,
+    Format,
 }
 
 impl Tool {
@@ -16,9 +17,15 @@ impl Tool {
         match self {
             Self::Version => ("rust-analyzer", &["--version"]),
             Self::Analyzer => ("rust-analyzer", &["diagnostics", "."]),
+            Self::Format => ("cargo", &["fmt", "--all", "--", "--check"]),
             Self::Cargo => (
                 "cargo",
-                &["check", "--locked", "--message-format=short", "--color=never"],
+                &[
+                    "check",
+                    "--locked",
+                    "--message-format=short",
+                    "--color=never",
+                ],
             ),
         }
     }
@@ -83,8 +90,7 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
         }
         let busy = panel.job.is_some();
         u.label("Cargo workspace directory (not Rhai scripts)");
-        if u
-            .add_enabled(!busy, e::TextEdit::singleline(&mut panel.directory))
+        if u.add_enabled(!busy, e::TextEdit::singleline(&mut panel.directory))
             .changed()
         {
             panel.trusted = false;
@@ -101,9 +107,9 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
                 (Tool::Version, "Analyzer version"),
                 (Tool::Analyzer, "Rust diagnostics"),
                 (Tool::Cargo, "Cargo check"),
+                (Tool::Format, "Format check"),
             ] {
-                if u
-                    .add_enabled(!busy && panel.trusted, e::Button::new(label))
+                if u.add_enabled(!busy && panel.trusted, e::Button::new(label))
                     .clicked()
                 {
                     action = Some(tool);
@@ -121,7 +127,8 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
         }
         if panel.job.is_some() {
             u.spinner();
-            u.ctx().request_repaint_after(std::time::Duration::from_millis(150));
+            u.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(150));
         }
         u.weak("Install separately: rustup component add rust-analyzer rust-src");
         if !panel.output.is_empty() {
@@ -154,5 +161,6 @@ mod tests {
             ("rust-analyzer", &["diagnostics", "."][..])
         );
         assert!(Tool::Cargo.command().1.contains(&"--locked"));
+        assert_eq!(Tool::Format.command().1, &["fmt", "--all", "--", "--check"]);
     }
 }
