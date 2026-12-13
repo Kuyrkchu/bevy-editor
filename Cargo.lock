@@ -4950,7 +4950,7 @@ dependencies = [
 
 [[package]]
 name = "rill"
-version = "0.8.5"
+version = "0.8.9"
 dependencies = [
  "bevy",
  "bevy_egui",

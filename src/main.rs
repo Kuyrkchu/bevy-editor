@@ -10,6 +10,7 @@ mod command_palette;
 mod forma_ui;
 mod launcher;
 mod locale;
+mod studio_ui;
 mod theme;
 use locale::tr;
 mod script_ui;
@@ -326,7 +327,37 @@ fn panels(
     mut contexts: EguiContexts,
     mut ed: ResMut<Editor>,
     mut exit: MessageWriter<AppExit>,
+    nodes: Query<(
+        Entity,
+        &StableNode,
+        &Transform,
+        &Visibility,
+        Option<&Mesh3d>,
+        Option<&MeshMaterial3d<StandardMaterial>>,
+        Option<&PointLight>,
+        Option<&WorldAssetRoot>,
+        Option<&ModelAnimation>,
+    )>,
 ) -> bevy::prelude::Result {
+    let selected = ed.sel.and_then(|i| ed.scene().actors.get(i)).map(|a| a.id);
+    ed.work.ecs = selected.and_then(|id| {
+        nodes.iter().find(|(_, stable, ..)| stable.0 == id).map(
+            |(entity, _, xf, visible, mesh, material, light, root, animation)| {
+                studio_ui::EcsSnapshot {
+                    id,
+                    entity: format!("{entity:?}"),
+                    translation: xf.translation,
+                    scale: xf.scale,
+                    visibility: format!("{visible:?}"),
+                    mesh: mesh.is_some(),
+                    material: material.is_some(),
+                    light: light.is_some(),
+                    world_root: root.is_some(),
+                    animation: animation.is_some(),
+                }
+            },
+        )
+    });
     if ui::draw(contexts.ctx_mut()?, &mut ed) {
         exit.write(AppExit::Success);
     }
@@ -1046,4 +1077,19 @@ fn bevy_asset_preview() {
     assert!(matches!(ed.work.asset_details, Some((_, Ok(_)))));
     assert_eq!(ed.p, ed.saved);
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn studio_previews() {
+    locale::preview_language("en");
+    let mut ed = Editor::new(gate_example("Studio tools"), PathBuf::new(), false);
+    ed.sel = Some(2);
+    ed.plan = true;
+    for (tab, name) in [(9, "Materials"), (10, "ECS"), (11, "Terrain")] {
+        ed.work.tab = tab;
+        preview_test::capture(name, |ctx| {
+            ui::draw(ctx, &mut ed);
+        });
+    }
+    assert_eq!(ed.p, ed.saved);
 }

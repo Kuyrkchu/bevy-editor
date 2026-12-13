@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.9
+
+- Deliver initial 0.8.6 geometry, 0.8.7 materials, 0.8.8 ECS and 0.8.9 terrain tools in one update.
+- Add Forma CSG recipe builder; primitive material presets and clipboard; live selected entity snapshot; bounded heightmap sculpting with stroke undo and static GLB export.
+- Add tests and actual editor layout snapshots.
+
 ## 0.8.5
 
 - Add movement-axis constraints on the existing XY/XZ editing planes and five configurable movement snapping increments, persisted per workspace.

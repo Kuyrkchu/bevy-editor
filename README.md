@@ -1,4 +1,4 @@
-# Bevy Editor 0.8.5 — Independent edition
+# Bevy Editor 0.8.9 — Independent edition
 
 ![Bevy engine attribution](icons/Bevy.png) **Independent game creation tools powered by Bevy.** This community project was formerly named Rill Engine. It is not the official Bevy Editor or an endorsed Bevy Foundation product.
 
@@ -10,6 +10,17 @@
 ## Unified project
 
 Rill Engine and the earlier Rill Bevy Engine development track share this repository, executable and project format. The scene hierarchy duplication changes from PR #1 are included in this branch, alongside the 0.7 Forma and GLB animation features, localization and the 0.8 Bevy-inspired editor. Bevy 0.20.1 remains the engine dependency; this is not a separate Bevy fork. See [architecture and integration](docs/Architecture.md).
+
+## What's new in 0.8.9
+
+Combined first implementations of the 0.8.6–0.8.9 roadmap:
+
+- **Geometry:** parameterized Forma CSG recipes (difference, union, intersection) with editable operand dimensions and offsets.
+- **Materials:** primitive PBR presets, texture selection and copy/apply between nodes.
+- **ECS:** live read-only inspector for the selected entity's actual transform, visibility and supported component presence.
+- **Terrain:** 33×33 editable heightmap, raise/lower/smooth/flatten brushes, stroke undo and native GLB export into the scene.
+
+See [Studio tools](docs/StudioTools.md) for limitations and workflow. These are first-stage tools, not full mesh editing, arbitrary ECS authoring or terrain collision.
 
 ## What's new in 0.8.5
 
