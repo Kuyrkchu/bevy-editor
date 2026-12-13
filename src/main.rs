@@ -99,10 +99,12 @@ impl Editor {
         }
     }
     fn refresh(&mut self) {
+        self.work.asset_details = None;
         self.files = std::fs::read_dir(self.dir.join("assets"))
             .into_iter()
             .flatten()
             .flatten()
+            .filter(|f| f.file_type().is_ok_and(|kind| kind.is_file()))
             .filter_map(|f| f.file_name().into_string().ok())
             .filter(|f| asset(f))
             .collect();
@@ -1012,4 +1014,23 @@ fn bevy_split_preview() {
         ui::draw(ctx, &mut ed);
     });
     assert_eq!(ed.p, ed.saved);
+}
+
+#[test]
+fn bevy_asset_preview() {
+    locale::preview_language("en");
+    let dir = std::env::temp_dir().join(format!("rill-assets-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    image::RgbaImage::new(64, 32)
+        .save(dir.join("assets/Texture.png"))
+        .unwrap();
+    let mut ed = Editor::new(Project::template("Asset Browser", false), dir.clone(), false);
+    ed.work.selected_asset = Some("Texture.png".into());
+    ed.plan = true;
+    preview_test::capture("BevyAssets", |ctx| {
+        ui::draw(ctx, &mut ed);
+    });
+    assert!(matches!(ed.work.asset_details, Some((_, Ok(_)))));
+    assert_eq!(ed.p, ed.saved);
+    std::fs::remove_dir_all(dir).unwrap();
 }

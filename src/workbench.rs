@@ -173,6 +173,8 @@ pub struct Workbench {
     pub bottom_height: f32,
     split_percent: u8,
     pub selected_asset: Option<String>,
+    pub asset_source: String,
+    pub asset_details: Option<(String, rill::Result<rill::asset_info::AssetInfo>)>,
     pub asset_filter: AssetFilter,
     pub asset_descending: bool,
     pub asset_list_view: bool,

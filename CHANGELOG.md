@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.3
+
+- Add direct asset import, selected texture dimensions and model animation metadata.
+- Refresh cached asset details and ignore directories/symlinks in asset discovery.
+- Publish current interface snapshots, including the node picker, on main after successful capture.
+
 ## 0.8.2
 
 - Adopt Bevy Editor (Unofficial Rill edition) display name without changing the existing project format.

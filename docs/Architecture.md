@@ -1,4 +1,4 @@
-# Bevy Editor 0.8.2 — unified Rill architecture
+# Bevy Editor 0.8.3 — unified Rill architecture
 
 There is one Rill project and one executable, not two competing engines. The earlier Rill Bevy Engine work (including [hierarchy duplication PR #1](https://github.com/Kuyrkchu/rill-engine/pull/1)) is already an ancestor of the 0.8 branch.
 

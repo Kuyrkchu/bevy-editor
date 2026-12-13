@@ -1001,6 +1001,30 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
         );
     });
     u.horizontal_wrapped(|u| {
+        u.add(
+            e::TextEdit::singleline(&mut ed.work.asset_source)
+                .hint_text(tr("Путь к файлу"))
+                .desired_width(200.),
+        );
+        if u.add_enabled(
+            !ed.work.asset_source.trim().is_empty() && !ed.dir.as_os_str().is_empty(),
+            e::Button::new(tr("Импортировать")),
+        ).clicked() {
+            let source = PathBuf::from(ed.work.asset_source.trim());
+            match import_asset(&source, &ed.dir) {
+                Ok(name) => {
+                    ed.work.selected_asset = Some(name);
+                    ed.work.asset_source.clear();
+                    ed.work.file_filter.clear();
+                    ed.work.asset_filter = workbench::AssetFilter::All;
+                    ed.info = tr("Готово").into();
+                    ed.refresh();
+                }
+                Err(message) => ed.info = message,
+            }
+        }
+    });
+    u.horizontal_wrapped(|u| {
         use workbench::AssetFilter;
         for (filter, name) in [
             (AssetFilter::All, tr("Все ресурсы")),
@@ -1027,6 +1051,45 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
     }
     u.weak(format!("{} / {}", visible.len(), ed.files.len()));
     let mut add = None;
+    if let Some(file) = ed
+        .work
+        .selected_asset
+        .as_ref()
+        .filter(|f| visible.contains(f))
+        .cloned()
+    {
+        if ed.work.asset_details.as_ref().is_none_or(|(name, _)| name != &file) {
+            ed.work.asset_details = Some((file.clone(), asset_info::inspect(&ed.dir, &file)));
+        }
+        u.horizontal_wrapped(|u| {
+            u.strong(&file);
+            if let Some((_, result)) = &ed.work.asset_details {
+                match result {
+                    Ok(info) => {
+                        u.weak(format!("{:.1} KiB", info.bytes as f64 / 1024.));
+                        match &info.details {
+                            asset_info::Details::Image { width, height } => {
+                                u.label(format!("{width} × {height}"));
+                            }
+                            asset_info::Details::Model { clips } => {
+                                let label = format!("{}: {}", tr("Анимация"), clips.len());
+                                u.label(label).on_hover_text(clips.join("\n"));
+                            }
+                            asset_info::Details::Audio => {
+                                u.label("OGG");
+                            }
+                        }
+                    }
+                    Err(message) => {
+                        u.weak(message);
+                    }
+                }
+            }
+            if u.button(tr("Добавить в сцену")).clicked() {
+                add = Some(file.clone());
+            }
+        });
+    }
     e::ScrollArea::vertical()
         .max_height(u.available_height().max(80.))
         .show(u, |u| {
@@ -1076,27 +1139,11 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
                 u.weak(tr("Нет совпадений"));
             }
         });
-    if let Some(file) = ed
-        .work
-        .selected_asset
-        .as_ref()
-        .filter(|f| visible.contains(f))
-    {
-        u.horizontal_wrapped(|u| {
-            u.label(file);
-            if let Ok(meta) = std::fs::metadata(ed.dir.join("assets").join(file)) {
-                u.weak(format!("{:.1} KiB", meta.len() as f64 / 1024.));
-            }
-            if u.button(tr("Добавить в сцену")).clicked() {
-                add = Some(file.clone());
-            }
-        });
-    }
     if let Some(file) = add {
         let scene = &mut ed.p.scenes[ed.index];
         if file.ends_with(".ogg") {
             scene.music = file;
-        } else if scene.actors.len() < 4096 {
+        } else if scene.actors.len() < 4096 && asset(&file) {
             let mut node = Actor::new(if file.ends_with(".glb") {
                 Shape::Model
             } else {
