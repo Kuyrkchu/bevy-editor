@@ -40,10 +40,40 @@ pub fn inspect(project: &Path, name: &str) -> Result<AssetInfo> {
     })
 }
 
+/// Scene and prefab references to an asset, counted without modifying the project.
+pub fn usage(project: &crate::Project, name: &str) -> usize {
+    if !asset(name) {
+        return 0;
+    }
+    project
+        .scenes
+        .iter()
+        .chain(&project.prefabs)
+        .map(|scene| {
+            scene.actors.iter().filter(|node| node.file == name).count()
+                + usize::from(scene.music == name)
+        })
+        .sum()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn counts_scene_and_prefab_references() {
+        let mut p = crate::Project::template("Usage", false);
+        let mut node = crate::Node::new(crate::Shape::Model);
+        node.file = "Scout.glb".into();
+        p.scenes[0].actors.push(node);
+        p.scenes[0].music = "theme.ogg".into();
+        p.prefabs.push(p.scenes[0].clone());
+        assert_eq!(usage(&p, "Scout.glb"), 2);
+        assert_eq!(usage(&p, "theme.ogg"), 2);
+        assert_eq!(usage(&p, "missing.png"), 0);
+        assert_eq!(usage(&p, "../Scout.glb"), 0);
+    }
 
     #[test]
     fn inspect_png_and_reject_invalid_names() {

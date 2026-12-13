@@ -100,6 +100,7 @@ impl Editor {
     }
     fn refresh(&mut self) {
         self.work.asset_details = None;
+        self.work.asset_clip = None;
         self.files = std::fs::read_dir(self.dir.join("assets"))
             .into_iter()
             .flatten()
@@ -288,7 +289,7 @@ fn main() -> std::result::Result<(), String> {
     let title = if standalone {
         p.title.clone()
     } else {
-        format!("Bevy Editor · {} · Unofficial Rill edition", p.title)
+        format!("Bevy Editor · {} · Unofficial edition", p.title)
     };
     App::new()
         .add_plugins((
@@ -359,7 +360,14 @@ fn maintenance(
             ed.info = match rill::import_asset(path_buf, &ed.dir) {
                 Ok(name) => {
                     ed.refresh();
-                    format!("Добавлен  /  {name}")
+                    ed.work.selected_asset = Some(name.clone());
+                    ed.work.file_filter.clear();
+                    ed.work.asset_filter = workbench::AssetFilter::All;
+                    ed.work.tab = 8;
+                    ed.work.hide_bottom = false;
+                    ed.work.focus_mode = false;
+                    ed.work.code = false;
+                    format!("{}: {name}", tr("Импортировано"))
                 }
                 Err(e) => e,
             };

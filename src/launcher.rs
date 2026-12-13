@@ -229,7 +229,7 @@ pub fn run() -> rill::Result<()> {
         .add_plugins((
             DefaultPlugins.set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: "Bevy Editor · Project Manager · Unofficial Rill edition".into(),
+                    title: "Bevy Editor · Project Manager · Unofficial edition".into(),
                     resolution: (1080, 680).into(),
                     ..default()
                 }),
@@ -338,17 +338,16 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
         .show(&mut root, |u| {
             u.add_space(12.);
             u.horizontal(|u| {
-                u.add(ui::logo(u).fit_to_exact_size(e::vec2(36., 36.)));
+                u.add(ui::bevy_logo(u).fit_to_exact_size(e::vec2(36., 36.)));
                 u.label(R::new("Bevy Editor").strong().size(22.).color(theme::TEXT));
             });
             u.horizontal(|u| {
-                u.add(ui::bevy_logo(u).fit_to_exact_size(e::vec2(24., 24.)));
                 u.label(R::new("Powered by Bevy").color(MUTED));
             });
             u.label(
                 R::new(concat!(
                     env!("CARGO_PKG_VERSION"),
-                    " · Unofficial Rill edition"
+                    " · Unofficial edition"
                 ))
                 .monospace()
                 .color(MUTED),

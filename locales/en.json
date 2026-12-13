@@ -275,5 +275,7 @@
   "Вид 3D": "Viewport 3D",
   "Все ресурсы": "All assets",
   "Список": "List",
-  "Путь к файлу": "File path"
+  "Путь к файлу": "File path",
+  "Использований": "References",
+  "Импортировано": "Imported"
 }
