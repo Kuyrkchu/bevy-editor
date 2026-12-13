@@ -12,6 +12,7 @@ mod graph_ui;
 mod launcher;
 mod locale;
 mod studio_ui;
+mod physics_ui;
 mod theme;
 use locale::tr;
 mod script_ui;
@@ -309,6 +310,7 @@ fn main() -> std::result::Result<(), String> {
                     ..default()
                 }),
             EguiPlugin::default(),
+            avian3d::prelude::PhysicsPlugins::default(),
         ))
         .register_type::<Actor>()
         .insert_resource(Editor::new(p, dir, standalone))
@@ -318,7 +320,7 @@ fn main() -> std::result::Result<(), String> {
             ..default()
         })
         .add_systems(Startup, setup)
-        .add_systems(FixedUpdate, simulate)
+        .add_systems(FixedUpdate, (simulate, physics_ui::clock).chain())
         .add_systems(
             Update,
             (maintenance, camera, render, animate_locomotion).chain(),
@@ -341,12 +343,14 @@ fn panels(
         Option<&PointLight>,
         Option<&WorldAssetRoot>,
         Option<&ModelAnimation>,
+        Option<&avian3d::prelude::RigidBody>,
+        Option<&avian3d::prelude::Collider>,
     )>,
 ) -> bevy::prelude::Result {
     let selected = ed.sel.and_then(|i| ed.scene().actors.get(i)).map(|a| a.id);
     ed.work.ecs = selected.and_then(|id| {
         nodes.iter().find(|(_, stable, ..)| stable.0 == id).map(
-            |(entity, _, xf, visible, mesh, material, light, root, animation)| {
+            |(entity, _, xf, visible, mesh, material, light, root, animation, body, collider)| {
                 studio_ui::EcsSnapshot {
                     id,
                     entity: format!("{entity:?}"),
@@ -358,6 +362,8 @@ fn panels(
                     light: light.is_some(),
                     world_root: root.is_some(),
                     animation: animation.is_some(),
+                    rigid_body: body.map(|b| format!("{b:?}")),
+                    collider: collider.is_some(),
                 }
             },
         )
@@ -468,7 +474,7 @@ fn render(
     mut c: Commands,
     ed: Res<Editor>,
     mut rev: Local<u64>,
-    mut old: Query<(Entity, &Item, &StableNode, &mut Transform, &mut Visibility)>,
+    mut old: Query<(Entity, &Item, &StableNode, &mut Transform, &mut Visibility, Option<&avian3d::prelude::RigidBody>)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
@@ -479,9 +485,11 @@ fn render(
     let preview = ed.preview();
     let s = preview.as_ref().unwrap_or_else(|| ed.scene());
     if *rev == ed.revision {
-        for (_, id, stable, mut xf, mut visible) in &mut old {
+        for (_, id, stable, mut xf, mut visible, body) in &mut old {
             if let Some(a) = s.actors.get(id.0).filter(|a| a.id == stable.0) {
-                *xf = pose(a, s.world(id.0), s.platform.is_some());
+                if body != Some(&avian3d::prelude::RigidBody::Dynamic) {
+                    *xf = pose(a, s.world(id.0), s.platform.is_some());
+                }
                 *visible = if a.visible {
                     Visibility::Inherited
                 } else {
@@ -517,6 +525,9 @@ fn render(
                 Visibility::Hidden
             },
         ));
+        if ed.run.is_some() && a.visible && physics_config::supported(s, i, a.physics.body) {
+            physics_ui::attach(&mut entity, a);
+        }
         match a.shape {
             Shape::Model if !a.file.is_empty() => {
                 entity.insert(WorldAssetRoot(

@@ -12,6 +12,8 @@ pub struct EcsSnapshot {
     pub light: bool,
     pub world_root: bool,
     pub animation: bool,
+    pub rigid_body: Option<String>,
+    pub collider: bool,
 }
 
 pub struct Panel {
@@ -107,12 +109,16 @@ pub fn components(u: &mut e::Ui, ed: &mut Editor) {
             u.monospace(format!("scale: {:?}", snapshot.scale));
         });
         u.label(format!("Visibility: {}", snapshot.visibility));
+        if let Some(body) = &snapshot.rigid_body {
+            u.label(format!("RigidBody: {body}"));
+        }
         for (name, present) in [
             ("Mesh3d", snapshot.mesh),
             ("MeshMaterial3d<StandardMaterial>", snapshot.material),
             ("PointLight", snapshot.light),
             ("WorldAssetRoot", snapshot.world_root),
             ("ModelAnimation", snapshot.animation),
+            ("Collider", snapshot.collider),
         ] {
             if present {
                 u.label(name);
