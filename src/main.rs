@@ -981,6 +981,44 @@ fn isolated_play() {
     assert_eq!(ed.p, ed.saved)
 }
 #[test]
+fn f5_and_escape_start_and_stop_an_isolated_preview() {
+    let mut ed = Editor::new(
+        Project::template("Shortcut smoke", true),
+        PathBuf::new(),
+        false,
+    );
+    let ctx = e::Context::default();
+    for (frame, key) in [e::Key::F5, e::Key::Escape].into_iter().enumerate() {
+        let before = ed.p.clone();
+        let mut output = ctx.run_ui(
+            e::RawInput {
+                screen_rect: Some(e::Rect::from_min_size(e::Pos2::ZERO, e::vec2(1440., 900.))),
+                time: Some(frame as f64 / 60.),
+                events: vec![e::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: e::Modifiers::NONE,
+                }],
+                ..Default::default()
+            },
+            |ui| {
+                ui::draw(ui.ctx(), &mut ed);
+            },
+        );
+        output.textures_delta.clear(); // No renderer consumes these deltas in this test.
+        assert_eq!(ed.p, before);
+        if key == e::Key::F5 {
+            let run = ed.run.as_mut().expect("F5 should start a preview");
+            run.tick(&ed.p, Vec3::X);
+        } else {
+            assert!(ed.run.is_none(), "Escape should return to editing");
+        }
+    }
+    assert_eq!(ed.p, ed.saved);
+}
+#[test]
 fn editor_panels_and_undo() {
     let mut ed = Editor::new(gate_example("Switchyard"), PathBuf::new(), false);
     ed.sel = Some(2);
