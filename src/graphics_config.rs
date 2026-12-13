@@ -181,6 +181,27 @@ mod tests {
     }
 
     #[test]
+    fn export_preserves_game_defaults() {
+        let root = std::env::temp_dir().join(format!("rill-export-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let project_dir = root.join("project");
+        let project = crate::Project::template("Graphics test", false);
+        project.save(&project_dir).unwrap();
+        let s = Settings {
+            vsync: false,
+            upscaler: Upscaler::Fsr,
+            ..Settings::default()
+        };
+        save(&project_dir.join(DEFAULTS_FILE), &s).unwrap();
+        let exe = root.join("test-exe");
+        fs::write(&exe, b"test").unwrap();
+        let out = root.join("export");
+        project.export(&project_dir, &out, &exe).unwrap();
+        assert_eq!(load(&out.join(DEFAULTS_FILE)).unwrap(), s);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn settings_round_trip_and_invalid_file() {
         let root = std::env::temp_dir().join(format!("rill-graphics-{}", uuid::Uuid::new_v4()));
         fs::create_dir(&root).unwrap();
