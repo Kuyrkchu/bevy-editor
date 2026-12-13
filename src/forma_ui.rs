@@ -68,7 +68,9 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
 
     let p = &mut ed.work.forma;
     u.label(tr("Forma-Pipe · локальный движок 3D-моделей"));
-    u.label(tr("Запускайте только доверенный CLI и скрипты. Не нужен для запуска игры."));
+    u.label(tr(
+        "Запускайте только доверенный CLI и скрипты. Не нужен для запуска игры.",
+    ));
     u.horizontal_wrapped(|u| {
         u.label(tr("Исполняемый файл"));
         u.text_edit_singleline(&mut p.program);

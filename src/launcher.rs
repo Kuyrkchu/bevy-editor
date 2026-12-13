@@ -193,7 +193,9 @@ impl Hub {
         std::fs::create_dir_all(self.base.trim()).map_err(err)?;
         if dir.is_dir() {
             if std::fs::read_dir(&dir).map_err(err)?.next().is_some() {
-                return Err(tr("Папка уже занята. Откройте проект или выберите другое имя.").into());
+                return Err(
+                    tr("Папка уже занята. Откройте проект или выберите другое имя.").into(),
+                );
             }
         } else {
             std::fs::create_dir(&dir).map_err(err)?;
@@ -347,7 +349,9 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
             u.add_space(12.);
             crate::locale::selector(u);
             u.add_space(20.);
-            for (i, label) in [tr("Создать"), tr("Открыть"), tr("Шаблоны")].iter().enumerate()
+            for (i, label) in [tr("Создать"), tr("Открыть"), tr("Шаблоны")]
+                .iter()
+                .enumerate()
             {
                 if u.add_sized(
                     [u.available_width(), 40.],
@@ -378,7 +382,9 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                 for (kind, name, desc) in TEMPLATES {
                     if u.add_sized(
                         [u.available_width(), 65.],
-                        e::Button::new(R::new(format!("{}    /    {}", tr(name), tr(desc))).size(15.)),
+                        e::Button::new(
+                            R::new(format!("{}    /    {}", tr(name), tr(desc))).size(15.),
+                        ),
                     )
                     .clicked()
                     {
@@ -405,7 +411,8 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                         .map_or(tr("Пустая сцена"), |t| tr(t.1));
                     u.horizontal(|u| {
                         u.colored_label(ACCENT, selected);
-                        if h.kind != Kind::Empty && u.button(tr("Начать с нуля")).clicked() {
+                        if h.kind != Kind::Empty && u.button(tr("Начать с нуля")).clicked()
+                        {
                             h.kind = Kind::Empty;
                         }
                     });
@@ -420,7 +427,10 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                     });
                     input(u, &mut h.base, tr("Путь к папке"));
                     if h.name.trim().is_empty() {
-                        u.colored_label(MUTED, tr("Папка появится после нажатия «Создать проект»."));
+                        u.colored_label(
+                            MUTED,
+                            tr("Папка появится после нажатия «Создать проект»."),
+                        );
                     } else {
                         u.colored_label(
                             MUTED,

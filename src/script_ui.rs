@@ -51,9 +51,9 @@ pub fn edit(u: &mut e::Ui, ed: &mut Editor) {
                             .id_salt(a.id)
                             .desired_width(width - 32.)
                             .desired_rows((height / 16.) as usize)
-                            .hint_text(
-                                tr("Выберите пример или напишите код. Пустое поле снимает скрипт."),
-                            ),
+                            .hint_text(tr(
+                                "Выберите пример или напишите код. Пустое поле снимает скрипт.",
+                            )),
                     );
                 });
             u.separator();

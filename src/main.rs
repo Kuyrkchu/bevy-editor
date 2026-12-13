@@ -876,7 +876,11 @@ fn transform_modes() {
 
 #[test]
 fn forma_panel_preview() {
-    let mut ed = Editor::new(Project::template("Forma Studio", false), PathBuf::new(), false);
+    let mut ed = Editor::new(
+        Project::template("Forma Studio", false),
+        PathBuf::new(),
+        false,
+    );
     ed.plan = true;
     ed.work.tab = 7;
     preview_test::capture("Forma", |ctx| {

@@ -293,9 +293,9 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
         });
         let mut side = s.platform.is_some();
         if u.checkbox(&mut side, tr("Платформер · XY"))
-            .on_hover_text(
-                tr("В игре гравитация направлена вниз по Y. Глубина Z не участвует в столкновениях."),
-            )
+            .on_hover_text(tr(
+                "В игре гравитация направлена вниз по Y. Глубина Z не участвует в столкновениях.",
+            ))
             .changed()
         {
             s.platform = side.then(platform::Settings::default);
@@ -1055,7 +1055,8 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                                 if ed.work.compact_panel == id { 0 } else { id };
                         }
                     }
-                    if tool(u, ico!(u, "Add"), tr("Создать узел   Ctrl+A"), false, true) {
+                    if tool(u, ico!(u, "Add"), tr("Создать узел   Ctrl+A"), false, true)
+                    {
                         ed.work.add = Some(picker::Picker::open(&ed.dir));
                     }
                 });
@@ -1196,12 +1197,19 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 u.horizontal(|u| {
                     u.add(ico!(u, "Filesystem"));
                     u.strong(tr("Файловая система"));
-                    if tool(u, ico!(u, "Reload"), tr("Обновить список файлов"), false, true)
-                    {
+                    if tool(
+                        u,
+                        ico!(u, "Reload"),
+                        tr("Обновить список файлов"),
+                        false,
+                        true,
+                    ) {
                         ed.refresh();
                     }
                 });
-                u.add(e::TextEdit::singleline(&mut ed.work.file_filter).hint_text(tr("Поиск файлов")));
+                u.add(
+                    e::TextEdit::singleline(&mut ed.work.file_filter).hint_text(tr("Поиск файлов")),
+                );
                 u.horizontal(|u| {
                     u.add(ico!(u, "Folder"));
                     u.label("res://assets/");
@@ -1301,8 +1309,13 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                             ed.p.scenes.push(Scene::blank("Scene"));
                             ed.sel = None;
                         }
-                        if tool(u, ico!(u, "Duplicate"), tr("Создать копию сцены"), false, true)
-                        {
+                        if tool(
+                            u,
+                            ico!(u, "Duplicate"),
+                            tr("Создать копию сцены"),
+                            false,
+                            true,
+                        ) {
                             let mut s = ed.scene().clone();
                             renew(&mut s.actors, false);
                             s.name.push_str(" copy");
@@ -1350,7 +1363,12 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                             Key::Q,
                             tr("Выбрать без перемещения   Q"),
                         ),
-                        (Mode::Move, ico!(u, "ToolMove"), Key::W, tr("Перемещать   W")),
+                        (
+                            Mode::Move,
+                            ico!(u, "ToolMove"),
+                            Key::W,
+                            tr("Перемещать   W"),
+                        ),
                         (
                             Mode::Rotate,
                             ico!(u, "ToolRotate"),
@@ -1385,7 +1403,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                             .on_hover_text(tr("Потяните мышью по сетке. Esc завершает рисование"));
                         u.add(ico!(u, "Path3D"));
                         u.checkbox(&mut ed.work.arcs, tr("Дуга прыжка"))
-                            .on_hover_text(tr("Расчёт для прыжка на полной скорости без препятствий"));
+                            .on_hover_text(tr(
+                                "Расчёт для прыжка на полной скорости без препятствий",
+                            ));
                         if key(Key::Escape) {
                             ed.work.stroke = None;
                             ed.work.brush = false;

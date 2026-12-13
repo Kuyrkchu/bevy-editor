@@ -356,7 +356,9 @@ pub(super) fn dialog(ctx: &e::Context, ed: &mut Editor) {
             u.separator();
             if compact {
                 u.horizontal(|u| {
-                    for (i, t) in [tr("Типы"), tr("Избранное"), tr("Недавние")].iter().enumerate()
+                    for (i, t) in [tr("Типы"), tr("Избранное"), tr("Недавние")]
+                        .iter()
+                        .enumerate()
                     {
                         u.selectable_value(&mut state.page, i, *t);
                     }

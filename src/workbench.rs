@@ -142,7 +142,9 @@ fn prefabs(u: &mut e::Ui, ed: &mut Editor) {
                 Err(m) => ed.info = m,
             }
         }
-        u.label(tr("Независимые копии с дочерними узлами и внутренними связями"));
+        u.label(tr(
+            "Независимые копии с дочерними узлами и внутренними связями",
+        ));
     });
     e::ScrollArea::horizontal().show(u, |u| {
         u.horizontal(|u| {
@@ -346,9 +348,13 @@ fn signals(u: &mut e::Ui, ed: &mut Editor) {
     });
 }
 fn input(u: &mut e::Ui, ed: &mut Editor) {
-    u.label(tr("Назначения клавиш проекта. Занятые клавиши меняются местами."));
+    u.label(tr(
+        "Назначения клавиш проекта. Занятые клавиши меняются местами.",
+    ));
     u.horizontal_wrapped(|u| {
-        for (i, label) in [tr("Вперёд"), tr("Влево"), tr("Назад"), tr("Вправо")].iter().enumerate()
+        for (i, label) in [tr("Вперёд"), tr("Влево"), tr("Назад"), tr("Вправо")]
+            .iter()
+            .enumerate()
         {
             u.label(*label);
             let mut key = ed.p.bindings[i];

@@ -2,11 +2,11 @@
 use bevy_egui::egui as e;
 #[cfg(test)]
 use std::cell::Cell;
-#[cfg(not(test))]
-use std::sync::RwLock;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
+#[cfg(not(test))]
+use std::sync::RwLock;
 
 type Dictionary = BTreeMap<String, String>;
 type Catalogs = BTreeMap<String, Dictionary>;
@@ -88,7 +88,6 @@ fn set_current(language: &'static str) {
 pub fn preview_language(language: &'static str) {
     set_current(language);
 }
-
 
 fn settings_path() -> Option<PathBuf> {
     let dir = std::env::var_os("APPDATA")
@@ -176,7 +175,10 @@ pub fn tr(key: &str) -> &str {
         ];
         data.into_iter()
             .map(|(code, json)| {
-                (code.to_owned(), serde_json::from_str(json).expect("Locale catalog"))
+                (
+                    code.to_owned(),
+                    serde_json::from_str(json).expect("Locale catalog"),
+                )
             })
             .collect()
     });
