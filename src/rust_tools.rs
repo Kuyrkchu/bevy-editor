@@ -42,7 +42,7 @@ pub struct Panel {
     directory: String,
     trusted: bool,
     job: Option<JoinHandle<String>>,
-    output: String,
+    pub(super) output: String,
     source: String,
     session: Option<rust_lsp::Session>,
     line: usize,

@@ -113,6 +113,7 @@ impl Kind {
 #[serde(default)]
 struct Library {
     recent: Vec<PathBuf>,
+    opened: std::collections::BTreeMap<PathBuf, u64>,
     favorites: Vec<PathBuf>,
     base: Option<PathBuf>,
 }
@@ -135,8 +136,11 @@ impl Library {
     }
     fn remember(&mut self, dir: PathBuf) {
         self.recent.retain(|p| p != &dir);
+        self.opened.insert(dir.clone(), now());
         self.recent.insert(0, dir);
         self.recent.truncate(100);
+        self.opened
+            .retain(|p, _| self.recent.contains(p) || self.favorites.contains(p));
     }
 }
 #[derive(Resource)]
@@ -361,7 +365,7 @@ pub fn run() -> rill::Result<()> {
         .add_plugins((
             DefaultPlugins.set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: "Bevy Editor · Project Manager · Unofficial edition".into(),
+                    title: "Bevy Launcher · Community edition".into(),
                     resolution: (1080, 680).into(),
                     ..default()
                 }),
@@ -472,31 +476,35 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
         return None;
     }
 
-    root.spacing_mut().item_spacing = e::vec2(8., 10.);
-    e::Panel::top("brand")
-        .frame(e::Frame::new().fill(theme::PANEL).inner_margin(14))
+    root.spacing_mut().item_spacing = e::vec2(6., 6.);
+    e::Panel::top("skyline")
+        .frame(e::Frame::NONE)
+        .show(&mut root, banner);
+    let slim = ctx.content_rect().width() < 780.;
+    e::Panel::left("launch_navigation")
+        .exact_size(if slim { 54. } else { 182. })
+        .resizable(false)
+        .frame(e::Frame::new().fill(theme::PANEL).inner_margin(8))
         .show(&mut root, |u| {
-            u.horizontal_wrapped(|u| {
-                u.add(ui::logo(u).fit_to_exact_size(e::Vec2::splat(32.)));
-                u.label(R::new("Bevy Editor").size(21.).strong());
-                u.weak(env!("CARGO_PKG_VERSION"));
-                u.separator();
-                for (mode, label) in [(3, "Проекты"), (2, "Шаблоны")] {
-                    if u.selectable_label(h.mode == mode, tr(label)).clicked() {
-                        h.change(mode);
-                    }
+            for (page, label, id) in [
+                (3, "Проекты", 2),
+                (2, "Шаблоны", 3),
+                (4, "Установки", 4),
+                (5, "Ресурсы", 5),
+                (6, "Обучение", 6),
+                (7, "Сообщество", 7),
+            ] {
+                if side_button(u, slim, page == h.mode, id, label) {
+                    h.change(page);
                 }
-                u.with_layout(e::Layout::right_to_left(e::Align::Center), locale::selector);
-            });
-        });
-    e::Panel::bottom("footer")
-        .frame(e::Frame::new().fill(theme::PANEL).inner_margin(9))
-        .show(&mut root, |u| {
-            u.horizontal_wrapped(|u| {
-                u.weak("Powered by Bevy · Unofficial edition");
-                u.separator();
-                u.weak(tr("Перетащите project.json в это окно или укажите путь."));
-            });
+            }
+            u.add_space((u.available_height() - 84.).max(0.));
+            if side_button(u, slim, h.mode == 8, 8, "Настройки") {
+                h.change(8);
+            }
+            if !slim {
+                u.weak(concat!("Bevy Editor  ", env!("CARGO_PKG_VERSION")));
+            }
         });
     if ctx.input(|i| i.key_pressed(e::Key::Escape)) {
         h.change(3);
@@ -504,9 +512,9 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
     e::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(&mut root, |u| {
-            u.add_space(26.);
+            u.add_space(8.);
             let width =
-                (u.available_width() - 36.).clamp(270., if h.mode < 2 { 660. } else { 1050. });
+                (u.available_width() - 18.).clamp(230., if h.mode < 2 { 660. } else { 1900. });
             u.horizontal_top(|u| {
                 u.add_space(((u.available_width() - width) / 2. - 8.).max(0.));
                 u.vertical(|u| {
@@ -524,17 +532,32 @@ fn content(u: &mut e::Ui, h: &mut Hub, width: f32) -> Option<rill::Result<PathBu
             .fill(ACCENT)
             .min_size(e::vec2(130., 34.))
     };
-    if h.mode == 3 {
+    if h.mode >= 4 {
+        extras(u, h);
+    } else if h.mode == 3 {
         u.horizontal_wrapped(|u| {
-            u.label(R::new(tr("Проекты")).size(26.).strong());
-            u.weak(h.projects.len().to_string());
+            let field = u.add_sized(
+                [(width - 300.).clamp(140., 440.), 32.],
+                e::TextEdit::singleline(&mut h.search)
+                    .hint_text(tr("Поиск проектов     Ctrl+F"))
+                    .margin(e::vec2(8., 7.)),
+            );
+            if u.input(|i| i.modifiers.command && i.key_pressed(e::Key::F)) {
+                field.request_focus();
+            }
+            if u.add(e::Button::image(ui::launch_icon(u, 9)).frame(false))
+                .on_hover_text(tr("Обновить"))
+                .clicked()
+            {
+                h.scan();
+            }
             u.with_layout(e::Layout::right_to_left(e::Align::Center), |u| {
-                if u.add(primary(tr("Создать проект"))).clicked() {
+                if u.add(primary(tr("Новый проект"))).clicked() {
                     h.change(0);
                 }
                 if u.add(
                     e::Button::image_and_text(ui::launch_icon(u, 1), tr("Открыть"))
-                        .min_size(e::vec2(110., 34.)),
+                        .min_size(e::vec2(100., 34.)),
                 )
                 .clicked()
                 {
@@ -542,43 +565,52 @@ fn content(u: &mut e::Ui, h: &mut Hub, width: f32) -> Option<rill::Result<PathBu
                 }
             });
         });
-        u.add_space(6.);
-        u.horizontal_wrapped(|u| {
-            let w = (width - 356.).max(140.);
-            u.add_sized(
-                [w, 30.],
-                e::TextEdit::singleline(&mut h.search).hint_text(tr("Поиск по названию или пути")),
-            );
-            u.toggle_value(&mut h.favorites_only, tr("Избранное"));
-            e::ComboBox::from_id_salt("order")
-                .selected_text(if h.alphabetical {
-                    tr("По имени")
-                } else {
-                    tr("Недавние")
-                })
-                .show_ui(u, |u| {
-                    let recent = u.selectable_value(&mut h.alphabetical, false, tr("Недавние"));
-                    let name = u.selectable_value(&mut h.alphabetical, true, tr("По имени"));
-                    if recent.changed() || name.changed() {
+        let wide = width >= 630.;
+        let title_width = if wide {
+            width - 388.
+        } else {
+            (width - 152.).max(82.)
+        };
+        e::Frame::new()
+            .fill(theme::BUTTON)
+            .inner_margin(8)
+            .corner_radius(4)
+            .show(u, |u| {
+                u.set_width(width - 16.);
+                u.horizontal(|u| {
+                    if u.add(e::Button::image(ui::favorite_icon(u)).selected(h.favorites_only))
+                        .on_hover_text(tr("Избранное"))
+                        .clicked()
+                    {
+                        h.favorites_only = !h.favorites_only;
+                    }
+                    if u.add_sized(
+                        [title_width, 22.],
+                        e::Button::new(tr("Проект"))
+                            .frame(false)
+                            .selected(h.alphabetical),
+                    )
+                    .clicked()
+                    {
+                        h.alphabetical = true;
                         h.sort();
                     }
+                    if wide {
+                        u.add_sized([90., 22.], e::Label::new("Bevy"));
+                        if u.add_sized(
+                            [124., 22.],
+                            e::Button::new(tr("Недавние"))
+                                .frame(false)
+                                .selected(!h.alphabetical),
+                        )
+                        .clicked()
+                        {
+                            h.alphabetical = false;
+                            h.sort();
+                        }
+                    }
                 });
-            if u.button(tr("Обновить")).clicked() {
-                h.scan();
-            }
-        });
-        u.horizontal_wrapped(|u| {
-            if u.add(e::Button::image_and_text(
-                ui::launch_icon(u, 1),
-                tr("Выбрать папку"),
-            ))
-            .clicked()
-            {
-                h.browse(PathBuf::from(&h.base));
-            }
-            u.weak(&h.base);
-        });
-        u.separator();
+            });
         let paths: Vec<_> = h
             .projects
             .iter()
@@ -624,14 +656,21 @@ fn content(u: &mut e::Ui, h: &mut Hub, width: f32) -> Option<rill::Result<PathBu
             u.push_id(&path, |u| {
                 e::Frame::new()
                     .fill(theme::PANEL)
-                    .corner_radius(6)
-                    .inner_margin(12)
+                    .corner_radius(4)
+                    .inner_margin(8)
                     .show(u, |u| {
                         u.horizontal(|u| {
                             let pinned = h.library.favorites.contains(&path);
-                            if u.add(e::Button::image(ui::favorite_icon(u)).selected(pinned))
-                                .on_hover_text(tr("Избранное"))
-                                .clicked()
+                            if u.add(
+                                e::Button::image(ui::favorite_icon(u).tint(if pinned {
+                                    C::from_rgb(255, 201, 60)
+                                } else {
+                                    MUTED
+                                }))
+                                .frame(false),
+                            )
+                            .on_hover_text(tr("Избранное"))
+                            .clicked()
                             {
                                 if pinned {
                                     h.library.favorites.retain(|p| p != &path);
@@ -645,15 +684,26 @@ fn content(u: &mut e::Ui, h: &mut Hub, width: f32) -> Option<rill::Result<PathBu
                             }
                             let title = &h.titles[&path];
                             let row = u.vertical(|u| {
-                                u.set_width((width - 205.).max(70.));
-                                u.label(R::new(title).size(17.).strong());
+                                u.set_width(title_width);
+                                u.add(e::Label::new(R::new(title).size(16.).strong()).truncate());
                                 u.add(
                                     e::Label::new(R::new(path.display().to_string()).color(MUTED))
                                         .truncate(),
                                 )
                                 .on_hover_text(path.display().to_string());
                             });
-                            if u.add_sized([105., 32.], e::Button::new(tr("Открыть")))
+                            if wide {
+                                u.add_sized([90., 24.], e::Label::new("0.20.1"))
+                                    .on_hover_text(tr("Версия Bevy в этом редакторе"));
+                                let age = h
+                                    .library
+                                    .opened
+                                    .get(&path)
+                                    .map(|t| elapsed(now().saturating_sub(*t)))
+                                    .unwrap_or_else(|| "—".into());
+                                u.add_sized([124., 24.], e::Label::new(R::new(age).color(MUTED)));
+                            }
+                            if u.add_sized([80., 30.], e::Button::new(tr("Открыть")))
                                 .clicked()
                                 || row.response.interact(e::Sense::click()).double_clicked()
                             {
@@ -664,6 +714,8 @@ fn content(u: &mut e::Ui, h: &mut Hub, width: f32) -> Option<rill::Result<PathBu
                     });
             });
         }
+        u.add_space(6.);
+        folder_row(u, h);
     } else {
         if u.link(tr("Все проекты")).clicked() {
             h.change(3);
@@ -803,8 +855,8 @@ fn start_does_not_create_anything() {
             .unwrap()
             .as_nanos()
     ));
-    let mut h = Hub::new(PathBuf::from("Projects"));
-    h.projects.clear();
+    let mut h = Hub::new(PathBuf::new());
+    h.base = "Projects".into();
     super::preview_test::capture("Launcher", |ctx| {
         draw(ctx, &mut h);
     });
@@ -862,7 +914,8 @@ fn projects_are_searchable_pinned_and_sorted() {
     hub.search.clear();
     assert!(!hub.matches(&b));
     hub.favorites_only = false;
-    let mut preview = Hub::new(PathBuf::from("Projects"));
+    let mut preview = Hub::new(PathBuf::new());
+    preview.base = "Projects".into();
     preview.projects = vec![
         "Projects/Aurora".into(),
         "Projects/Skyline".into(),
@@ -875,6 +928,9 @@ fn projects_are_searchable_pinned_and_sorted() {
         );
     }
     preview.library.favorites.push(preview.projects[0].clone());
+    for (p, age) in preview.projects.iter().zip([900, 7200, 172800]) {
+        preview.library.opened.insert(p.clone(), now() - age);
+    }
     super::preview_test::sized("ProjectList", 1080, 680, |ctx| {
         draw(ctx, &mut preview);
     });
@@ -882,4 +938,250 @@ fn projects_are_searchable_pinned_and_sorted() {
     hub.flat = true;
     assert!(Project::load(&hub.create().unwrap()).unwrap().scenes[0].flat);
     std::fs::remove_dir_all(root).unwrap();
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+fn elapsed(seconds: u64) -> String {
+    let (n, unit) = match seconds {
+        0..=59 => return tr("Только что").into(),
+        60..=3599 => (seconds / 60, "мин назад"),
+        3600..=86399 => (seconds / 3600, "ч назад"),
+        _ => (seconds / 86400, "дн назад"),
+    };
+    format!("{} {}", n, tr(unit))
+}
+fn side_button(u: &mut e::Ui, slim: bool, on: bool, id: usize, label: &str) -> bool {
+    let icon = ui::launch_icon(u, id);
+    let button = if slim {
+        e::Button::image(icon)
+    } else {
+        e::Button::image_and_text(icon, tr(label))
+    };
+    u.add_sized(
+        [u.available_width(), 32.],
+        button.selected(on).frame_when_inactive(on),
+    )
+    .on_hover_text(tr(label))
+    .clicked()
+}
+fn folder_row(u: &mut e::Ui, h: &mut Hub) {
+    u.horizontal_wrapped(|u| {
+        if u.add(e::Button::image_and_text(
+            ui::launch_icon(u, 1),
+            tr("Выбрать папку"),
+        ))
+        .clicked()
+        {
+            h.browse(PathBuf::from(&h.base));
+        }
+        u.weak(&h.base);
+    });
+}
+fn extras(u: &mut e::Ui, h: &mut Hub) {
+    u.add_space(10.);
+    u.heading(tr([
+        "Установки",
+        "Ресурсы",
+        "Обучение",
+        "Сообщество",
+        "Настройки",
+    ][h.mode - 4]));
+    u.separator();
+    let repo = "https://github.com/Kuyrkchu/bevy-editor";
+    match h.mode {
+        4 => {
+            u.strong(concat!(
+                "Bevy Editor ",
+                env!("CARGO_PKG_VERSION"),
+                "   ·   Bevy 0.20.1"
+            ));
+            if let Ok(path) = std::env::current_exe() {
+                u.monospace(path.display().to_string());
+            }
+            u.hyperlink_to(tr("Выпуски на GitHub"), format!("{repo}/releases"));
+        }
+        5 => {
+            u.weak(tr("Папки ресурсов ваших проектов"));
+            if h.projects.is_empty() {
+                u.weak(tr("Начните с нового проекта"));
+            }
+            for dir in &h.projects {
+                let folder = dir.join("assets");
+                if u.button(&h.titles[dir])
+                    .on_hover_text(tr("Копировать путь"))
+                    .clicked()
+                {
+                    u.ctx().copy_text(folder.display().to_string());
+                    h.info = tr("Путь скопирован").into();
+                }
+                u.weak(folder.display().to_string());
+            }
+        }
+        6 => {
+            u.hyperlink_to(
+                tr("Документация редактора"),
+                format!("{repo}#getting-started"),
+            );
+            u.hyperlink_to("Bevy Book", "https://bevy.org/learn/");
+            if u.button(tr("Шаблоны")).clicked() {
+                h.change(2);
+            }
+            u.label(tr(
+                "СКМ  Орбита    Shift + СКМ  Панорама    ПКМ + WASD  Полёт    F  Фокус",
+            ));
+        }
+        7 => {
+            u.hyperlink_to("GitHub", repo);
+            u.hyperlink_to(tr("Сообщить об ошибке"), format!("{repo}/issues"));
+            u.hyperlink_to("Bevy Community", "https://bevy.org/community/");
+        }
+        _ => {
+            locale::selector(u);
+            u.strong(tr("Родительская папка"));
+            folder_row(u, h);
+            if u.button(tr("Сохранить")).clicked() {
+                h.library.base = Some(PathBuf::from(&h.base));
+                h.info = h
+                    .library
+                    .save()
+                    .err()
+                    .unwrap_or_else(|| tr("Сохранено").into());
+            }
+            u.weak("Powered by Bevy · Unofficial edition");
+        }
+    }
+}
+
+// Dusk panorama drawn in the launcher's own coordinate space.
+fn banner(u: &mut e::Ui) {
+    let height = (u.ctx().content_rect().height() * 0.185).clamp(72., 160.);
+    let (rect, _) = u.allocate_exact_size(e::vec2(u.available_width(), height), e::Sense::hover());
+    let p = u.painter_at(rect);
+    let pos = |x: f32, y: f32| rect.min + e::vec2(x * rect.width(), y * height);
+    for j in 0..96 {
+        let t = j as f32 / 96.;
+        let a = 1. - (t - 0.64).abs() * 1.35;
+        let color = C::from_rgb(
+            (50. + 200. * a) as u8,
+            (74. + 113. * a) as u8,
+            (123. + 23. * a) as u8,
+        );
+        p.rect_filled(
+            e::Rect::from_min_max(pos(0., t), pos(1., t + 0.02)),
+            0.,
+            color,
+        );
+    }
+    let sun = pos(0.68, 0.42);
+    for i in (1..=12).rev() {
+        p.circle_filled(
+            sun,
+            height * (0.2 + i as f32 * 0.026),
+            C::from_rgba_unmultiplied(255, 211, 150, 9),
+        );
+    }
+    p.circle_filled(sun, height * 0.196, C::from_rgb(255, 236, 191));
+    let mut random = 4567_u32;
+    let mut noise = || {
+        random = random.wrapping_mul(1664525).wrapping_add(1013904223);
+        (random >> 16) as f32 / 65536.
+    };
+    for (k, color) in [
+        C::from_rgb(130, 100, 119),
+        C::from_rgb(84, 79, 107),
+        C::from_rgb(47, 54, 77),
+        C::from_rgb(23, 30, 46),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let n = if k < 2 { 100 } else { 380 };
+        let ridge = |x: f32| {
+            0.57 + 0.12 * k as f32 - (x - 0.66).abs() * 1.25
+                + (x * 19. + k as f32 * 1.6).sin() * 0.074
+                + (x * 46.).sin() * 0.03
+        };
+        let mut mesh = e::Mesh::default();
+        for j in 0..=n {
+            let x = j as f32 / n as f32;
+            let y = ridge(x) + noise() * 0.03;
+            let point = pos(x, y);
+            mesh.colored_vertex(point, color);
+            mesh.colored_vertex(e::pos2(point.x, rect.bottom()), color);
+            if j > 0 {
+                let v = j * 2;
+                mesh.add_triangle(v - 2, v - 1, v);
+                mesh.add_triangle(v, v - 1, v + 1);
+            }
+        }
+        p.add(mesh);
+        if k >= 2 {
+            let mut forest = e::Mesh::default();
+            for _ in 0..360 {
+                let x = noise();
+                let point = pos(x, ridge(x) + 0.04);
+                let h = height * (0.05 + noise().powi(3) * 0.20) * (x - 0.66).abs().min(0.5) * 3.;
+                if h < 4. {
+                    continue;
+                }
+                for level in 0..3 {
+                    let fraction = level as f32 / 3.;
+                    let base = point - e::vec2(0., h * fraction);
+                    let w = h * (0.18 - 0.10 * fraction);
+                    let v = forest.vertices.len() as u32;
+                    forest.colored_vertex(base - e::vec2(0., h * 0.52), color);
+                    forest.colored_vertex(base + e::vec2(w, 0.), color);
+                    forest.colored_vertex(base - e::vec2(w, 0.), color);
+                    forest.add_triangle(v, v + 1, v + 2);
+                }
+            }
+            p.add(forest);
+        }
+    }
+    let size = height * 0.55;
+    let at = rect.left_center() + e::vec2(24., 0.);
+    ui::logo(u).paint_at(
+        u,
+        e::Rect::from_center_size(at + e::vec2(size * 0.5, 0.), e::Vec2::splat(size)),
+    );
+    p.text(
+        at + e::vec2(size + 9., 0.),
+        e::Align2::LEFT_CENTER,
+        "BEVY",
+        e::FontId::proportional(size * 0.92),
+        C::WHITE,
+    );
+    p.text(
+        rect.right_bottom() - e::vec2(14., 8.),
+        e::Align2::RIGHT_BOTTOM,
+        "Bevy Launcher   /   Community",
+        e::FontId::proportional(12.),
+        C::WHITE,
+    );
+}
+
+#[test]
+fn legacy_hub_and_recent_times() {
+    let old: Library = serde_json::from_str(r#"{"recent":["old"],"favorites":["old"]}"#).unwrap();
+    assert!(old.opened.is_empty());
+    assert_eq!(old.favorites.len(), 1);
+    let mut hub = Hub::new(PathBuf::new());
+    hub.library = old;
+    hub.library.remember("new".into());
+    assert!(hub.library.opened.contains_key(Path::new("new")));
+    let stored = serde_json::to_string(&hub.library).unwrap();
+    let loaded: Library = serde_json::from_str(&stored).unwrap();
+    assert_eq!(loaded.opened, hub.library.opened);
+    assert_eq!(elapsed(59), tr("Только что"));
+    for mode in 4..=8 {
+        hub.change(mode);
+        super::preview_test::sized(&format!("Hub{mode}"), 850, 600, |ctx| {
+            draw(ctx, &mut hub);
+        });
+    }
 }

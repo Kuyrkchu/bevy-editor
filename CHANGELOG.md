@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.3 desktop preview
+
+- New launcher panorama, navigation rail, recent timestamps and project search shortcut.
+- Switch between Bevy, Classic and Left dock presets. Search, pin and fold inspector components.
+- Add Avian bodies and Hanabi emitters through the inspector, start paused, and inspect recent messages in Output.
+
 ## 0.11.2 desktop preview
 
 - Publish Windows x64, Debian, Fedora, Arch Linux and NixOS packages alongside the portable Linux executable.

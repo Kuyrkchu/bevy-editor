@@ -13,3 +13,9 @@ Only controls backed by this runtime are offered. The input map covers the four 
 ## Verification · 2026-12-13
 
 110 tests passed locally on Linux with the locked dependencies. The editor and native game example built. Standalone CLI checks covered blank project creation, FirstLight export and validation, and a Skyline simulation that reached the goal. The screenshots use CPU rendering of egui. A compositor and a GPU were unavailable. Desktop testing should cover mouse locking and release on focus loss, HiDPI picking, window icons, opening projects in a second process and fullscreen display changes on Linux and Windows.
+
+## 0.11.3 desktop follow-up
+
+The new shell takes interaction references from [Bevy Experimental Editor](https://github.com/jbuehler23/bevy_experimental_editor), [Bevy Editor Prototypes](https://github.com/bevyengine/bevy_editor_prototypes) and [the editor overview](https://rinoxide.substack.com/p/bevys-fifth-birthday-the-editor). The launcher landscape is drawn in egui. No external launcher binaries are required. The installation page shows the current installation. The asset page copies local project asset paths. Recent timestamps are recorded for projects opened from this launcher, and older entries show a dash. The Bevy column shows the current runtime version.
+
+116 local tests passed, including component filtering, pin order, legacy project history and launcher layouts. The current component menu supports supported Avian bodies and Hanabi emitters. Custom ECS component generation remains a separate Rust tool.

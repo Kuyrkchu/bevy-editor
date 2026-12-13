@@ -1,4 +1,4 @@
-# Bevy Editor — 0.11.2 development preview
+# Bevy Editor — 0.11.3 development preview
 
 ![Bevy engine attribution](icons/Bevy.png)
 
@@ -13,17 +13,19 @@
 
 ![Scene viewport and orientation widget](docs/screenshots/Navigation.png)
 
-[Download 0.11.2 for Windows, Fedora, Debian, Arch or NixOS](https://github.com/Kuyrkchu/bevy-editor/releases/tag/v0.11.2) · [Installation](docs/releases/v0.11.2.md)
+[Download 0.11.3 for Windows, Fedora, Debian, Arch or NixOS](https://github.com/Kuyrkchu/bevy-editor/releases/tag/v0.11.3) · [Installation](docs/releases/v0.11.3.md)
 
 ### Desktop UI preview
 
-The Scene workspace puts the node tree above a resizable file browser, with the inspector on the right and a collapsed tool strip below. Existing custom layouts are preserved. In the Scene workspace use Window → Reset panels to adopt the new layout.
+![Launcher with sample projects](docs/screenshots/ProjectList.png)
+
+The Bevy layout stacks the scene tree and component inspector on the right. Choose Classic for a left tree and a right inspector, or Left dock to stack both on the left. Existing layouts are preserved. In older projects, choose Layout → Bevy to try the new preset. Search component names, pin sections and add a supported rigid body or emitter from the inspector.
 
 [Projects](docs/screenshots/ProjectList.png) · [New project](docs/screenshots/NewProject.png) · [Project settings](docs/screenshots/ProjectSettings.png)
 
 The launcher opens the project list with persistent favorites, recent folders and search. Select an empty 2D or 3D scene, or explicitly choose a template. **Project → Project manager** opens the same launcher in a new window. **Project → Project settings** includes a searchable list of categories for the title, start scene, scene settings, display and keyboard bindings. F10 goes directly to display settings. Save writes the current project, including pending edits. Cancel discards the dialog draft.
 
-The lower panel has four fixed groups. Select a group to restore its last tool, then click a tool to open it. Click the active tool again to collapse the panel.
+The lower panel exposes Assets, Output, Diagnostics and Animation. Click + to choose from all 17 tools inside the dock. Click the active tab to collapse the panel. Output includes recent editor status messages and the last Rust tool output.
 
 | 3D viewport | Control |
 | --- | --- |

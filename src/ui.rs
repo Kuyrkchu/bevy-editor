@@ -53,6 +53,13 @@ pub(crate) fn launch_icon(u: &e::Ui, i: usize) -> e::Image<'static> {
     match i {
         0 => ico!(u, "Add"),
         1 => ico!(u, "Folder"),
+        3 => ico!(u, "PackedScene"),
+        4 => ico!(u, "Bevy"),
+        5 => ico!(u, "Filesystem"),
+        6 => ico!(u, "Script"),
+        7 => ico!(u, "Signals"),
+        8 => ico!(u, "EditorInspector"),
+        9 => ico!(u, "Reload"),
         _ => ico!(u, "ProjectList"),
     }
 }
@@ -73,6 +80,7 @@ pub(crate) fn tab_icon(u: &e::Ui, i: usize) -> e::Image<'static> {
         13 => ico!(u, "AnimationPlayer"),
         14 => ico!(u, "BoxMesh"),
         15 => ico!(u, "AnimationPlayer"),
+        16 => ico!(u, "Script"),
         _ => ico!(u, "StatusSuccess"),
     }
 }
@@ -112,15 +120,24 @@ fn title(u: &mut e::Ui, t: &str) {
 }
 fn xyz(u: &mut e::Ui, label: &str, v: &mut Vec3, min: f32) {
     u.label(label);
+    let field = ((u.available_width() - 2. * u.spacing().item_spacing.x) / 3.).max(40.);
     u.horizontal(|u| {
         for (i, key) in ["X ", "Y ", "Z "].iter().enumerate() {
-            u.add_sized(
-                [77., 23.],
+            let response = u.add_sized(
+                [field, 23.],
                 e::DragValue::new(&mut v[i])
                     .range(min..=999.)
                     .speed(0.05)
                     .prefix(*key),
             );
+            let color = [
+                C::from_rgb(233, 105, 117),
+                C::from_rgb(143, 202, 99),
+                C::from_rgb(96, 159, 236),
+            ][i];
+            let line = response.rect.shrink(2.);
+            u.painter()
+                .line_segment([line.left_top(), line.left_bottom()], (2., color));
         }
     });
 }
@@ -139,6 +156,234 @@ fn files(u: &mut e::Ui, list: &[String], file: &mut String, ext: &str) {
             }
         });
 }
+const CARDS: [(&str, &str); 6] = [
+    (
+        "Трансформация",
+        "transform position scale rotation xyz размер позиция угол",
+    ),
+    (
+        "Отображение",
+        "mesh material texture tint color модель материал цвет",
+    ),
+    (
+        "Поведение",
+        "role collision layers speed роль скорость слой",
+    ),
+    ("Анимация", "animation spin period амплитуда период"),
+    ("Физика 3D", "avian rigid body collider friction трение"),
+    ("Частицы", "particles hanabi emitter эмиттер"),
+];
+fn component_order(filter: &str, pinned: [bool; 6]) -> Vec<usize> {
+    let query = filter.trim().to_lowercase();
+    let mut ids: Vec<_> = (0..6)
+        .filter(|&i| {
+            let (title, words) = CARDS[i];
+            format!("{} {title} {words}", tr(title))
+                .to_lowercase()
+                .contains(&query)
+        })
+        .collect();
+    ids.sort_by_key(|&id| !pinned[id]);
+    ids
+}
+fn component_cards(u: &mut e::Ui, ed: &mut Editor, i: usize) {
+    use physics_config::Body;
+    let scene = &ed.p.scenes[ed.index];
+    let emitter = scene.actors[i].particles.is_some();
+    let physics = scene.actors[i].physics.body != Body::Disabled;
+    let static_ok = physics_config::supported(scene, i, Body::Static);
+    let dynamic_ok = physics_config::supported(scene, i, Body::Dynamic);
+    let platform = scene.platform.is_some();
+    u.menu_button(tr("+ Добавить компонент"), |u| {
+        for (body, label, ok) in [
+            (Body::Static, "Avian · Static", static_ok),
+            (Body::Dynamic, "Avian · Dynamic", dynamic_ok),
+        ] {
+            if u.add_enabled(ok && !physics, e::Button::new(label))
+                .on_hover_text(tr("Физика доступна для подходящих корневых 3D-примитивов."))
+                .clicked()
+            {
+                ed.p.scenes[ed.index].actors[i].physics.body = body;
+                ed.work.folded[4] = false;
+                ed.work.component_filter.clear();
+                u.close();
+            }
+        }
+        if u.add_enabled(!emitter, e::Button::new("Hanabi · GPU"))
+            .clicked()
+        {
+            ed.p.scenes[ed.index].actors[i].particles = Some(default());
+            ed.work.folded[5] = false;
+            ed.work.component_filter.clear();
+            u.close();
+        }
+    });
+    let mut shown = false;
+    for id in component_order(&ed.work.component_filter, ed.work.pinned) {
+        if (id == 4 && !physics) || (id == 5 && !emitter) {
+            continue;
+        }
+        shown = true;
+        u.push_id(("component", id), |u| {
+            e::Frame::new()
+                .fill(BG)
+                .corner_radius(5)
+                .inner_margin(6)
+                .show(u, |u| {
+                    u.set_width(u.available_width());
+                    u.horizontal(|u| {
+                        let arrow = if ed.work.folded[id] {
+                            ico!(u, "GuiTreeArrowRight")
+                        } else {
+                            ico!(u, "GuiTreeArrowDown")
+                        };
+                        if u.add(e::Button::image_and_text(arrow, tr(CARDS[id].0)).frame(false))
+                            .clicked()
+                        {
+                            ed.work.folded[id] = !ed.work.folded[id];
+                        }
+                        u.with_layout(e::Layout::right_to_left(e::Align::Center), |u| {
+                            if tool(
+                                u,
+                                ico!(u, "Pin"),
+                                tr("Закрепить сверху"),
+                                ed.work.pinned[id],
+                                true,
+                            ) {
+                                ed.work.pinned[id] = !ed.work.pinned[id];
+                            }
+                        });
+                    });
+                    if ed.work.folded[id] {
+                        return;
+                    }
+                    u.separator();
+                    if id == 4 {
+                        physics_ui::draw(u, ed);
+                        return;
+                    }
+                    if id == 5 {
+                        particle_ui::draw(u, ed);
+                        return;
+                    }
+                    let a = &mut ed.p.scenes[ed.index].actors[i];
+                    match id {
+                        0 => {
+                            xyz(u, tr("Позиция"), &mut a.pos, -999.);
+                            xyz(u, tr("Размер"), &mut a.size, 0.01);
+                            u.add(e::Slider::new(&mut a.yaw, -180.0..=180.).text(
+                                if platform && a.shape == Shape::Sprite {
+                                    tr("Угол Z")
+                                } else {
+                                    tr("Угол Y")
+                                },
+                            ));
+                        }
+                        1 => {
+                            u.horizontal(|u| {
+                                u.color_edit_button_srgb(&mut a.tint);
+                                u.label(format!("{:?}", a.shape));
+                            });
+                            if a.shape == Shape::Model {
+                                let old_file = a.file.clone();
+                                files(u, &ed.files, &mut a.file, ".glb");
+                                if old_file != a.file {
+                                    a.model_animation = None;
+                                    a.model_move_animation = None;
+                                }
+                                super::forma_ui::animation_picker(u, &ed.dir, a);
+                            } else if !matches!(a.shape, Shape::Group | Shape::Light) {
+                                files(u, &ed.files, &mut a.file, ".png");
+                                u.add(
+                                    e::Slider::new(&mut a.roughness, 0.0..=1.)
+                                        .text(tr("Шероховатость")),
+                                );
+                                u.add(e::Slider::new(&mut a.metallic, 0.0..=1.).text(tr("Металл")));
+                            }
+                        }
+                        2 => {
+                            e::ComboBox::from_id_salt("role")
+                                .selected_text(format!("{:?}", a.role))
+                                .show_ui(u, |u| {
+                                    for (v, t) in [
+                                        (Role::Decoration, tr("Декорация")),
+                                        (Role::Solid, tr("Преграда")),
+                                        (Role::Player, tr("Игрок • WASD")),
+                                        (Role::Pickup, tr("Предмет")),
+                                        (Role::Exit, tr("Переход")),
+                                        (Role::Reset, tr("Перезапуск")),
+                                    ] {
+                                        u.selectable_value(&mut a.role, v, t);
+                                    }
+                                });
+                            if platform {
+                                u.horizontal(|u| {
+                                    u.selectable_value(&mut a.role, Role::OneWay, tr("Сквозная"))
+                                        .on_hover_text(tr("Можно запрыгнуть снизу"));
+                                    u.selectable_value(
+                                        &mut a.role,
+                                        Role::Checkpoint,
+                                        tr("Чекпоинт"),
+                                    )
+                                    .on_hover_text(tr(
+                                        "Возврат после падения. Активируется на земле",
+                                    ));
+                                });
+                            }
+                            if a.role == Role::Player {
+                                u.add(e::Slider::new(&mut a.speed, 0.0..=16.).text(tr("Скорость")));
+                            }
+                            u.collapsing(tr("Слои столкновений"), |u| {
+                                for (name, bits) in
+                                    [(tr("Слой"), &mut a.layer), (tr("Маска"), &mut a.mask)]
+                                {
+                                    u.label(name);
+                                    u.horizontal_wrapped(|u| {
+                                        for n in 0..8 {
+                                            let bit = 1 << n;
+                                            if u.selectable_label(
+                                                *bits & bit != 0,
+                                                (n + 1).to_string(),
+                                            )
+                                            .clicked()
+                                            {
+                                                *bits ^= bit;
+                                            }
+                                        }
+                                    });
+                                }
+                            });
+                        }
+                        3 => {
+                            u.add(
+                                e::Slider::new(&mut a.spin, -360.0..=360.).text(tr("Градусы / с")),
+                            );
+                            if a.role != Role::Player {
+                                xyz(u, tr("Амплитуда"), &mut a.travel, -999.);
+                                u.add(
+                                    e::Slider::new(&mut a.period, 0.1..=16.).text(tr("Период, с")),
+                                );
+                            }
+                        }
+                        _ => unreachable!(),
+                    }
+                });
+        });
+        u.add_space(3.);
+    }
+    if !shown {
+        u.weak(tr("Ничего не найдено"));
+    }
+}
+#[test]
+fn filter_pins_only_matching_cards() {
+    assert_eq!(component_order("xyz", [false; 6]), vec![0]);
+    assert_eq!(component_order("трение", [false; 6]), vec![4]);
+    assert_eq!(
+        component_order("", [false, true, false, true, false, false]),
+        vec![1, 3, 0, 2, 4, 5]
+    );
+}
 fn inspector(u: &mut e::Ui, ed: &mut Editor) {
     u.horizontal(|u| {
         u.add(ico!(u, "EditorInspector"));
@@ -154,6 +399,13 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
         }
     });
     u.separator();
+    if ed.sel.is_some() {
+        u.add(
+            e::TextEdit::singleline(&mut ed.work.component_filter)
+                .hint_text(tr("Поиск компонентов"))
+                .desired_width(f32::INFINITY),
+        );
+    }
     let s = &mut ed.p.scenes[ed.index];
     if let Some(i) = ed.sel {
         let mut parent = s.actors[i].parent;
@@ -178,81 +430,7 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
         u.collapsing(tr("Идентификатор"), |u| {
             u.monospace(a.id.to_string());
         });
-        title(u, tr("ТРАНСФОРМАЦИЯ"));
-        xyz(u, tr("Позиция"), &mut a.pos, -999.);
-        xyz(u, tr("Размер"), &mut a.size, 0.01);
-        u.add(e::Slider::new(&mut a.yaw, -180.0..=180.).text(
-            if s.platform.is_some() && a.shape == Shape::Sprite {
-                tr("Угол Z")
-            } else {
-                tr("Угол Y")
-            },
-        ));
-        title(u, tr("ОТОБРАЖЕНИЕ"));
-        u.horizontal(|u| {
-            u.color_edit_button_srgb(&mut a.tint);
-            u.label(format!("{:?}", a.shape));
-        });
-        if a.shape == Shape::Model {
-            let old_file = a.file.clone();
-            files(u, &ed.files, &mut a.file, ".glb");
-            if old_file != a.file {
-                a.model_animation = None;
-                a.model_move_animation = None;
-            }
-            super::forma_ui::animation_picker(u, &ed.dir, a);
-        } else if !matches!(a.shape, Shape::Group | Shape::Light) {
-            files(u, &ed.files, &mut a.file, ".png");
-            u.add(e::Slider::new(&mut a.roughness, 0.0..=1.).text(tr("Шероховатость")));
-            u.add(e::Slider::new(&mut a.metallic, 0.0..=1.).text(tr("Металл")));
-        }
-        title(u, tr("ПОВЕДЕНИЕ"));
-        e::ComboBox::from_id_salt("role")
-            .selected_text(format!("{:?}", a.role))
-            .show_ui(u, |u| {
-                for (v, t) in [
-                    (Role::Decoration, tr("Декорация")),
-                    (Role::Solid, tr("Преграда")),
-                    (Role::Player, tr("Игрок • WASD")),
-                    (Role::Pickup, tr("Предмет")),
-                    (Role::Exit, tr("Переход")),
-                    (Role::Reset, tr("Перезапуск")),
-                ] {
-                    u.selectable_value(&mut a.role, v, t);
-                }
-            });
-        if s.platform.is_some() {
-            u.horizontal(|u| {
-                u.selectable_value(&mut a.role, Role::OneWay, tr("Сквозная"))
-                    .on_hover_text(tr("Можно запрыгнуть снизу"));
-                u.selectable_value(&mut a.role, Role::Checkpoint, tr("Чекпоинт"))
-                    .on_hover_text(tr("Возврат после падения. Активируется на земле"));
-            });
-        }
-        if a.role == Role::Player {
-            u.add(e::Slider::new(&mut a.speed, 0.0..=16.).text(tr("Скорость")));
-        }
-        u.collapsing(tr("Слои столкновений"), |u| {
-            for (name, bits) in [(tr("Слой"), &mut a.layer), (tr("Маска"), &mut a.mask)] {
-                u.label(name);
-                u.horizontal_wrapped(|u| {
-                    for n in 0..8 {
-                        let bit = 1 << n;
-                        if u.selectable_label(*bits & bit != 0, (n + 1).to_string())
-                            .clicked()
-                        {
-                            *bits ^= bit;
-                        }
-                    }
-                });
-            }
-        });
-        title(u, tr("АНИМАЦИЯ"));
-        u.add(e::Slider::new(&mut a.spin, -360.0..=360.).text(tr("Градусы / с")));
-        if a.role != Role::Player {
-            xyz(u, tr("Амплитуда"), &mut a.travel, -999.);
-            u.add(e::Slider::new(&mut a.period, 0.1..=16.).text(tr("Период, с")));
-        }
+        component_cards(u, ed, i);
     } else {
         title(u, tr("ПРОЕКТ"));
         u.text_edit_singleline(&mut ed.p.title);
@@ -708,7 +886,11 @@ fn hierarchy(u: &mut e::Ui, ed: &mut Editor) {
         }
     });
     u.separator();
-    u.add(e::TextEdit::singleline(&mut ed.search).hint_text(tr("Фильтр по имени")));
+    u.add(
+        e::TextEdit::singleline(&mut ed.search)
+            .hint_text(tr("Фильтр по имени"))
+            .desired_width(f32::INFINITY),
+    );
     if u.add(
         e::Button::image_and_text(ico!(u, "Node"), &ed.scene().name).selected(ed.sel.is_none()),
     )
@@ -1378,6 +1560,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     if action == Some(Action::AddNode) || (ctrl && !ed.manager && key(Key::A)) {
         ed.work.add = Some(picker::Picker::open(&ed.dir));
     }
+    let mut paused_start = false;
     let mut play =
         action == Some(Action::Play) || (!editing_nodes && ctx.input(|i| i.key_pressed(Key::F5)));
     let mut save = action == Some(Action::Save)
@@ -1530,8 +1713,19 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 );
                 u.hyperlink_to("Bevy Engine", "https://bevy.org");
             });
+            if !narrow && !ed.work.focus_mode {
+                u.separator();
+                workbench::workspaces(u, ed);
+            }
             u.with_layout(e::Layout::right_to_left(e::Align::Center), |u| {
-                u.add(e::Label::new(&ed.p.title).truncate());
+                u.add(
+                    e::Label::new(if ed.p == ed.saved {
+                        ed.p.title.clone()
+                    } else {
+                        format!("{} *", ed.p.title)
+                    })
+                    .truncate(),
+                );
             });
         });
     });
@@ -1586,35 +1780,55 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     ) {
                         ed.work.focus_mode = !ed.work.focus_mode;
                     }
+                    paused_start = tool(u, ico!(u, "Pause"), tr("Запустить на паузе"), false, true);
+                    play |= paused_start;
                     play |= u
-                        .add(e::Button::image_and_text(ico!(u, "Play"), "F5"))
+                        .add(
+                            e::Button::image_and_text(ico!(u, "Play"), "F5")
+                                .fill(C::from_rgb(28, 114, 74)),
+                        )
                         .on_hover_text(tr("Запустить текущую сцену"))
                         .clicked();
                     save |= u
                         .add(e::Button::image(ico!(u, "Save")))
                         .on_hover_text(tr("Сохранить проект"))
                         .clicked();
-                    if !narrow && u.available_width() > 30. {
-                        u.add(
-                            e::Label::new(
-                                R::new(format!(
-                                    "{}{}",
-                                    ed.p.title,
-                                    if ed.p != ed.saved { " *" } else { "" }
-                                ))
-                                .color(DIM),
-                            )
-                            .truncate(),
-                        )
-                        .on_hover_text(&ed.p.title);
+                    if !narrow {
+                        e::ComboBox::from_id_salt("dock_layout")
+                            .selected_text(tr("Раскладка"))
+                            .show_ui(u, |u| {
+                                for (name, stack, right) in [
+                                    ("Bevy", true, true),
+                                    ("Классическая", false, false),
+                                    ("Слева", true, false),
+                                ] {
+                                    if u.selectable_label(
+                                        ed.work.stacked() == stack && ed.work.swap_docks == right,
+                                        tr(name),
+                                    )
+                                    .clicked()
+                                    {
+                                        ed.work.set_stacked(stack);
+                                        ed.work.swap_docks = right;
+                                        ed.work.hide_inspector = false;
+                                        ed.work.hide_tree = false;
+                                        ed.work.hide_bottom = !stack;
+                                        ed.work.set_pane_kind(true, workbench::PaneKind::Hierarchy);
+                                        ed.work
+                                            .set_pane_kind(false, workbench::PaneKind::Properties);
+                                    }
+                                }
+                            });
                     }
                 });
             });
         });
-    if !ed.work.focus_mode {
+    if narrow && !ed.work.focus_mode {
         e::Panel::top("workspaces")
-            .frame(dock(BG))
-            .show(&mut root, |u| workbench::workspaces(u, ed));
+            .frame(bar())
+            .show(&mut root, |u| {
+                u.horizontal_wrapped(|u| workbench::workspaces(u, ed));
+            });
     }
     if undo || redo {
         ed.history(undo);
@@ -1737,17 +1951,6 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     e::Panel::top("scenes_bar")
         .frame(dock(PANEL))
         .show(&mut root, |u| {
-            u.horizontal(|u| {
-                let (pic, name) = if ed.work.code {
-                    (ico!(u, "Script"), tr("Скрипт"))
-                } else if ed.plan {
-                    (ico!(u, "2D"), tr("Вид 2D"))
-                } else {
-                    (ico!(u, "3D"), tr("Вид 3D"))
-                };
-                u.add(pic);
-                u.strong(name);
-            });
             e::ScrollArea::horizontal()
                 .id_salt("scenes")
                 .auto_shrink([false, true])
@@ -2072,7 +2275,16 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         ed.info = message;
     }
     if !ed.manager && play {
-        ed.play()
+        ed.play();
+        if paused_start && let Some(r) = &mut ed.run {
+            r.paused = true;
+        }
+    }
+    if !ed.info.is_empty() && ed.work.messages.back() != Some(&ed.info) {
+        if ed.work.messages.len() >= 200 {
+            ed.work.messages.pop_front();
+        }
+        ed.work.messages.push_back(ed.info.clone());
     }
     false
 }

@@ -271,11 +271,7 @@ fn settings_roundtrip() {
 }
 #[test]
 fn desktop_previews() {
-    let mut ed = Editor::new(
-        Project::template("Game", false),
-        PathBuf::from("Projects/Game"),
-        false,
-    );
+    let mut ed = Editor::new(Project::template("Game", false), PathBuf::new(), false);
     super::preview_test::capture("Navigation", |ctx| {
         ui::draw(ctx, &mut ed);
     });

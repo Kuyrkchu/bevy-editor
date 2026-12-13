@@ -195,17 +195,22 @@ impl PaneLayout {
     fn preset(workspace: Workspace) -> Self {
         Self {
             files_pane: workspace == Workspace::Modeling,
-            stacked: (workspace == Workspace::Scene).then_some(false),
-            hide_bottom: workspace == Workspace::Scene,
+            stacked: (workspace == Workspace::Scene).then_some(true),
+            swap_docks: workspace == Workspace::Scene,
             split_percent: if workspace == Workspace::Scene {
-                60
+                37
             } else {
                 40
             },
             primary_width: if workspace == Workspace::Scene {
-                246
+                320
             } else {
                 288
+            },
+            bottom_height: if workspace == Workspace::Scene {
+                190
+            } else {
+                245
             },
             tab: match workspace {
                 Workspace::Scene => 8,
@@ -277,6 +282,11 @@ pub struct Workbench {
     pub focus_mode: bool,
     pub compact_panel: usize,
     pub hide_bottom: bool,
+    pub component_filter: String,
+    pub pinned: [bool; 6],
+    pub folded: [bool; 6],
+    pub messages: std::collections::VecDeque<String>,
+    pub choose_tool: bool,
     last_tool: [Option<usize>; 4],
     pub stroke: Option<Vec3>,
     pub arcs: bool,
@@ -394,7 +404,7 @@ impl Workbench {
             swap_docks: self.swap_docks,
             files_pane: self.files_pane,
             hide_bottom: self.hide_bottom,
-            tab: self.tab.min(15),
+            tab: self.tab.min(16),
         }
     }
 
@@ -413,7 +423,8 @@ impl Workbench {
         self.swap_docks = layout.swap_docks;
         self.files_pane = layout.files_pane;
         self.hide_bottom = layout.hide_bottom;
-        self.tab = layout.tab.min(15);
+        self.tab = layout.tab.min(16);
+        self.choose_tool = false;
     }
 
     fn snapshot(&self) -> LayoutFile {
@@ -490,26 +501,29 @@ impl Workbench {
 }
 
 pub fn workspaces(u: &mut e::Ui, ed: &mut Editor) {
-    u.horizontal_wrapped(|u| {
-        u.weak(tr("Рабочие пространства"));
-        for (workspace, label, icon) in [
-            (Workspace::Scene, tr("Сцена"), 1),
-            (Workspace::Modeling, tr("Моделирование"), 7),
-            (Workspace::Animation, tr("Анимация"), 2),
-            (Workspace::Scripting, tr("Скрипт"), 3),
-            (Workspace::Debug, tr("Отладка"), 6),
-        ] {
-            if u.add(
+    let small = u.available_width() < 600.;
+    for (workspace, label, icon) in [
+        (Workspace::Scene, tr("Сцена"), 1),
+        (Workspace::Modeling, tr("Моделирование"), 7),
+        (Workspace::Animation, tr("Анимация"), 2),
+        (Workspace::Scripting, tr("Скрипт"), 3),
+        (Workspace::Debug, tr("Отладка"), 6),
+    ] {
+        if u.add(
+            (if small && ed.work.workspace != workspace {
+                e::Button::image(ui::tab_icon(u, icon))
+            } else {
                 e::Button::image_and_text(ui::tab_icon(u, icon), label)
-                    .selected(ed.work.workspace == workspace),
-            )
-            .on_hover_text(format!("Ctrl+{}", workspace.index() + 1))
-            .clicked()
-            {
-                ed.switch_workspace(workspace);
-            }
+            })
+            .selected(ed.work.workspace == workspace)
+            .frame_when_inactive(ed.work.workspace == workspace),
+        )
+        .on_hover_text(format!("{label}   Ctrl+{}", workspace.index() + 1))
+        .clicked()
+        {
+            ed.switch_workspace(workspace);
         }
-    });
+    }
 }
 
 // IDs are persisted in existing pane layouts. Do not renumber.
@@ -517,7 +531,7 @@ const GROUPS: [(&str, &[usize]); 4] = [
     ("Сцена", &[8, 0, 1, 5]),
     ("Моделирование", &[7, 9, 11, 15]),
     ("Поведение", &[2, 13, 12, 3, 4]),
-    ("Отладка", &[6, 10, 14]),
+    ("Отладка", &[6, 10, 14, 16]),
 ];
 
 fn group_of(id: usize) -> usize {
@@ -535,14 +549,15 @@ fn group_tool(work: &Workbench, group: usize) -> usize {
 }
 
 fn show_tab(work: &mut Workbench, id: usize, toggle: bool) {
+    work.choose_tool = false;
     work.hide_bottom = toggle && work.tab == id && !work.hide_bottom;
     work.tab = id;
     work.animate = false;
     work.scrub = false;
 }
 
-pub fn tool_strip(u: &mut e::Ui, work: &mut Workbench) {
-    let tabs = [
+fn tool_labels() -> [&'static str; 17] {
+    [
         tr("Модели"),
         tr("Сборки"),
         tr("Анимация"),
@@ -559,47 +574,45 @@ pub fn tool_strip(u: &mut e::Ui, work: &mut Workbench) {
         tr("Граф анимаций"),
         tr("Физика 3D"),
         tr("Частицы"),
-    ];
+        tr("Вывод"),
+    ]
+}
+pub fn tool_strip(u: &mut e::Ui, work: &mut Workbench) {
+    let tabs = tool_labels();
     let active = group_of(work.tab);
     work.last_tool[active] = Some(work.tab);
-    let compact = u.available_width() < 540.;
-    u.horizontal(|u| {
+    let compact = u.available_width() < 700.;
+    u.horizontal_wrapped(|u| {
         ui::toggle_dock(u, &mut work.hide_bottom);
-        for (i, (title, ids)) in GROUPS.iter().enumerate() {
-            let icon = ui::tab_icon(u, ids[0]);
-            let button = if compact && i != active {
+        let mut visible = vec![8, 16, 6, 2];
+        if !visible.contains(&work.tab) {
+            visible.push(work.tab);
+        }
+        for id in visible {
+            let on = id == work.tab && !work.hide_bottom;
+            let icon = ui::tab_icon(u, id);
+            let b = if compact && !on {
                 e::Button::image(icon)
             } else {
-                e::Button::image_and_text(icon, tr(title))
+                e::Button::image_and_text(icon, tabs[id])
             };
-            if u.add(button.selected(i == active).frame_when_inactive(false))
-                .on_hover_text(tr(title))
+            if u.add(b.selected(on).frame_when_inactive(on))
+                .on_hover_text(tabs[id])
                 .clicked()
             {
-                let id = group_tool(work, i);
-                show_tab(work, id, false);
+                show_tab(work, id, true);
+            }
+        }
+        if u.selectable_label(work.choose_tool, " + ")
+            .on_hover_text(tr("Добавить вкладку"))
+            .clicked()
+        {
+            work.choose_tool = !work.choose_tool;
+            if work.choose_tool {
+                work.hide_bottom = false;
             }
         }
     });
-    if !work.hide_bottom {
-        u.horizontal_wrapped(|u| {
-            for &id in GROUPS[group_of(work.tab)].1 {
-                let on = id == work.tab;
-                let icon = ui::tab_icon(u, id);
-                let b = if compact && !on {
-                    e::Button::image(icon)
-                } else {
-                    e::Button::image_and_text(icon, tabs[id])
-                };
-                if u.add(b.selected(on).frame_when_inactive(false))
-                    .on_hover_text(tabs[id])
-                    .clicked()
-                {
-                    show_tab(work, id, true);
-                }
-            }
-        });
-    }
 }
 
 pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
@@ -607,6 +620,25 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
         return;
     }
     u.separator();
+    if ed.work.choose_tool {
+        let labels = tool_labels();
+        for (i, (title, ids)) in GROUPS.iter().enumerate() {
+            u.horizontal_wrapped(|u| {
+                u.add_sized([128., 20.], e::Label::new(tr(title)));
+                for &id in *ids {
+                    if u.add(
+                        e::Button::image_and_text(ui::tab_icon(u, id), labels[id])
+                            .selected(group_tool(&ed.work, i) == id),
+                    )
+                    .clicked()
+                    {
+                        show_tab(&mut ed.work, id, false);
+                    }
+                }
+            });
+        }
+        return;
+    }
     match ed.work.tab {
         0 => super::ui::library(u, ed),
         1 => prefabs(u, ed),
@@ -623,6 +655,30 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
         13 => super::graph_ui::animation(u, ed),
         14 => super::physics_ui::draw(u, ed),
         15 => super::particle_ui::draw(u, ed),
+        16 => {
+            u.horizontal(|u| {
+                if u.button(tr("Очистить")).clicked() {
+                    ed.work.messages.clear();
+                }
+                if u.button(tr("Копировать")).clicked() {
+                    u.ctx().copy_text(
+                        ed.work
+                            .messages
+                            .iter()
+                            .cloned()
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    );
+                }
+            });
+            for msg in ed.work.messages.iter().rev() {
+                u.monospace(msg);
+            }
+            if !ed.rust_tools.output.is_empty() {
+                u.separator();
+                u.monospace(&ed.rust_tools.output);
+            }
+        }
         _ => diagnose(u, ed),
     }
 }
@@ -939,7 +995,7 @@ mod layout_tests {
         work.reset_all_layouts();
         work.select_workspace(Workspace::Scene);
         assert!(!work.hide_tree);
-        assert!(!work.swap_docks);
+        assert!(work.swap_docks);
     }
 
     #[test]
@@ -975,24 +1031,22 @@ mod tiled_layout_tests {
     fn pane_types_and_sizes_survive_workspace_switch() {
         let mut work = Workbench::default();
         work.select_workspace(Workspace::Scene);
-        assert!(!work.stacked());
-        assert!(work.hide_bottom);
+        assert!(work.stacked() && work.swap_docks && !work.hide_bottom);
         assert_eq!(work.pane_kind(true), PaneKind::Hierarchy);
         assert_eq!(work.pane_kind(false), PaneKind::Properties);
         work.set_pane_kind(true, PaneKind::Assets);
         work.swap_panes();
-        work.set_stacked(true);
+        work.set_stacked(false);
         work.primary_width = 330.;
         work.set_split_ratio(0.62);
         work.select_workspace(Workspace::Modeling);
         work.select_workspace(Workspace::Scene);
-        assert!(work.stacked());
+        assert!(!work.stacked());
         assert_eq!(work.pane_kind(false), PaneKind::Assets);
         assert_eq!(work.primary_width, 330.);
         assert!((work.split_ratio() - 0.62).abs() < 0.01);
         work.reset_layout();
-        assert!(!work.stacked());
-        assert!(work.hide_bottom);
+        assert!(work.stacked() && work.swap_docks && !work.hide_bottom);
         assert_eq!(work.pane_kind(true), PaneKind::Hierarchy);
     }
 }
@@ -1070,9 +1124,9 @@ mod toolbar_tests {
             .flat_map(|(_, items)| items.iter().copied())
             .collect::<Vec<_>>();
         ids.sort();
-        assert_eq!(ids, (0..16).collect::<Vec<_>>());
+        assert_eq!(ids, (0..17).collect::<Vec<_>>());
         let mut work = Workbench::default();
-        for id in 0..16 {
+        for id in 0..17 {
             let group = group_of(id);
             assert!(GROUPS[group].1.contains(&id));
             work.last_tool[group] = Some(id);

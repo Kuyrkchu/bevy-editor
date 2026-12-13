@@ -58,7 +58,8 @@ The original roadmap's lighting, advanced physics, animation and visual programm
 
 | Milestone | Target |
 | --- | --- |
-| 0.11.3 | Lighting and shadows: directional/point/spot controls, shadow quality, light probes and scene lighting tools. |
+| 0.11.3 | Launcher, inspector and dock presets. |
+| Lighting follow-up | Lighting and shadows: directional/point/spot controls, shadow quality, light probes and scene lighting tools. |
 | 0.11.4 | Global illumination and reflections: evaluate Bevy-compatible GI, probes, ambient occlusion and reflection solutions; benchmark and document hardware limits. |
 | 0.11.5 | Fog, volumetrics where supported, HDR exposure, bloom, tone mapping and configurable post-processing stack. |
 | 0.11.6 | Material/shader workflow: shader editing, parameter inspector, shader diagnostics, per-face material slots and texture management. |
