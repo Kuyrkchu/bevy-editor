@@ -1,0 +1,146 @@
+//! Explicit, asynchronous Rust workspace diagnostics. No commands run on project open.
+use super::*;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::thread::{self, JoinHandle};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tool {
+    Version,
+    Analyzer,
+    Cargo,
+}
+
+impl Tool {
+    fn command(self) -> (&'static str, &'static [&'static str]) {
+        match self {
+            Self::Version => ("rust-analyzer", &["--version"]),
+            Self::Analyzer => ("rust-analyzer", &["diagnostics", "."]),
+            Self::Cargo => ("cargo", &["check", "--locked", "--message-format=short", "--color=never"]),
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Panel {
+    directory: String,
+    trusted: bool,
+    job: Option<JoinHandle<String>>,
+    output: String,
+}
+
+fn workspace(path: &Path) -> Result<PathBuf, String> {
+    let dir = path.canonicalize().map_err(|e| e.to_string())?;
+    if !dir.is_dir() || !dir.join("Cargo.toml").is_file() {
+        return Err("Select a directory containing Cargo.toml.".into());
+    }
+    Ok(dir)
+}
+
+fn tail(bytes: &[u8]) -> String {
+    const LIMIT: usize = 32 * 1024;
+    let start = bytes.len().saturating_sub(LIMIT);
+    let text = String::from_utf8_lossy(&bytes[start..]);
+    if start == 0 {
+        text.into_owned()
+    } else {
+        format!("[Earlier output truncated]\n{text}")
+    }
+}
+
+fn run(dir: PathBuf, tool: Tool) -> String {
+    let (program, args) = tool.command();
+    match Command::new(program)
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .output()
+    {
+        Ok(result) => format!(
+            "{program} {args:?}\nExit: {}\n{}\n{}",
+            result.status,
+            tail(&result.stdout),
+            tail(&result.stderr)
+        ),
+        Err(error) => format!("Could not launch {program}: {error}"),
+    }
+}
+
+pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
+    u.collapsing("Rust Tools / rust-analyzer", |u| {
+        if panel.directory.is_empty() {
+            panel.directory = project_dir.to_string_lossy().into_owned();
+        }
+        if panel.job.as_ref().is_some_and(|job| job.is_finished()) {
+            if let Some(job) = panel.job.take() {
+                panel.output = job.join().unwrap_or_else(|_| "Diagnostic worker failed.".into());
+            }
+        }
+        let busy = panel.job.is_some();
+        u.label("Cargo workspace directory (not Rhai scripts)");
+        if u.add_enabled(!busy, e::TextEdit::singleline(&mut panel.directory))
+            .changed()
+        {
+            panel.trusted = false;
+            panel.output.clear();
+        }
+        u.weak("Cargo and rust-analyzer may execute build scripts. Use only a trusted workspace.");
+        u.add_enabled(
+            !busy,
+            e::Checkbox::new(&mut panel.trusted, "I trust this Rust workspace"),
+        );
+        let mut action = None;
+        u.horizontal_wrapped(|u| {
+            for (tool, label) in [
+                (Tool::Version, "Analyzer version"),
+                (Tool::Analyzer, "Rust diagnostics"),
+                (Tool::Cargo, "Cargo check"),
+            ] {
+                if u.add_enabled(!busy && panel.trusted, e::Button::new(label)).clicked() {
+                    action = Some(tool);
+                }
+            }
+        });
+        if let Some(tool) = action {
+            match workspace(Path::new(&panel.directory)) {
+                Ok(dir) => {
+                    panel.output = "Running diagnostics…".into();
+                    panel.job = Some(thread::spawn(move || run(dir, tool)));
+                }
+                Err(error) => panel.output = error,
+            }
+        }
+        if panel.job.is_some() {
+            u.spinner();
+            u.ctx().request_repaint_after(std::time::Duration::from_millis(150));
+        }
+        u.weak("Install separately: rustup component add rust-analyzer rust-src");
+        if !panel.output.is_empty() {
+            e::ScrollArea::vertical()
+                .id_salt("rust_diagnostic_output")
+                .max_height(180.)
+                .show(u, |u| {
+                    u.monospace(&panel.output);
+                });
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_workspace_and_bounds_output() {
+        let dir = std::env::temp_dir().join(format!("rill-rust-tools-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        assert!(workspace(&dir).is_err());
+        std::fs::write(dir.join("Cargo.toml"), "[workspace]\n").unwrap();
+        assert_eq!(workspace(&dir).unwrap(), dir.canonicalize().unwrap());
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(tail(b"hello"), "hello");
+        assert!(tail(&vec![b'x'; 40_000]).starts_with("[Earlier output truncated]"));
+        assert_eq!(Tool::Analyzer.command(), ("rust-analyzer", &["diagnostics", "."][..]));
+        assert!(Tool::Cargo.command().1.contains(&"--locked"));
+    }
+}
