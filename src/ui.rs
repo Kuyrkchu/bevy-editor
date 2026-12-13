@@ -1044,39 +1044,44 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
                     }
                 }
             } else {
-            u.horizontal_wrapped(|u| {
-                for file in &visible {
-                    u.vertical(|u| {
-                        u.set_width(104.);
-                        let pic = ico!(u, "BevyFile");
-                        let selected = ed.work.selected_asset.as_deref() == Some(file.as_str());
-                        let response = u.add(
-                            e::Button::image(pic.fit_to_exact_size(e::vec2(38., 38.)))
-                                .min_size(e::vec2(96., 54.))
-                                .selected(selected),
-                        );
-                        if response.clicked() {
-                            ed.work.selected_asset = Some(file.clone());
-                        }
-                        if response.double_clicked() {
-                            add = Some(file.clone());
-                        }
-                        response.context_menu(|u| {
-                            if u.button(tr("Добавить в сцену")).clicked() {
-                                add = Some(file.clone());
-                                u.close();
+                u.horizontal_wrapped(|u| {
+                    for file in &visible {
+                        u.vertical(|u| {
+                            u.set_width(104.);
+                            let pic = ico!(u, "BevyFile");
+                            let selected = ed.work.selected_asset.as_deref() == Some(file.as_str());
+                            let response = u.add(
+                                e::Button::image(pic.fit_to_exact_size(e::vec2(38., 38.)))
+                                    .min_size(e::vec2(96., 54.))
+                                    .selected(selected),
+                            );
+                            if response.clicked() {
+                                ed.work.selected_asset = Some(file.clone());
                             }
+                            if response.double_clicked() {
+                                add = Some(file.clone());
+                            }
+                            response.context_menu(|u| {
+                                if u.button(tr("Добавить в сцену")).clicked() {
+                                    add = Some(file.clone());
+                                    u.close();
+                                }
+                            });
+                            u.add(e::Label::new(file).truncate()).on_hover_text(file);
                         });
-                        u.add(e::Label::new(file).truncate()).on_hover_text(file);
-                    });
-                }
-            });
+                    }
+                });
             }
             if visible.is_empty() {
                 u.weak(tr("Нет совпадений"));
             }
         });
-    if let Some(file) = ed.work.selected_asset.as_ref().filter(|f| visible.contains(f)) {
+    if let Some(file) = ed
+        .work
+        .selected_asset
+        .as_ref()
+        .filter(|f| visible.contains(f))
+    {
         u.horizontal_wrapped(|u| {
             u.label(file);
             if let Ok(meta) = std::fs::metadata(ed.dir.join("assets").join(file)) {
