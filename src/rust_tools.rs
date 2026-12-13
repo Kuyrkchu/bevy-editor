@@ -37,6 +37,8 @@ pub struct Panel {
     trusted: bool,
     job: Option<JoinHandle<String>>,
     output: String,
+    source: String,
+    session: Option<rust_lsp::Session>,
 }
 
 fn workspace(path: &Path) -> std::result::Result<PathBuf, String> {
@@ -88,7 +90,8 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
                     .unwrap_or_else(|_| "Diagnostic worker failed.".into());
             }
         }
-        let busy = panel.job.is_some();
+        let connected = panel.session.as_ref().is_some_and(|s| !s.finished());
+        let busy = panel.job.is_some() || connected;
         u.label("Cargo workspace directory (not Rhai scripts)");
         if u.add_enabled(!busy, e::TextEdit::singleline(&mut panel.directory))
             .changed()
@@ -125,7 +128,41 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
                 Err(error) => panel.output = error,
             }
         }
-        if panel.job.is_some() {
+        u.separator();
+        u.label("Language Server (LSP)");
+        u.add_enabled(
+            !busy,
+            e::TextEdit::singleline(&mut panel.source)
+                .hint_text("src/main.rs (optional, relative to workspace)"),
+        );
+        u.horizontal_wrapped(|u| {
+            if u.add_enabled(!busy && panel.trusted, e::Button::new("Connect LSP"))
+                .clicked()
+            {
+                match workspace(Path::new(&panel.directory)) {
+                    Ok(root) => {
+                        panel.session = Some(rust_lsp::Session::start(root, panel.source.clone()));
+                    }
+                    Err(error) => panel.output = error,
+                }
+            }
+            if u.add_enabled(connected, e::Button::new("Stop LSP")).clicked() {
+                if let Some(session) = &panel.session {
+                    session.stop();
+                }
+            }
+        });
+        if let Some(session) = &panel.session {
+            let (state, diagnostics) = session.snapshot();
+            u.label(state);
+            e::ScrollArea::vertical()
+                .id_salt("lsp_diagnostics")
+                .max_height(160.)
+                .show(u, |u| {
+                    u.monospace(diagnostics);
+                });
+        }
+        if panel.job.is_some() || connected {
             u.spinner();
             u.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(150));
