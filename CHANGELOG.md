@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Add stable node identities, hierarchy templates, contact signals, collision layers and input rebinding.
+- Add a transform timeline, PNG sprites, diagnostics and paused runtime inspection.
+- Read a limited subset of Godot text scenes and materials without running scripts.
+- Include Switchyard and the Godot Bridge regression fixture.
+
 ## 0.2.0
 
 - Launch into project selection without creating a demo. Start blank, open an existing folder or choose from three optional templates.

@@ -106,6 +106,9 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
         }
         let a = &mut s.actors[i];
         u.checkbox(&mut a.visible, "Активен");
+        u.collapsing("Идентификатор", |u| {
+            u.monospace(a.id.to_string());
+        });
         title(u, "ТРАНСФОРМАЦИЯ");
         xyz(u, "Позиция", &mut a.pos, -999.);
         xyz(u, "Размер", &mut a.size, 0.01);
@@ -140,6 +143,21 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
         if a.role == Role::Player {
             u.add(e::Slider::new(&mut a.speed, 0.0..=16.).text("Скорость"));
         }
+        u.collapsing("Слои столкновений", |u| {
+            for (name, bits) in [("Слой", &mut a.layer), ("Маска", &mut a.mask)] {
+                u.label(name);
+                u.horizontal_wrapped(|u| {
+                    for n in 0..8 {
+                        let bit = 1 << n;
+                        if u.selectable_label(*bits & bit != 0, (n + 1).to_string())
+                            .clicked()
+                        {
+                            *bits ^= bit;
+                        }
+                    }
+                });
+            }
+        });
         title(u, "АНИМАЦИЯ");
         u.add(e::Slider::new(&mut a.spin, -360.0..=360.).text("Градусы / с"));
         if a.role != Role::Player {
@@ -169,7 +187,7 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
         u.label("ЛКМ    Выбор и перемещение\nПКМ    Орбита\nСКМ    Панорама\nF          Фокус\nF5        Запуск сцены\nEsc      Возврат");
     }
 }
-fn library(u: &mut e::Ui, ed: &mut Editor) {
+pub(super) fn library(u: &mut e::Ui, ed: &mut Editor) {
     u.horizontal(|u| {
         u.label(R::new("БИБЛИОТЕКА").strong());
         u.separator();
@@ -184,6 +202,7 @@ fn library(u: &mut e::Ui, ed: &mut Editor) {
         u.horizontal(|u| {
             let mut items = vec![
                 ("Куб", Shape::Box, ""),
+                ("Спрайт", Shape::Sprite, ""),
                 ("Сфера", Shape::Sphere, ""),
                 ("Цилиндр", Shape::Cylinder, ""),
                 ("Свет", Shape::Light, ""),
@@ -193,7 +212,7 @@ fn library(u: &mut e::Ui, ed: &mut Editor) {
                 if f.ends_with(".glb") {
                     items.push((f, Shape::Model, f))
                 } else if f.ends_with(".png") {
-                    items.push((f, Shape::Box, f))
+                    items.push((f, Shape::Sprite, f))
                 }
             }
             for (label, shape, file) in items {
@@ -212,6 +231,19 @@ fn library(u: &mut e::Ui, ed: &mut Editor) {
                 let base = C::from_rgb(168, 185, 206);
                 let pt = |x, y| center + e::vec2(x, y);
                 match shape {
+                    Shape::Sprite => {
+                        p.rect_filled(
+                            e::Rect::from_center_size(center, e::vec2(40., 31.)),
+                            2.,
+                            MINT,
+                        );
+                        p.circle_filled(pt(9., -7.), 5., C::WHITE);
+                        p.add(e::Shape::convex_polygon(
+                            vec![pt(-18., 13.), pt(-4., -7.), pt(15., 13.)],
+                            BG,
+                            e::Stroke::NONE,
+                        ));
+                    }
                     Shape::Box | Shape::Model => {
                         for (pts, col) in [
                             (
@@ -281,6 +313,14 @@ fn library(u: &mut e::Ui, ed: &mut Editor) {
                 if response.clicked() {
                     let s = &mut ed.p.scenes[ed.index];
                     let mut a = Actor::new(shape);
+                    if s.actors.len() >= 4096 {
+                        ed.info = "Лимит объектов".into();
+                        continue;
+                    }
+                    if shape == Shape::Sprite {
+                        a.tint = [255; 3];
+                        s.flat = true;
+                    }
                     a.file = file.into();
                     a.pos += ed.target;
                     a.name = format!("{} {}", label, s.actors.len() + 1);
@@ -295,7 +335,8 @@ fn plan(u: &mut e::Ui, ed: &mut Editor) {
     let r = u.available_rect_before_wrap();
     let p = u.painter_at(r);
     let c = r.center();
-    let s = &ed.p.scenes[ed.index];
+    let preview = ed.preview();
+    let s = preview.as_ref().unwrap_or(&ed.p.scenes[ed.index]);
     let scale = (r.width() / 21.).min(r.height() / 14.) / ed.zoom;
     let xy = |v: Vec3| e::vec2(v.x, v.z) * scale;
     let pt = |v: Vec3| c + xy(v - ed.target);
@@ -369,7 +410,7 @@ fn plan(u: &mut e::Ui, ed: &mut Editor) {
             hit = Some(i)
         }
     }
-    if let Some(m) = mouse {
+    if let Some(m) = mouse.filter(|_| preview.is_none()) {
         let world = ed.target + Vec3::new(m.x - c.x, 0., m.y - c.y) / scale;
         let (click, held, moved, scroll) = u.input(|i| {
             (
@@ -453,6 +494,15 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                                     .count()
                             ),
                         );
+                        if !ed.standalone {
+                            u.label(format!("{:.2} с    •    {} событий", r.time, r.events));
+                            if r.paused && u.button("Шаг").clicked() {
+                                r.paused = false;
+                                r.tick(&ed.p, Vec3::ZERO);
+                                r.paused = true;
+                                ed.revision += 1;
+                            }
+                        }
                         if r.won {
                             u.heading("Готово!");
                         }
@@ -476,6 +526,26 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     });
                 });
             });
+        if r.paused && !ed.standalone {
+            e::Window::new("Состояние симуляции")
+                .default_width(430.)
+                .show(ctx, |u| {
+                    e::ScrollArea::vertical().max_height(330.).show(u, |u| {
+                        for (id, a) in r.scene.actors.iter().enumerate() {
+                            let v = r.scene.world(id);
+                            u.monospace(format!(
+                                "{:02}  {:16}   {:6.2} {:6.2} {:6.2}   {}",
+                                id + 1,
+                                a.name,
+                                v.x,
+                                v.y,
+                                v.z,
+                                if a.visible { "ON" } else { "OFF" }
+                            ));
+                        }
+                    });
+                });
+        }
         if stop {
             if ed.standalone {
                 return true;
@@ -501,7 +571,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     e::Panel::top("top").frame(dock(BG)).show(&mut root, |u| {
         u.horizontal_wrapped(|u| {
             u.label(R::new(" R I L L ").strong().size(19.).color(MINT));
-            u.label(R::new("BEVY  /  0.2").monospace().color(DIM));
+            u.label(R::new("BEVY  /  0.3").monospace().color(DIM));
             u.separator();
             if u.button("Проекты").clicked() {
                 ed.manager = true;
@@ -572,9 +642,13 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 Ok(copy) => ed.sel = Some(copy),
                 Err(msg) => ed.info = msg,
             }
-        } else if copy {
+        } else if copy && s.actors.len() < 4096 {
             let mut a = s.actors[i].clone();
+            renew(std::slice::from_mut(&mut a), true);
             a.pos.x += 1.;
+            for key in &mut a.keys {
+                key.pos.x += 1.;
+            }
             a.name.push_str(" copy");
             ed.sel = Some(s.actors.len());
             s.actors.push(a);
@@ -591,7 +665,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         });
     e::Panel::bottom("assets")
         .frame(dock(BG))
-        .show(&mut root, |u| library(u, ed));
+        .show(&mut root, |u| workbench::tools(u, ed));
     e::Panel::left("tree")
         .default_size(224.)
         .resizable(true)
@@ -630,6 +704,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 }
                 if u.button("Копия").clicked() {
                     let mut s = ed.scene().clone();
+                    renew(&mut s.actors, false);
                     s.name.push_str(" copy");
                     ed.index = ed.p.scenes.len();
                     ed.p.scenes.push(s);
