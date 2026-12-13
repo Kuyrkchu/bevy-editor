@@ -644,12 +644,7 @@ fn render(
                 }
             }
             Shape::Light => {
-                entity.insert(PointLight {
-                    color: rgb(a.tint),
-                    intensity: 400000.,
-                    range: 24.,
-                    ..default()
-                });
+                entity.insert(a.point_light.component(rgb(a.tint)));
             }
             Shape::Sprite => {
                 let mat = mats.add(StandardMaterial {

@@ -292,7 +292,26 @@ fn component_cards(u: &mut e::Ui, ed: &mut Editor, i: usize) {
                                     a.model_move_animation = None;
                                 }
                                 super::forma_ui::animation_picker(u, &ed.dir, a);
-                            } else if !matches!(a.shape, Shape::Group | Shape::Light) {
+                            } else if a.shape == Shape::Light {
+                                let light = &mut a.point_light;
+                                u.add(
+                                    e::Slider::new(
+                                        &mut light.lumens,
+                                        0.0..=rill::lighting::PointSettings::MAX_LUMENS,
+                                    )
+                                    .logarithmic(true)
+                                    .text(tr("Яркость, лм")),
+                                );
+                                u.add(
+                                    e::Slider::new(
+                                        &mut light.range,
+                                        rill::lighting::PointSettings::MIN_RANGE
+                                            ..=rill::lighting::PointSettings::MAX_RANGE,
+                                    )
+                                    .text(tr("Дальность, м")),
+                                );
+                                u.checkbox(&mut light.shadows, tr("Тени источника света"));
+                            } else if a.shape != Shape::Group {
                                 files(u, &ed.files, &mut a.file, ".png");
                                 u.add(
                                     e::Slider::new(&mut a.roughness, 0.0..=1.)

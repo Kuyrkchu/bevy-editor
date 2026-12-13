@@ -9,6 +9,7 @@ mod desktop;
 pub mod forma;
 pub mod godot;
 pub mod graphics_config;
+pub mod lighting;
 pub mod logic_graph;
 #[cfg(feature = "native-runtime")]
 pub mod native;
@@ -87,6 +88,9 @@ pub struct Node {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[reflect(ignore)]
     pub particles: Option<particle_config::Settings>,
+    #[serde(default, skip_serializing_if = "lighting::PointSettings::is_default")]
+    #[reflect(ignore)]
+    pub point_light: lighting::PointSettings,
     pub speed: f32,
     pub spin: f32,
     pub travel: Vec3,
@@ -126,6 +130,7 @@ impl Node {
             model_animation_loop: true,
             physics: physics_config::Settings::default(),
             particles: None,
+            point_light: lighting::PointSettings::default(),
             speed: 5.,
             spin: 0.,
             travel: Vec3::ZERO,
@@ -396,6 +401,7 @@ impl Project {
                     || !a.speed.is_finite()
                     || !a.spin.is_finite()
                     || !a.physics.valid()
+                    || !a.point_light.valid()
                     || a.particles.as_ref().is_some_and(|p| !p.valid())
                     || (!a.file.is_empty()
                         && (!asset(&a.file)
