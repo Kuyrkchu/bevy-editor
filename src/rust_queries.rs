@@ -59,7 +59,8 @@ impl Query {
             return Ok(json!({"query": self.symbol}));
         }
         let (uri, text) = document.ok_or("Connect with a Rust source file first")?;
-        let pos = position(text, self.line, self.column).ok_or("Position outside source snapshot")?;
+        let pos =
+            position(text, self.line, self.column).ok_or("Position outside source snapshot")?;
         let mut params = json!({"textDocument": {"uri": uri}, "position": pos});
         if self.kind == Kind::Completion {
             params["context"] = json!({"triggerKind": 1});
@@ -73,8 +74,14 @@ fn bounded(value: &str, n: usize) -> String {
 }
 
 fn location(value: &Value) -> String {
-    let uri = value["uri"].as_str().or(value["targetUri"].as_str()).unwrap_or("Unknown location");
-    let range = value.get("range").or(value.get("targetSelectionRange")).or(value.get("targetRange"));
+    let uri = value["uri"]
+        .as_str()
+        .or(value["targetUri"].as_str())
+        .unwrap_or("Unknown location");
+    let range = value
+        .get("range")
+        .or(value.get("targetSelectionRange"))
+        .or(value.get("targetRange"));
     let start = range.map(|r| &r["start"]).unwrap_or(&Value::Null);
     let line = start["line"].as_u64().unwrap_or(0).saturating_add(1);
     let col = start["character"].as_u64().unwrap_or(0).saturating_add(1);
@@ -101,11 +108,14 @@ pub fn display(kind: Kind, result: &Value) -> String {
         }
         Kind::Hover => {
             let contents = &result["contents"];
-            let show = |v: &Value| {
-                bounded(v.as_str().or(v["value"].as_str()).unwrap_or(""), 4096)
-            };
+            let show = |v: &Value| bounded(v.as_str().or(v["value"].as_str()).unwrap_or(""), 4096);
             if let Some(items) = contents.as_array() {
-                items.iter().take(16).map(show).collect::<Vec<_>>().join("\n\n")
+                items
+                    .iter()
+                    .take(16)
+                    .map(show)
+                    .collect::<Vec<_>>()
+                    .join("\n\n")
             } else {
                 show(contents)
             }
@@ -131,9 +141,18 @@ mod tests {
 
     #[test]
     fn unicode_positions_and_line_ends() {
-        assert_eq!(position("a😀б\r\n", 1, 3), Some(json!({"line":0,"character":3})));
-        assert_eq!(position("a😀б\r\n", 1, 4), Some(json!({"line":0,"character":4})));
-        assert_eq!(position("a😀б\r\n", 2, 1), Some(json!({"line":1,"character":0})));
+        assert_eq!(
+            position("a😀б\r\n", 1, 3),
+            Some(json!({"line":0,"character":3}))
+        );
+        assert_eq!(
+            position("a😀б\r\n", 1, 4),
+            Some(json!({"line":0,"character":4}))
+        );
+        assert_eq!(
+            position("a😀б\r\n", 2, 1),
+            Some(json!({"line":1,"character":0}))
+        );
         assert!(position("a", 1, 3).is_none());
         assert!(position("a", 0, 1).is_none());
     }
