@@ -955,9 +955,18 @@ fn bevy_style_previews() {
     let dir = std::env::temp_dir().join(format!("rill-preview-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(dir.join("assets")).unwrap();
     for (name, bytes) in [
-        ("Folder.png", include_bytes!("../icons/BevyDirectory.png").as_slice()),
-        ("File.png", include_bytes!("../icons/BevyFile.png").as_slice()),
-        ("Source.png", include_bytes!("../icons/BevySource.png").as_slice()),
+        (
+            "Folder.png",
+            include_bytes!("../icons/BevyDirectory.png").as_slice(),
+        ),
+        (
+            "File.png",
+            include_bytes!("../icons/BevyFile.png").as_slice(),
+        ),
+        (
+            "Source.png",
+            include_bytes!("../icons/BevySource.png").as_slice(),
+        ),
     ] {
         std::fs::write(dir.join("assets").join(name), bytes).unwrap();
     }
