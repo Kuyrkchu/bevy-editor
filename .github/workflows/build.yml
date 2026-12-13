@@ -16,6 +16,7 @@ jobs:
       - run: rustup update stable --no-self-update
       - run: cargo +stable fmt --check
       - run: cargo +stable test --all-targets --locked
+      - run: cargo +stable check --lib --features native-runtime --locked
       - run: cargo +stable build --locked
       - run: cargo +stable run --locked -- --check samples/FirstLight
       - uses: actions/upload-artifact@v4
