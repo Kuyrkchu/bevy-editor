@@ -15,12 +15,7 @@ fn report(result: std::result::Result<(), String>, success: &str) -> String {
     result.err().unwrap_or_else(|| success.into())
 }
 
-pub fn draw(
-    u: &mut e::Ui,
-    panel: &mut Panel,
-    directory: &str,
-    can_open: bool,
-) -> Option<String> {
+pub fn draw(u: &mut e::Ui, panel: &mut Panel, directory: &str, can_open: bool) -> Option<String> {
     let mut lsp_source = None;
     u.collapsing("Rust Source Editor", |u| {
         if u.add_enabled(can_open, e::Button::new("Open Rust workspace"))
@@ -50,7 +45,10 @@ pub fn draw(
         for path in &panel.workspace.files {
             if path.to_string_lossy().to_lowercase().contains(&filter) {
                 let parent = path.parent().unwrap_or(Path::new(""));
-                folders.entry(parent.to_owned()).or_default().push(path.clone());
+                folders
+                    .entry(parent.to_owned())
+                    .or_default()
+                    .push(path.clone());
             }
         }
         let mut open = None;
@@ -84,7 +82,11 @@ pub fn draw(
         let mut switch = None;
         u.horizontal_wrapped(|u| {
             for (i, tab) in panel.workspace.tabs.iter().enumerate() {
-                let name = tab.relative.file_name().unwrap_or_default().to_string_lossy();
+                let name = tab
+                    .relative
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy();
                 let label = format!("{}{}", name, if tab.dirty() { " *" } else { "" });
                 if u.selectable_label(panel.workspace.active == i, label)
                     .on_hover_text(tab.relative.display().to_string())
@@ -110,18 +112,25 @@ pub fn draw(
         let tab = &mut panel.workspace.tabs[active];
         u.label(tab.relative.display().to_string());
         u.horizontal_wrapped(|u| {
-            save = u.add_enabled(tab.dirty(), e::Button::new("Save file")).clicked();
+            save = u
+                .add_enabled(tab.dirty(), e::Button::new("Save file"))
+                .clicked();
             close = u.button("Close tab").clicked();
             if tab.dirty() {
                 u.checkbox(&mut panel.confirm_discard, "Confirm discard");
-                discard = u.add_enabled(panel.confirm_discard, e::Button::new("Discard and close"))
+                discard = u
+                    .add_enabled(panel.confirm_discard, e::Button::new("Discard and close"))
                     .clicked();
             }
-            if u.add_enabled(can_open, e::Button::new("Use for LSP")).clicked() {
-                if Path::new(directory).canonicalize().ok().as_ref() == Some(&root) && !tab.dirty() {
+            if u.add_enabled(can_open, e::Button::new("Use for LSP"))
+                .clicked()
+            {
+                if Path::new(directory).canonicalize().ok().as_ref() == Some(&root) && !tab.dirty()
+                {
                     lsp_source = tab.relative.to_str().map(str::to_owned);
                 } else {
-                    panel.status = "Save the file and select the same trusted workspace first.".into();
+                    panel.status =
+                        "Save the file and select the same trusted workspace first.".into();
                 }
             }
         });
@@ -185,15 +194,15 @@ fn highlight(ui: &e::Ui, buf: &dyn e::TextBuffer, width: f32) -> std::sync::Arc<
             }
             C::from_rgb(249, 202, 143)
         } else if c.is_alphanumeric() || c == '_' {
-            len = text.find(|v: char| !v.is_alphanumeric() && v != '_').unwrap_or(text.len());
+            len = text
+                .find(|v: char| !v.is_alphanumeric() && v != '_')
+                .unwrap_or(text.len());
             match &text[..len] {
-                "fn" | "let" | "mut" | "pub" | "struct" | "enum" | "impl" | "trait"
-                | "use" | "mod" | "match" | "if" | "else" | "for" | "while" | "loop"
-                | "return" | "async" | "await" | "move" | "const" | "static" | "type"
-                | "where" | "unsafe" | "self" | "Self" | "true" | "false" | "ref"
-                | "crate" | "super" | "in" | "as" | "dyn" | "break" | "continue" => {
-                    C::from_rgb(255, 131, 166)
-                }
+                "fn" | "let" | "mut" | "pub" | "struct" | "enum" | "impl" | "trait" | "use"
+                | "mod" | "match" | "if" | "else" | "for" | "while" | "loop" | "return"
+                | "async" | "await" | "move" | "const" | "static" | "type" | "where" | "unsafe"
+                | "self" | "Self" | "true" | "false" | "ref" | "crate" | "super" | "in" | "as"
+                | "dyn" | "break" | "continue" => C::from_rgb(255, 131, 166),
                 _ if c.is_ascii_digit() => C::from_rgb(151, 238, 200),
                 _ if c.is_uppercase() => C::from_rgb(141, 205, 255),
                 _ => C::LIGHT_GRAY,
