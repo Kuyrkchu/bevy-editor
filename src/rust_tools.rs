@@ -133,7 +133,12 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
                 Err(error) => panel.output = error,
             }
         }
-        ecs_authoring_ui::draw(u, &mut panel.ecs_editor, &panel.directory, panel.trusted && !busy);
+        ecs_authoring_ui::draw(
+            u,
+            &mut panel.ecs_editor,
+            &panel.directory,
+            panel.trusted && !busy,
+        );
         if let Some(source) = rust_source_ui::draw(
             u,
             &mut panel.source_editor,
