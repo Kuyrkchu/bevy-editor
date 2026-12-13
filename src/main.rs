@@ -16,6 +16,8 @@ mod physics_ui;
 mod studio_ui;
 mod theme;
 use locale::tr;
+mod ecs_authoring;
+mod ecs_authoring_ui;
 mod rust_lsp;
 mod rust_queries;
 mod rust_source;
