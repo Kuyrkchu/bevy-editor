@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Before publishing a portable desktop archive, replay the exported Delay and Skyline games after moving them away from the editor and their original project paths.
+
 ## 0.11.3 desktop preview
 
 - New launcher panorama, navigation rail, recent timestamps and project search shortcut.
