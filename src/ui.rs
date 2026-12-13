@@ -1009,7 +1009,9 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
         if u.add_enabled(
             !ed.work.asset_source.trim().is_empty() && !ed.dir.as_os_str().is_empty(),
             e::Button::new(tr("Импортировать")),
-        ).clicked() {
+        )
+        .clicked()
+        {
             let source = PathBuf::from(ed.work.asset_source.trim());
             match import_asset(&source, &ed.dir) {
                 Ok(name) => {
@@ -1058,7 +1060,12 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
         .filter(|f| visible.contains(f))
         .cloned()
     {
-        if ed.work.asset_details.as_ref().is_none_or(|(name, _)| name != &file) {
+        if ed
+            .work
+            .asset_details
+            .as_ref()
+            .is_none_or(|(name, _)| name != &file)
+        {
             ed.work.asset_details = Some((file.clone(), asset_info::inspect(&ed.dir, &file)));
         }
         u.horizontal_wrapped(|u| {

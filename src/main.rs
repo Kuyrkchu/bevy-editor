@@ -1024,7 +1024,11 @@ fn bevy_asset_preview() {
     image::RgbaImage::new(64, 32)
         .save(dir.join("assets/Texture.png"))
         .unwrap();
-    let mut ed = Editor::new(Project::template("Asset Browser", false), dir.clone(), false);
+    let mut ed = Editor::new(
+        Project::template("Asset Browser", false),
+        dir.clone(),
+        false,
+    );
     ed.work.selected_asset = Some("Texture.png".into());
     ed.plan = true;
     preview_test::capture("BevyAssets", |ctx| {
