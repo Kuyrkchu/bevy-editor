@@ -14,8 +14,14 @@ enum Kind {
     Relay,
     Gate,
     Delay,
+    Platform,
 }
-const TEMPLATES: [(Kind, &str, &str); 5] = [
+const TEMPLATES: [(Kind, &str, &str); 6] = [
+    (
+        Kind::Platform,
+        "Платформер",
+        "Прыжки, гравитация и камера сбоку",
+    ),
     (Kind::Delay, "Таймер", "Скрипт на Rhai и дверь с задержкой"),
     (Kind::Gate, "Шлюз", "Сигнал от плиты и анимация двери"),
     (
@@ -32,6 +38,9 @@ const TEMPLATES: [(Kind, &str, &str); 5] = [
 ];
 impl Kind {
     fn build(self, name: &str) -> Project {
+        if self == Kind::Platform {
+            return platform::example(name);
+        }
         if self == Kind::Delay {
             return scripts::example(name);
         }
@@ -330,7 +339,7 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
         .show(&mut root, |u| {
             u.add_space(12.);
             u.label(R::new("R I L L").strong().size(32.).color(ACCENT));
-            u.label(R::new("BEVY    /    0.4").monospace().color(MUTED));
+            u.label(R::new("BEVY    /    0.5").monospace().color(MUTED));
             u.add_space(40.);
             for (i, label) in ["Создать", "Открыть", "Шаблоны"].iter().enumerate()
             {

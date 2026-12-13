@@ -43,6 +43,7 @@ impl Editor {
     fn new(p: Project, dir: PathBuf, standalone: bool) -> Self {
         let index = p.start;
         let run = standalone.then(|| Run::start(&p, index));
+        let plan = p.scenes[index].platform.is_some();
         let mut ed = Self {
             work: default(),
             saved: p.clone(),
@@ -65,7 +66,7 @@ impl Editor {
             info: "Готово".into(),
             search: String::new(),
 
-            plan: false,
+            plan,
             manager: false,
             files: vec![],
             styled: false,
@@ -160,14 +161,16 @@ fn main() -> std::result::Result<(), String> {
                 println!("{report}");
                 return Ok(());
             }
-            "--new" | "--demo" | "--gate" | "--delay" => {
+            "--platform" | "--new" | "--demo" | "--gate" | "--delay" => {
                 let name = dir
                     .file_name()
                     .ok_or("Missing directory name")?
                     .to_string_lossy();
                 std::fs::create_dir_all(dir.parent().ok_or("Missing parent")?).map_err(err)?;
                 std::fs::create_dir(&dir).map_err(err)?;
-                return if cmd == "--delay" {
+                return if cmd == "--platform" {
+                    platform::example(&name)
+                } else if cmd == "--delay" {
                     scripts::example(&name)
                 } else if cmd == "--gate" {
                     gate_example(&name)
@@ -189,7 +192,7 @@ fn main() -> std::result::Result<(), String> {
             "--edit" | "--play" | "--check" | "--simulate" => {}
             _ => {
                 return Err(
-                    "rill [--new|--demo|--delay|--gate|--import-godot|--edit|--play|--check|--simulate|--export] PROJECT [OUTPUT]".into(),
+                    "rill [--new|--platform|--demo|--delay|--gate|--import-godot|--edit|--play|--check|--simulate|--export] PROJECT [OUTPUT]".into(),
                 );
             }
         }
@@ -208,7 +211,10 @@ fn main() -> std::result::Result<(), String> {
             if ticks == 0 || ticks > 36000 - total {
                 return Err("Expected 1..36000 ticks total".into());
             }
-            let movement = match action {
+            let (walk, jump) = action
+                .strip_suffix("+space")
+                .map_or((action, action == "space"), |d| (d, true));
+            let movement = match walk {
                 "left" => Vec3::NEG_X,
                 "right" => Vec3::X,
                 "up" => Vec3::NEG_Z,
@@ -220,7 +226,7 @@ fn main() -> std::result::Result<(), String> {
                 if r.won {
                     break;
                 }
-                r.tick_action(&p, movement, action == "space");
+                r.tick_action(&p, movement, jump);
                 total += 1;
                 if r.scripts.errors > 0 {
                     return Err(r.scripts.console.back().cloned().unwrap_or_default());
@@ -365,10 +371,14 @@ struct Item(usize);
 struct Music;
 #[derive(Component)]
 struct StableNode(uuid::Uuid);
-fn pose(a: &Actor, pos: Vec3) -> Transform {
+fn pose(a: &Actor, pos: Vec3, side: bool) -> Transform {
     Transform::from_translation(pos)
         .with_scale(a.size)
-        .with_rotation(Quat::from_rotation_y(a.yaw.to_radians()))
+        .with_rotation(if side && a.shape == Shape::Sprite {
+            Quat::from_rotation_z(a.yaw.to_radians())
+        } else {
+            Quat::from_rotation_y(a.yaw.to_radians())
+        })
 }
 fn rgb([r, g, b]: [u8; 3]) -> Color {
     Color::srgb_u8(r, g, b)
@@ -389,7 +399,7 @@ fn render(
     if *rev == ed.revision {
         for (_, id, stable, mut xf, mut visible) in &mut old {
             if let Some(a) = s.actors.get(id.0).filter(|a| a.id == stable.0) {
-                *xf = pose(a, s.world(id.0));
+                *xf = pose(a, s.world(id.0), s.platform.is_some());
                 *visible = if a.visible {
                     Visibility::Inherited
                 } else {
@@ -418,7 +428,7 @@ fn render(
         let mut entity = c.spawn((
             Item(i),
             StableNode(a.id),
-            pose(a, s.world(i)),
+            pose(a, s.world(i), s.platform.is_some()),
             if a.visible {
                 Visibility::Inherited
             } else {
@@ -449,7 +459,11 @@ fn render(
                     ..default()
                 });
                 entity.insert((
-                    Mesh3d(meshes.add(Plane3d::default().mesh().size(1., 1.))),
+                    Mesh3d(if s.platform.is_some() {
+                        meshes.add(Rectangle::new(1., 1.))
+                    } else {
+                        meshes.add(Plane3d::default().mesh().size(1., 1.))
+                    }),
                     MeshMaterial3d(mat),
                 ));
             }
@@ -484,10 +498,25 @@ fn camera(
     let (cam, global, xf, projection) = &mut *q;
     let ed = &mut *ed;
     let play = ed.run.is_some();
-    let flat = ed.scene().flat;
-    let target = if play { Vec3::ZERO } else { ed.target };
+    let side = play && ed.scene().platform.is_some();
+    let flat = side || (ed.scene().platform.is_none() && ed.scene().flat);
+    let target = if side && ed.scene().platform.unwrap().follow {
+        let s = ed.scene();
+        s.actors
+            .iter()
+            .position(|a| a.visible && a.role == Role::Player)
+            .map_or(Vec3::ZERO, |i| {
+                platform::camera_target(s.world(i), s.distance)
+            })
+    } else if play {
+        Vec3::ZERO
+    } else {
+        ed.target
+    };
     let distance = ed.scene().distance * if play { 1. } else { ed.zoom };
-    let rot = if flat {
+    let rot = if side {
+        Quat::IDENTITY
+    } else if flat {
         Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)
     } else if play {
         Quat::from_rotation_x(-0.85)
@@ -524,7 +553,10 @@ fn camera(
     }
     if let Some(i) = ed.sel {
         let s = ed.scene();
-        g.cube(pose(&s.actors[i], s.world(i)), Color::srgb(1., 0.62, 0.1));
+        g.cube(
+            pose(&s.actors[i], s.world(i), s.platform.is_some()),
+            Color::srgb(1., 0.62, 0.1),
+        );
     }
     if !buttons.pressed(MouseButton::Left)
         && let Some((p, _)) = ed.drag.take()
@@ -557,7 +589,7 @@ fn camera(
             .filter(|&i| s.actors[i].visible && s.actors[i].shape != Shape::Group)
             .filter_map(|i| {
                 let a = &s.actors[i];
-                let inv = Quat::from_rotation_y(-a.yaw.to_radians());
+                let inv = pose(a, Vec3::ZERO, s.platform.is_some()).rotation.inverse();
                 let o = inv * (ray.origin - s.world(i));
                 let d = inv * ray.direction.as_vec3();
                 let lo = (-a.size * 0.5 - o) / d;
@@ -689,4 +721,63 @@ fn node_picker() {
     ui::create_node(&mut ed, Shape::Sphere, Role::Player, "Player");
     assert_eq!(ed.scene().actors[1].parent, Some(0));
     ed.p.validate().unwrap();
+}
+
+#[test]
+fn platform_layout() {
+    let mut ed = Editor::new(platform::example("Skyline"), PathBuf::new(), false);
+    assert!(ed.plan);
+    ed.work.arcs = true;
+    ed.work.brush = true;
+    ed.zoom = 0.86;
+    preview_test::capture("Skyline", |ctx| {
+        ui::draw(ctx, &mut ed);
+    });
+    assert_eq!(ed.saved, ed.p);
+}
+
+#[test]
+fn paint_and_undo_platform() {
+    let mut ed = Editor::new(platform::example("Paint"), PathBuf::new(), false);
+    ed.work.brush = true;
+    let original = ed.p.clone();
+    let ctx = e::Context::default();
+    let draw = |ed: &mut Editor, events: Vec<e::Event>| {
+        let mut output = ctx.run_ui(
+            e::RawInput {
+                screen_rect: Some(e::Rect::from_min_size(e::Pos2::ZERO, e::vec2(1440., 900.))),
+                events,
+                ..default()
+            },
+            |u| {
+                ui::draw(u.ctx(), ed);
+            },
+        );
+        output.textures_delta.clear();
+    };
+    for _ in 0..3 {
+        draw(&mut ed, vec![]);
+    }
+    let a = ed.viewport.center() + e::vec2(0., 120.);
+    let b = a + e::vec2(150., 0.);
+    for (pos, pressed) in [(a, true), (b, false)] {
+        draw(
+            &mut ed,
+            vec![
+                e::Event::PointerMoved(pos),
+                e::Event::PointerButton {
+                    pos,
+                    button: e::PointerButton::Primary,
+                    pressed,
+                    modifiers: default(),
+                },
+            ],
+        );
+    }
+    assert_eq!(ed.scene().actors.len(), original.scenes[0].actors.len() + 1);
+    let tile = ed.scene().actors.last().unwrap();
+    assert_eq!(tile.role, Role::Solid);
+    assert!(tile.size.x > 2.);
+    ed.history(true);
+    assert_eq!(ed.p, original);
 }

@@ -92,3 +92,29 @@ fn scripted_export_wins() {
     assert!(String::from_utf8_lossy(&out.stdout).contains("score=2 events=1 won=true"));
     fs::remove_dir_all(&temp).unwrap();
 }
+#[test]
+fn exported_platformer_replays_jumps() {
+    let out = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let bin = env!("CARGO_BIN_EXE_rill");
+    assert!(
+        Command::new(bin)
+            .args(["--export", "samples/Skyline"])
+            .arg(&out)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let game = out.join(format!("Game{}", std::env::consts::EXE_SUFFIX));
+    let replay = Command::new(game)
+        .args([
+            "--simulate",
+            "right=32,right+space=50,right=8,right+space=80",
+        ])
+        .output()
+        .unwrap();
+    assert!(replay.status.success());
+    assert!(
+        String::from_utf8_lossy(&replay.stdout).contains("ticks=136 score=1 events=0 won=true")
+    );
+    fs::remove_dir_all(&out).unwrap();
+}

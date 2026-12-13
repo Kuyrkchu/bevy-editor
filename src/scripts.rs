@@ -66,6 +66,7 @@ pub struct Memory {
 }
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Inputs {
+    pub motion: crate::platform::Motion,
     pub inside: bool,
     pub previous: bool,
     pub score: usize,
@@ -77,6 +78,9 @@ impl Inputs {
     fn scope(self, n: &Node, m: Memory) -> Scope<'static> {
         let mut s = Scope::new();
         s.push_constant("dt", 1.0_f64 / 60.)
+            .push_constant("grounded", self.motion.grounded)
+            .push_constant("landed", self.motion.landed)
+            .push_constant("vy", self.motion.velocity as f64)
             .push_constant("frame", self.frame as i64)
             .push_constant("score", self.score as i64)
             .push_constant("inside", self.inside)

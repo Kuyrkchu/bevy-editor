@@ -1,8 +1,12 @@
-# Rill 0.4
+# Rill 0.5
+
+[Платформер за пять минут](docs/Platformer.md) · Шаблоны → Платформер → F5. Для движения используйте A и D, для прыжка нажмите пробел.
+
+![Skyline](docs/Skyline.png)
 
 Independent desktop game editor and runtime built with Rust, Bevy 0.20.1 and egui. Early alpha with a Russian interface. Launch Rill to create an empty scene or open an existing project. To try the demo, choose Шаблоны → First Light, create a project, then press F5. Collect three gold objects using WASD and reach the purple portal.
 
-В 0.4 нажмите Ctrl+A для добавления дочернего узла. Выберите корень сцены, чтобы создать объект верхнего уровня. Режимы «2D · План», «3D» и «Скрипт» переключаются сверху. Значок глаза меняет активность объекта и в игре.
+Нажмите Ctrl+A для добавления дочернего узла. Выберите корень сцены, чтобы создать объект верхнего уровня. Режимы «2D · План», «3D» и «Скрипт» переключаются сверху. Значок глаза меняет активность объекта и в игре.
 
 [Как написать скрипт и проверить его в игре](docs/Scripting.md)
 
@@ -18,7 +22,7 @@ Independent desktop game editor and runtime built with Rust, Bevy 0.20.1 and egu
 
 В Linux распакуйте архив в доступную для записи папку. Из неё запустите `./rill`. При запуске открывается менеджер проектов. До подтверждения создания он ничего не записывает на диск. В этой версии нужен рабочий графический сеанс с драйвером Vulkan и поддержкой Wayland.
 
-1. На вкладке «Создать» введите название, выберите родительскую папку и нажмите «Создать проект». По умолчанию сцена пустая. Вкладка «Открыть» принимает папку проекта или файл project.json. Во вкладке «Шаблоны» доступны «Таймер», «Шлюз», First Light, «Витрина» и «Эстафета».
+1. На вкладке «Создать» введите название, выберите родительскую папку и нажмите «Создать проект». По умолчанию сцена пустая. Вкладка «Открыть» принимает папку проекта или файл project.json. Во вкладке «Шаблоны» доступны «Платформер», «Таймер», «Шлюз», First Light, «Витрина» и «Эстафета».
 2. Выберите «План» для раскладки по XZ. В панели снизу добавьте сферу. В инспекторе назначьте ей роль Player. Добавьте куб с ролью Pickup и цилиндр с ролью Exit. Раздвиньте их мышью, оставив одинаковую высоту. Если используете пол, назначьте ему Decoration.
 3. Откройте «Сцена → Свойства мира». Здесь меняются заголовок, фон, камера, музыка и стартовая сцена. Новая сцена добавляется в конец списка. Exit переводит игрока в следующую сцену после сбора всех активных Pickup. На последней сцене игра завершается. Solid блокирует движение, Reset перезапускает текущую сцену.
 4. Нажмите F5 для теста текущей сцены. WASD двигает игрока, R возвращает к началу теста, Esc останавливает его. При запуске экспортированной игры используется назначенная стартовая сцена.
@@ -53,7 +57,7 @@ The check command validates JSON structure and references between nodes. Export 
 
 src/lib.rs contains scene data, validation, export and 60 Hz simulation. src/main.rs connects Bevy input, rendering and audio. src/ui.rs implements editing. tests/engine.rs includes a full deterministic playthrough.
 
-The editor targets small top-down games. Box overlaps use axis-aligned bounds with no gravity or rigid-body solver. The plan is an XZ editing view. Further milestones include a sprite and tile pipeline, physics integration, skeletal animation, linked prefabs, a UI designer and breakpoints. Rill is an independent project. The upstream Bevy project does not publish this editor.
+The editor targets small top-down games and side-view platformers. Gravity and a swept axis-aligned character controller are available in XY mode. The XZ plan retains top-down movement. Further milestones include a sprite and tile pipeline, physics integration, skeletal animation, linked prefabs, a UI designer and breakpoints. Rill is an independent project. The upstream Bevy project does not publish this editor.
 
 ## Editor assets
 

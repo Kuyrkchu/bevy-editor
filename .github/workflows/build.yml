@@ -27,4 +27,5 @@ jobs:
             README.md
             samples/FirstLight/project.json
             samples/Delay/project.json
+            samples/Skyline/project.json
             docs/

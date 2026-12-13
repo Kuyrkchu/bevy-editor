@@ -1,0 +1,280 @@
+{
+  "prefabs": [],
+  "bindings": [
+    "W",
+    "A",
+    "S",
+    "D"
+  ],
+  "version": 1,
+  "title": "Skyline",
+  "start": 0,
+  "scenes": [
+    {
+      "platform": {
+        "gravity": 24.0,
+        "jump": 10.0,
+        "fall_limit": -10.0,
+        "follow": true
+      },
+      "name": "Skyline",
+      "background": [
+        29,
+        41,
+        70
+      ],
+      "flat": false,
+      "distance": 14.0,
+      "actors": [
+        {
+          "script": "if frame == 1 { hint = \"A / D — движение, пробел — прыжок\"; }\nif landed { log = \"Касание платформы\"; }",
+          "layer": 1,
+          "mask": 255,
+          "id": "b902b9bd-cc81-44a0-8950-77daf979e7ca",
+          "links": [],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Pilot",
+          "shape": "Sphere",
+          "role": "Player",
+          "parent": null,
+          "pos": [
+            -6.0,
+            0.5,
+            0.0
+          ],
+          "size": [
+            0.8,
+            1.0,
+            1.0
+          ],
+          "yaw": 0.0,
+          "tint": [
+            94,
+            237,
+            201
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "layer": 1,
+          "mask": 255,
+          "id": "ec0b4995-1ef7-4a24-9d91-bd802e1d01ad",
+          "links": [],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Start",
+          "shape": "Box",
+          "role": "Solid",
+          "parent": null,
+          "pos": [
+            -5.0,
+            -0.5,
+            0.0
+          ],
+          "size": [
+            6.0,
+            1.0,
+            1.0
+          ],
+          "yaw": 0.0,
+          "tint": [
+            74,
+            116,
+            158
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "layer": 1,
+          "mask": 255,
+          "id": "4f0cf1b8-9ef2-455f-beff-2902eed8f75d",
+          "links": [],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Bridge",
+          "shape": "Box",
+          "role": "Solid",
+          "parent": null,
+          "pos": [
+            0.0,
+            0.25,
+            0.0
+          ],
+          "size": [
+            2.0,
+            0.5,
+            1.0
+          ],
+          "yaw": 0.0,
+          "tint": [
+            98,
+            153,
+            196
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "layer": 1,
+          "mask": 255,
+          "id": "dcb9e2de-8cf3-4fcc-a7dd-9c5117937ff9",
+          "links": [],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Landing",
+          "shape": "Box",
+          "role": "Solid",
+          "parent": null,
+          "pos": [
+            5.0,
+            -0.5,
+            0.0
+          ],
+          "size": [
+            6.0,
+            1.0,
+            1.0
+          ],
+          "yaw": 0.0,
+          "tint": [
+            74,
+            116,
+            158
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "layer": 1,
+          "mask": 255,
+          "id": "76054c39-7dac-4841-9218-9cb224221b5f",
+          "links": [],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Beacon",
+          "shape": "Sphere",
+          "role": "Pickup",
+          "parent": null,
+          "pos": [
+            0.0,
+            1.15,
+            0.0
+          ],
+          "size": [
+            0.55,
+            0.55,
+            1.0
+          ],
+          "yaw": 0.0,
+          "tint": [
+            255,
+            199,
+            80
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "layer": 1,
+          "mask": 255,
+          "id": "6812f0c8-5085-4c3c-9cda-5020d6ec2646",
+          "links": [],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Finish",
+          "shape": "Box",
+          "role": "Exit",
+          "parent": null,
+          "pos": [
+            6.0,
+            0.85,
+            0.0
+          ],
+          "size": [
+            0.65,
+            1.7,
+            1.0
+          ],
+          "yaw": 0.0,
+          "tint": [
+            180,
+            141,
+            255
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        }
+      ],
+      "music": ""
+    }
+  ]
+}

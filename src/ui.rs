@@ -150,7 +150,13 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
         title(u, "ТРАНСФОРМАЦИЯ");
         xyz(u, "Позиция", &mut a.pos, -999.);
         xyz(u, "Размер", &mut a.size, 0.01);
-        u.add(e::Slider::new(&mut a.yaw, -180.0..=180.).text("Угол Y"));
+        u.add(e::Slider::new(&mut a.yaw, -180.0..=180.).text(
+            if s.platform.is_some() && a.shape == Shape::Sprite {
+                "Угол Z"
+            } else {
+                "Угол Y"
+            },
+        ));
         title(u, "ОТОБРАЖЕНИЕ");
         u.horizontal(|u| {
             u.color_edit_button_srgb(&mut a.tint);
@@ -178,6 +184,14 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
                     u.selectable_value(&mut a.role, v, t);
                 }
             });
+        if s.platform.is_some() {
+            u.horizontal(|u| {
+                u.selectable_value(&mut a.role, Role::OneWay, "Сквозная")
+                    .on_hover_text("Можно запрыгнуть снизу");
+                u.selectable_value(&mut a.role, Role::Checkpoint, "Чекпоинт")
+                    .on_hover_text("Возврат после падения. Активируется на земле");
+            });
+        }
         if a.role == Role::Player {
             u.add(e::Slider::new(&mut a.speed, 0.0..=16.).text("Скорость"));
         }
@@ -217,7 +231,36 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
             u.color_edit_button_srgb(&mut s.background);
             u.label("Фон");
         });
-        u.checkbox(&mut s.flat, "Ортографическая камера");
+        let mut side = s.platform.is_some();
+        if u.checkbox(&mut side, "Платформер · XY")
+            .on_hover_text(
+                "В игре гравитация направлена вниз по Y. Глубина Z не участвует в столкновениях.",
+            )
+            .changed()
+        {
+            s.platform = side.then(platform::Settings::default);
+            ed.plan = true;
+            ed.target = Vec3::ZERO;
+            ed.work.stroke = None;
+            ed.work.brush = false;
+        }
+        if let Some(cfg) = &mut s.platform {
+            u.checkbox(&mut cfg.follow, "Камера следует за игроком");
+            u.add(e::Slider::new(&mut cfg.gravity, 1.0..=100.).text("Гравитация"));
+            u.add(e::Slider::new(&mut cfg.jump, 0.1..=50.).text("Прыжок"));
+            u.add(
+                e::DragValue::new(&mut cfg.fall_limit)
+                    .speed(0.25)
+                    .prefix("Сброс ниже Y = "),
+            );
+            u.label(format!(
+                "Высота ≈ {:.2} м   •   Время ≈ {:.2} с",
+                cfg.jump.powi(2) / (2. * cfg.gravity),
+                2. * cfg.jump / cfg.gravity
+            ));
+        } else {
+            u.checkbox(&mut s.flat, "Ортографическая камера");
+        }
         u.add(e::Slider::new(&mut s.distance, 2.0..=100.).text("Дистанция"));
         title(u, "МУЗЫКА");
         files(u, &ed.files, &mut s.music, ".ogg");
@@ -375,32 +418,79 @@ fn plan(u: &mut e::Ui, ed: &mut Editor) {
     let c = r.center();
     let preview = ed.preview();
     let s = preview.as_ref().unwrap_or(&ed.p.scenes[ed.index]);
-    let scale = (r.width() / 21.).min(r.height() / 14.) / ed.zoom;
-    let xy = |v: Vec3| e::vec2(v.x, v.z) * scale;
+    if r.width() < 1. || r.height() < 1. {
+        return;
+    }
+    let side = s.platform.is_some();
+    let scale = (r.width() / 21.).min(r.height() / if side { 10. } else { 14. }) / ed.zoom;
+    let xy = |v: Vec3| e::vec2(v.x, if side { -v.y } else { v.z }) * scale;
+    let from_screen = |x: f32, y: f32| {
+        if side {
+            Vec3::new(x, -y, 0.) / scale
+        } else {
+            Vec3::new(x, 0., y) / scale
+        }
+    };
     let pt = |v: Vec3| c + xy(v - ed.target);
-    p.rect_filled(r, 0., BG);
+    let [red, green, blue] = s.background;
+    p.rect_filled(
+        r,
+        0.,
+        if side {
+            C::from_rgb(red, green, blue)
+        } else {
+            BG
+        },
+    );
     for i in -80..=80 {
+        if !ed.grid {
+            break;
+        }
         let w = i as f32;
-        let col = if i % 5 == 0 {
+        let col = if side {
+            C::from_white_alpha(if i % 5 == 0 { 34 } else { 12 })
+        } else if i % 5 == 0 {
             C::from_gray(55)
         } else {
             C::from_gray(34)
         };
-        let pos = pt(Vec3::new(w, 0., w));
+        let pos = pt(Vec3::splat(w));
         p.vline(pos.x, r.y_range(), (1., col));
         p.hline(r.x_range(), pos.y, (1., col));
     }
     let mouse = u.ctx().pointer_hover_pos().filter(|v| r.contains(*v));
     let mut hit = None;
     let mut order: Vec<_> = (0..s.actors.len()).collect();
-    order.sort_by(|&a, &b| s.world(a).y.total_cmp(&s.world(b).y));
+    let depth = if side { 2 } else { 1 };
+    order.sort_by(|&a, &b| s.world(a)[depth].total_cmp(&s.world(b)[depth]));
+    if let Some(cfg) = s.platform {
+        let y = pt(Vec3::Y * cfg.fall_limit).y;
+        p.hline(r.x_range(), y, (1.5, C::LIGHT_RED));
+        if ed.work.arcs {
+            for (i, n) in s
+                .actors
+                .iter()
+                .enumerate()
+                .filter(|(_, n)| n.role == Role::Player && n.visible)
+                .take(8)
+            {
+                let origin = s.world(i);
+                for sign in [-1., 1.] {
+                    for v in platform::trajectory(cfg, n.speed) {
+                        let point = pt(origin + Vec3::new(v.x * sign, v.y, 0.));
+                        p.circle_filled(point, 2., C::from_rgb(255, 202, 112));
+                    }
+                }
+            }
+        }
+    }
     for i in order {
         let a = &s.actors[i];
         if !a.visible {
             continue;
         }
         let mid = pt(s.world(i));
-        let size = xy(a.size).max(e::vec2(6., 6.));
+        let size = xy(a.size).abs().max(e::vec2(6., 6.));
         let rect = e::Rect::from_center_size(mid, size);
         let [x, y, z] = a.tint;
         let color = C::from_rgb(x, y, z);
@@ -423,6 +513,18 @@ fn plan(u: &mut e::Ui, ed: &mut Editor) {
         );
         if a.role == Role::Pickup || a.role == Role::Exit {
             p.circle_stroke(mid, size.x * 0.68 + 3., (1.5, color));
+        }
+        if side && a.role == Role::OneWay {
+            p.hline(rect.x_range(), rect.top(), (3., MINT));
+        }
+        if side && a.role == Role::Checkpoint {
+            p.text(
+                mid,
+                e::Align2::CENTER_CENTER,
+                "CP",
+                e::FontId::proportional(17.),
+                C::WHITE,
+            );
         }
         if Some(i) == ed.sel {
             p.rect_stroke(rect.expand(5.), 2., (2., MINT), e::StrokeKind::Outside);
@@ -449,7 +551,7 @@ fn plan(u: &mut e::Ui, ed: &mut Editor) {
         }
     }
     if let Some(m) = mouse.filter(|_| preview.is_none()) {
-        let world = ed.target + Vec3::new(m.x - c.x, 0., m.y - c.y) / scale;
+        let world = ed.target + from_screen(m.x - c.x, m.y - c.y);
         let (click, held, moved, scroll) = u.input(|i| {
             (
                 i.pointer.primary_pressed(),
@@ -459,23 +561,58 @@ fn plan(u: &mut e::Ui, ed: &mut Editor) {
             )
         });
         ed.zoom = (ed.zoom * (-scroll * 0.002).exp()).clamp(0.25, 4.);
-        if click {
-            ed.sel = hit;
-            if let Some(i) = hit {
-                ed.drag = Some((ed.p.clone(), s.actors[i].pos - world));
+        let pan = u.input(|i| i.pointer.middle_down());
+        if side && ed.work.brush {
+            let end = (world * 2.).round() * 0.5;
+            if click {
+                ed.work.stroke = Some(end);
+            }
+            if let Some(start) = ed.work.stroke {
+                let node = platform::block(start, end);
+                let rect = e::Rect::from_center_size(pt(node.pos), xy(node.size).abs());
+                p.rect_filled(rect, 3., C::from_rgba_unmultiplied(98, 198, 255, 90));
+                p.rect_stroke(rect, 3., (2., MINT), e::StrokeKind::Inside);
+                p.text(
+                    rect.center(),
+                    e::Align2::CENTER_CENTER,
+                    format!("{} × {}", node.size.x, node.size.y),
+                    e::FontId::monospace(13.),
+                    C::WHITE,
+                );
+                if !held && s.actors.len() >= 4096 {
+                    ed.info = "Лимит объектов".into();
+                }
+                if !held && s.actors.len() < 4096 {
+                    ed.sel = Some(s.actors.len());
+                    ed.p.scenes[ed.index].actors.push(node);
+                }
+            }
+        } else {
+            if click {
+                ed.sel = hit;
+                if let Some(i) = hit {
+                    ed.drag = Some((ed.p.clone(), s.actors[i].pos - world));
+                }
+            }
+            if held
+                && moved != e::Vec2::ZERO
+                && let (Some(i), Some((_, delta))) = (ed.sel, &ed.drag)
+            {
+                let mut v = world + *delta;
+                if ed.snap {
+                    v.x = (v.x * 2.).round() * 0.5;
+                    let k = if side { 1 } else { 2 };
+                    v[k] = (v[k] * 2.).round() * 0.5;
+                }
+                ed.p.scenes[ed.index].actors[i].pos = v;
             }
         }
-        if held
-            && moved != e::Vec2::ZERO
-            && let (Some(i), Some((_, delta))) = (ed.sel, &ed.drag)
-        {
-            let mut v = world + *delta;
-            if ed.snap {
-                v.x = (v.x * 2.).round() * 0.5;
-                v.z = (v.z * 2.).round() * 0.5;
-            }
-            ed.p.scenes[ed.index].actors[i].pos = v;
+        if pan {
+            ed.target -= from_screen(moved.x, moved.y);
         }
+    }
+    if !u.input(|i| i.pointer.primary_down()) {
+        ed.work.stroke = None;
     }
     if !u.input(|i| i.pointer.primary_down())
         && let Some((old, _)) = ed.drag.take()
@@ -485,7 +622,11 @@ fn plan(u: &mut e::Ui, ed: &mut Editor) {
     p.text(
         r.left_top() + e::vec2(16., 13.),
         e::Align2::LEFT_TOP,
-        "ПЛАН   /   XZ     •     1 м",
+        if side {
+            "2D   /   XY     •     1 м"
+        } else {
+            "ПЛАН   /   XZ     •     1 м"
+        },
         e::FontId::monospace(12.),
         DIM,
     );
@@ -580,6 +721,34 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             e::Window::new("Состояние симуляции")
                 .default_width(430.)
                 .show(ctx, |u| {
+                    if r.scene.platform.is_some() {
+                        for (i, n) in r
+                            .scene
+                            .actors
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, n)| n.role == Role::Player)
+                            .take(4)
+                        {
+                            let m = r.motion[i];
+                            u.colored_label(
+                                MINT,
+                                format!(
+                                    "{}  ·  {}  ·  Vy {:.2} м/с",
+                                    n.name,
+                                    if m.grounded {
+                                        "на земле"
+                                    } else {
+                                        "в воздухе"
+                                    },
+                                    m.velocity
+                                ),
+                            );
+                            if let Some(v) = m.checkpoint {
+                                u.label(format!("Чекпоинт   X {:.1}   Y {:.1}", v.x, v.y));
+                            }
+                        }
+                    }
                     if r.scene.actors.iter().any(|a| !a.script.is_empty()) || r.scripts.errors > 0 {
                         script_ui::debug(u, r, &mut ed.work.debug);
                     }
@@ -673,7 +842,15 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             });
             u.add_space(((u.available_width() - 490.) * 0.5).max(0.));
             for (pic, label, mode) in [
-                (ico!(u, "2D"), "2D · План", 0),
+                (
+                    ico!(u, "2D"),
+                    if ed.scene().platform.is_some() {
+                        "2D · XY"
+                    } else {
+                        "2D · План"
+                    },
+                    0,
+                ),
                 (ico!(u, "3D"), "3D", 1),
                 (ico!(u, "Script"), "Скрипт", 2),
             ] {
@@ -776,6 +953,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     });
                 });
             if idx != ed.index {
+                ed.work.stroke = None;
+                ed.work.brush = false;
+                ed.plan = ed.scene().platform.is_some();
                 ed.work.scrub = false;
                 ed.work.animate = false;
             }
@@ -786,6 +966,17 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             .show(&mut root, |u| {
                 u.horizontal_wrapped(|u| {
                     u.separator();
+                    if ed.plan && ed.scene().platform.is_some() {
+                        u.selectable_value(&mut ed.work.brush, false, "Выбор");
+                        u.selectable_value(&mut ed.work.brush, true, "+ Платформа")
+                            .on_hover_text("Потяните мышью по сетке. Esc завершает рисование");
+                        u.checkbox(&mut ed.work.arcs, "Дуга прыжка")
+                            .on_hover_text("Расчёт для прыжка на полной скорости без препятствий");
+                        if key(Key::Escape) {
+                            ed.work.stroke = None;
+                            ed.work.brush = false;
+                        }
+                    }
                     u.checkbox(&mut ed.grid, "Сетка");
                     u.checkbox(&mut ed.snap, "Шаг 0,5 м");
                     focus |= u.button("Фокус   F").clicked();
@@ -829,7 +1020,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         .frame(dock(BG))
         .show(&mut root, |u| {
             u.horizontal(|u| {
-                u.colored_label(MINT, "Rill 0.4 · Bevy");
+                u.colored_label(MINT, "Rill 0.5 · Bevy");
                 u.separator();
                 u.label(&ed.info);
             });

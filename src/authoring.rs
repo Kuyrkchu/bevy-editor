@@ -269,6 +269,7 @@ impl Run {
                 inside && !previous
             } else {
                 let input = crate::scripts::Inputs {
+                    motion: self.motion[i],
                     inside,
                     previous,
                     score: self.score,
@@ -293,11 +294,42 @@ impl Project {
             d.push(m)
         }
         if let Err(m) = self.validate() {
-            d.push(m)
+            d.push(m);
+            return d;
         }
         for s in self.scenes.iter().chain(&self.prefabs) {
             if !s.actors.iter().any(|a| a.role == Role::Player && a.visible) {
                 d.push(format!("{} — нет активного игрока", s.name))
+            }
+            if let Some(cfg) = s.platform {
+                for (i, n) in s
+                    .actors
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, a)| a.visible && a.role == Role::Player)
+                {
+                    let pos = s.world(i);
+                    if pos.y < cfg.fall_limit {
+                        d.push(format!(
+                            "{} / {} — старт ниже порога сброса",
+                            s.name, n.name
+                        ));
+                    }
+                    if let Some(b) = s.actors.iter().enumerate().find(|(j, b)| {
+                        let gap = (s.world(*j) - pos).abs() - (n.size + b.size) * 0.5;
+                        b.role == Role::Solid
+                            && b.visible
+                            && b.mask & n.layer != 0
+                            && n.mask & b.layer != 0
+                            && gap.x < -0.00001
+                            && gap.y < -0.00001
+                    }) {
+                        d.push(format!(
+                            "{} / {} — старт внутри объекта {}",
+                            s.name, n.name, b.1.name
+                        ));
+                    }
+                }
             }
             for f in s
                 .actors
