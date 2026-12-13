@@ -322,7 +322,7 @@ fn main() -> std::result::Result<(), String> {
     Ok(())
 }
 
-pub(super) fn build_app(p: Project, dir: PathBuf, standalone: bool) -> App {
+pub(crate) fn build_app(p: Project, dir: PathBuf, standalone: bool) -> App {
     locale::init();
     let title = if standalone {
         p.title.clone()
@@ -330,8 +330,7 @@ pub(super) fn build_app(p: Project, dir: PathBuf, standalone: bool) -> App {
         format!("Bevy Editor · {} · Unofficial edition", p.title)
     };
     let mut app = App::new();
-    app
-        .add_plugins((
+    app.add_plugins((
             DefaultPlugins
                 .set(AssetPlugin {
                     file_path: dir.join("assets").to_string_lossy().into(),
