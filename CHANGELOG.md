@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add headless regression checks for the F5/Esc preview path and for running a freshly authored 3D game from a relocated export without the original project.
+
 ## 0.11.3 desktop preview
 
 - New launcher panorama, navigation rail, recent timestamps and project search shortcut.
