@@ -333,38 +333,38 @@ pub(crate) fn build_app(p: Project, dir: PathBuf, standalone: bool) -> App {
     };
     let mut app = App::new();
     app.add_plugins((
-            DefaultPlugins
-                .set(AssetPlugin {
-                    file_path: dir.join("assets").to_string_lossy().into(),
-                    ..default()
-                })
-                .set(WindowPlugin {
-                    primary_window: Some(Window {
-                        title,
-                        resolution: (1440, 900).into(),
-                        ..default()
-                    }),
+        DefaultPlugins
+            .set(AssetPlugin {
+                file_path: dir.join("assets").to_string_lossy().into(),
+                ..default()
+            })
+            .set(WindowPlugin {
+                primary_window: Some(Window {
+                    title,
+                    resolution: (1440, 900).into(),
                     ..default()
                 }),
-            EguiPlugin::default(),
-            avian3d::prelude::PhysicsPlugins::default(),
-            bevy_hanabi::HanabiPlugin,
-        ))
-        .register_type::<Actor>()
-        .insert_resource(Editor::new(p, dir, standalone))
-        .insert_resource(Time::<Fixed>::from_hz(60.))
-        .insert_resource(GlobalAmbientLight {
-            brightness: 550.,
-            ..default()
-        })
-        .add_systems(Startup, setup)
-        .add_systems(FixedUpdate, (simulate, physics_ui::clock).chain())
-        .add_systems(PreUpdate, particle_ui::clock)
-        .add_systems(
-            Update,
-            (maintenance, camera, render, animate_locomotion).chain(),
-        )
-        .add_systems(EguiPrimaryContextPass, panels);
+                ..default()
+            }),
+        EguiPlugin::default(),
+        avian3d::prelude::PhysicsPlugins::default(),
+        bevy_hanabi::HanabiPlugin,
+    ))
+    .register_type::<Actor>()
+    .insert_resource(Editor::new(p, dir, standalone))
+    .insert_resource(Time::<Fixed>::from_hz(60.))
+    .insert_resource(GlobalAmbientLight {
+        brightness: 550.,
+        ..default()
+    })
+    .add_systems(Startup, setup)
+    .add_systems(FixedUpdate, (simulate, physics_ui::clock).chain())
+    .add_systems(PreUpdate, particle_ui::clock)
+    .add_systems(
+        Update,
+        (maintenance, camera, render, animate_locomotion).chain(),
+    )
+    .add_systems(EguiPrimaryContextPass, panels);
     app
 }
 fn panels(
