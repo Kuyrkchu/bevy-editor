@@ -1,0 +1,28 @@
+name: Editor
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libx11-dev
+      - run: rustup update stable --no-self-update
+      - run: cargo +stable fmt --check
+      - run: cargo +stable test --all-targets --locked
+      - run: cargo +stable build --locked
+      - run: cargo +stable run --locked -- --check samples/FirstLight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rill-${{ matrix.os }}
+          path: |
+            target/debug/rill
+            target/debug/rill.exe
+            README.md
+            samples/FirstLight/project.json
