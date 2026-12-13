@@ -139,6 +139,26 @@ struct LayoutFile {
     presets: [Option<PaneLayout>; 5],
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AssetFilter {
+    #[default]
+    All,
+    Model,
+    Image,
+    Audio,
+}
+
+impl AssetFilter {
+    pub fn matches(self, name: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::Model => name.ends_with(".glb"),
+            Self::Image => name.ends_with(".png"),
+            Self::Audio => name.ends_with(".ogg"),
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Workbench {
     layouts: [Option<PaneLayout>; 5],
@@ -153,6 +173,9 @@ pub struct Workbench {
     pub bottom_height: f32,
     split_percent: u8,
     pub selected_asset: Option<String>,
+    pub asset_filter: AssetFilter,
+    pub asset_descending: bool,
+    pub asset_list_view: bool,
     pub hide_tree: bool,
     pub hide_inspector: bool,
     pub swap_docks: bool,
@@ -802,5 +825,18 @@ mod tiled_layout_tests {
         work.reset_layout();
         assert!(work.stacked());
         assert_eq!(work.pane_kind(true), PaneKind::Hierarchy);
+    }
+}
+
+#[cfg(test)]
+mod asset_filter_tests {
+    use super::*;
+    #[test]
+    fn supported_asset_types() {
+        assert!(AssetFilter::All.matches("Scout.glb"));
+        assert!(AssetFilter::Model.matches("Scout.glb"));
+        assert!(!AssetFilter::Model.matches("texture.png"));
+        assert!(AssetFilter::Image.matches("texture.png"));
+        assert!(AssetFilter::Audio.matches("music.ogg"));
     }
 }

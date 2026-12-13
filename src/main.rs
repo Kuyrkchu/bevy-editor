@@ -286,7 +286,7 @@ fn main() -> std::result::Result<(), String> {
     let title = if standalone {
         p.title.clone()
     } else {
-        format!("Rill · {} · Powered by Bevy", p.title)
+        format!("Bevy Editor · {} · Unofficial Rill edition", p.title)
     };
     App::new()
         .add_plugins((

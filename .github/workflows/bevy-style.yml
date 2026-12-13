@@ -3,6 +3,8 @@ on:
   push:
     branches:
       - feature/rill-08
+      - feature/bevy-editor-082
+      - main
   workflow_dispatch:
 concurrency:
   group: bevy-style-${{ github.ref }}

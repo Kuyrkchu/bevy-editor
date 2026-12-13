@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2
+
+- Adopt Bevy Editor (Unofficial Rill edition) display name without changing the existing project format.
+- Improve asset browsing with type filters, grid/list toggle, sort order and selected file metadata.
+
 ## 0.8.1
 
 - Consolidate Rill and Rill Bevy development into one release candidate, retaining hierarchy duplication, Forma, GLB animation, localization and workspace layouts.

@@ -1000,18 +1000,52 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
                 .desired_width(150.),
         );
     });
+    u.horizontal_wrapped(|u| {
+        use workbench::AssetFilter;
+        for (filter, name) in [
+            (AssetFilter::All, tr("Все ресурсы")),
+            (AssetFilter::Model, "GLB"),
+            (AssetFilter::Image, "PNG"),
+            (AssetFilter::Audio, "OGG"),
+        ] {
+            u.selectable_value(&mut ed.work.asset_filter, filter, name);
+        }
+        u.checkbox(&mut ed.work.asset_descending, "Z–A");
+        u.checkbox(&mut ed.work.asset_list_view, tr("Список"));
+    });
     u.separator();
     let query = ed.work.file_filter.to_lowercase();
+    let mut visible: Vec<String> = ed
+        .files
+        .iter()
+        .filter(|f| ed.work.asset_filter.matches(f) && f.to_lowercase().contains(&query))
+        .cloned()
+        .collect();
+    visible.sort_by_key(|name| name.to_lowercase());
+    if ed.work.asset_descending {
+        visible.reverse();
+    }
+    u.weak(format!("{} / {}", visible.len(), ed.files.len()));
     let mut add = None;
     e::ScrollArea::vertical()
         .max_height(u.available_height().max(80.))
         .show(u, |u| {
+            if ed.work.asset_list_view {
+                for file in &visible {
+                    let response = u.add(
+                        e::Button::image_and_text(ico!(u, "BevyFile"), file)
+                            .selected(ed.work.selected_asset.as_deref() == Some(file.as_str())),
+                    );
+                    if response.clicked() {
+                        ed.work.selected_asset = Some(file.clone());
+                    }
+                    if response.double_clicked() {
+                        add = Some(file.clone());
+                    }
+                }
+            } else {
             u.horizontal_wrapped(|u| {
-                for file in ed
-                    .files
-                    .iter()
-                    .filter(|f| f.to_lowercase().contains(&query))
-                {
+                for file in &visible {
                     u.vertical(|u| {
                         u.set_width(104.);
                         let pic = ico!(u, "BevyFile");
@@ -1037,10 +1071,22 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
                     });
                 }
             });
-            if ed.files.is_empty() {
-                u.weak(tr("Папка ресурсов пуста"));
+            }
+            if visible.is_empty() {
+                u.weak(tr("Нет совпадений"));
             }
         });
+    if let Some(file) = ed.work.selected_asset.as_ref().filter(|f| visible.contains(f)) {
+        u.horizontal_wrapped(|u| {
+            u.label(file);
+            if let Ok(meta) = std::fs::metadata(ed.dir.join("assets").join(file)) {
+                u.weak(format!("{:.1} KiB", meta.len() as f64 / 1024.));
+            }
+            if u.button(tr("Добавить в сцену")).clicked() {
+                add = Some(file.clone());
+            }
+        });
+    }
     if let Some(file) = add {
         let scene = &mut ed.p.scenes[ed.index];
         if file.ends_with(".ogg") {
@@ -1278,7 +1324,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     e::Panel::top("top").frame(bar()).show(&mut root, |u| {
         u.horizontal_wrapped(|u| {
             u.add(bevy_logo(u).fit_to_exact_size(e::vec2(24., 24.)))
-                .on_hover_text("Powered by Bevy · Rill independent editor");
+                .on_hover_text("Bevy Editor · Unofficial Rill edition · Powered by Bevy");
             u.menu_button(tr("Файл"), |u| {
                 if u.button(tr("Сохранить    Ctrl+S")).clicked() {
                     save = true;
@@ -1358,7 +1404,8 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 }
             });
             u.menu_button(tr("Помощь"), |u| {
-                u.label(concat!("Rill ", env!("CARGO_PKG_VERSION"), " · Powered by Bevy"));
+                u.label(concat!("Bevy Editor ", env!("CARGO_PKG_VERSION")));
+                u.weak("Unofficial Rill edition · Powered by Bevy");
                 u.hyperlink_to(
                     "Rill documentation",
                     "https://github.com/Kuyrkchu/rill-engine",
@@ -1465,9 +1512,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         .frame(dock(BG))
         .show(&mut root, |u| {
             u.horizontal(|u| {
-                u.colored_label(DIM, concat!("Rill ", env!("CARGO_PKG_VERSION")));
+                u.colored_label(DIM, concat!("Bevy Editor ", env!("CARGO_PKG_VERSION")));
                 u.add(bevy_logo(u));
-                u.label("Powered by Bevy");
+                u.label("Unofficial Rill edition");
                 u.separator();
                 u.label(&ed.info);
             });
