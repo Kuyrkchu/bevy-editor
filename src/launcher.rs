@@ -345,12 +345,9 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                 u.label(R::new("Powered by Bevy").color(MUTED));
             });
             u.label(
-                R::new(concat!(
-                    env!("CARGO_PKG_VERSION"),
-                    " · Unofficial edition"
-                ))
-                .monospace()
-                .color(MUTED),
+                R::new(concat!(env!("CARGO_PKG_VERSION"), " · Unofficial edition"))
+                    .monospace()
+                    .color(MUTED),
             );
             u.add_space(12.);
             crate::locale::selector(u);

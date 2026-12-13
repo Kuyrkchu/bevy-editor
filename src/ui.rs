@@ -1090,13 +1090,23 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
                                 if !clips.is_empty() {
                                     e::ComboBox::from_id_salt("asset_initial_clip")
                                         .selected_text(
-                                            ed.work.asset_clip.and_then(|i| clips.get(i))
-                                                .map_or(tr("Нет"), String::as_str)
+                                            ed.work
+                                                .asset_clip
+                                                .and_then(|i| clips.get(i))
+                                                .map_or(tr("Нет"), String::as_str),
                                         )
                                         .show_ui(u, |u| {
-                                            u.selectable_value(&mut ed.work.asset_clip, None, tr("Нет"));
+                                            u.selectable_value(
+                                                &mut ed.work.asset_clip,
+                                                None,
+                                                tr("Нет"),
+                                            );
                                             for (i, clip) in clips.iter().enumerate() {
-                                                u.selectable_value(&mut ed.work.asset_clip, Some(i), clip);
+                                                u.selectable_value(
+                                                    &mut ed.work.asset_clip,
+                                                    Some(i),
+                                                    clip,
+                                                );
                                             }
                                         });
                                 }
