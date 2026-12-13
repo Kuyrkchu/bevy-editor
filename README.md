@@ -11,7 +11,7 @@
 
 Inspired by the [Bevy Editor design](https://rinoxide.substack.com/p/bevys-fifth-birthday-the-editor) and [editor prototypes](https://github.com/bevyengine/bevy_editor_prototypes): blue accent, rounded charcoal panes, workspace tabs for Scene, Modeling (Forma), Animation, Scripting and Debug, interchangeable side panels, and separate hierarchy/assets tabs. See [design notes](docs/BevyStyle.md).
 
-Each workspace remembers its own visible panels, hierarchy/assets tab and active bottom tool. Layout preferences are saved per project in `.rill/layout.json`; use Ctrl+1 through Ctrl+5 to switch workspaces and Panels to reset a layout. Open the searchable command palette with Ctrl+Shift+P to find editor actions, workspace shortcuts and view controls.
+The default scene layout follows the prototype: Scene Tree and Properties stacked on the left, 3D viewport above Asset Browser on the right. Each side pane has a type selector, split/close/swap controls and a draggable divider. Each workspace remembers pane types, placement, sizes and active bottom tool. Layout preferences are saved per project in `.rill/layout.json`; use Ctrl+1 through Ctrl+5 to switch workspaces and Panels to reset a layout. Open the searchable command palette with Ctrl+Shift+P to find editor actions, workspace shortcuts and view controls.
 
 ### Features retained from 0.7
 

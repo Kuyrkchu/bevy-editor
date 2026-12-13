@@ -259,5 +259,16 @@
   "Сбросить все рабочие пространства": "Reset all workspaces",
   "Команды": "Commands",
   "Палитра команд": "Command Palette",
-  "Поиск команды": "Search commands"
+  "Поиск команды": "Search commands",
+  "Файл": "File",
+  "Сборка": "Build",
+  "Окно": "Window",
+  "Помощь": "Help",
+  "Дерево сцены": "Scene Tree",
+  "Свойства": "Properties",
+  "Браузер ресурсов": "Asset Browser",
+  "Вертикальная раскладка": "Stacked panels",
+  "Разделить по вертикали": "Split – Vertical",
+  "Разделить по горизонтали": "Split – Horizontal",
+  "Закрыть панель": "Close Pane"
 }

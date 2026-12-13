@@ -29,7 +29,7 @@ impl Mode {
         }
     }
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum Workspace {
     #[default]
     Scene,
@@ -59,9 +59,33 @@ impl Workspace {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum PaneKind {
+    Hierarchy,
+    Properties,
+    Assets,
+}
+impl PaneKind {
+    pub const ALL: [Self; 3] = [Self::Hierarchy, Self::Properties, Self::Assets];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Hierarchy => tr("Дерево сцены"),
+            Self::Properties => tr("Свойства"),
+            Self::Assets => tr("Браузер ресурсов"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 struct PaneLayout {
+    primary: Option<PaneKind>,
+    secondary: Option<PaneKind>,
+    stacked: Option<bool>,
+    primary_width: u16,
+    secondary_width: u16,
+    bottom_height: u16,
+    split_percent: u8,
     hide_tree: bool,
     hide_inspector: bool,
     swap_docks: bool,
@@ -70,12 +94,33 @@ struct PaneLayout {
     tab: usize,
 }
 
+impl Default for PaneLayout {
+    fn default() -> Self {
+        Self {
+            primary: None,
+            secondary: None,
+            stacked: None,
+            primary_width: 288,
+            secondary_width: 290,
+            bottom_height: 245,
+            split_percent: 40,
+            hide_tree: false,
+            hide_inspector: false,
+            swap_docks: false,
+            files_pane: false,
+            hide_bottom: false,
+            tab: 8,
+        }
+    }
+}
+
 impl PaneLayout {
     fn preset(workspace: Workspace) -> Self {
         Self {
             files_pane: workspace == Workspace::Modeling,
             tab: match workspace {
-                Workspace::Scene | Workspace::Scripting => 0,
+                Workspace::Scene => 8,
+                Workspace::Scripting => 0,
                 Workspace::Modeling => 7,
                 Workspace::Animation => 2,
                 Workspace::Debug => 6,
@@ -98,6 +143,15 @@ pub struct Workbench {
     saved_layout: Option<LayoutFile>,
     pub workspace: Workspace,
     pub palette: crate::command_palette::Palette,
+    primary: Option<PaneKind>,
+    secondary: Option<PaneKind>,
+    stacked_layout: Option<bool>,
+    pub primary_width: f32,
+    pub secondary_width: f32,
+    pub bottom_height: f32,
+    split_percent: u8,
+    pub pane_menu: Option<bool>,
+    pub selected_asset: Option<String>,
     pub hide_tree: bool,
     pub hide_inspector: bool,
     pub swap_docks: bool,
@@ -156,24 +210,79 @@ pub fn movement(bindings: &[Bind; 4], keys: &ButtonInput<KeyCode>) -> Vec3 {
     Vec3::new(right - left, 0., down - up)
 }
 impl Workbench {
+    pub fn pane_kind(&self, primary: bool) -> PaneKind {
+        if primary {
+            self.primary.unwrap_or(if self.files_pane { PaneKind::Assets } else { PaneKind::Hierarchy })
+        } else {
+            self.secondary.unwrap_or(PaneKind::Properties)
+        }
+    }
+
+    pub fn set_pane_kind(&mut self, primary: bool, kind: PaneKind) {
+        if primary {
+            self.primary = Some(kind);
+            self.files_pane = kind == PaneKind::Assets;
+        } else {
+            self.secondary = Some(kind);
+        }
+    }
+
+    pub fn swap_panes(&mut self) {
+        let primary = self.pane_kind(true);
+        let secondary = self.pane_kind(false);
+        self.set_pane_kind(true, secondary);
+        self.set_pane_kind(false, primary);
+    }
+
+    pub fn stacked(&self) -> bool {
+        self.stacked_layout.unwrap_or(true)
+    }
+
+    pub fn set_stacked(&mut self, stacked: bool) {
+        self.stacked_layout = Some(stacked);
+    }
+
+    pub fn split_ratio(&self) -> f32 {
+        if self.split_percent == 0 { 0.4 } else { self.split_percent.clamp(20, 80) as f32 / 100. }
+    }
+
+    pub fn set_split_ratio(&mut self, ratio: f32) {
+        self.split_percent = (ratio.clamp(0.2, 0.8) * 100.).round() as u8;
+    }
+
     fn pane_layout(&self) -> PaneLayout {
         PaneLayout {
+            primary: self.primary,
+            secondary: self.secondary,
+            stacked: self.stacked_layout,
+            primary_width: self.primary_width.clamp(180., 900.).round() as u16,
+            secondary_width: self.secondary_width.clamp(180., 900.).round() as u16,
+            bottom_height: self.bottom_height.clamp(90., 600.).round() as u16,
+            split_percent: (self.split_ratio() * 100.).round() as u8,
             hide_tree: self.hide_tree,
             hide_inspector: self.hide_inspector,
             swap_docks: self.swap_docks,
             files_pane: self.files_pane,
             hide_bottom: self.hide_bottom,
-            tab: self.tab.min(7),
+            tab: self.tab.min(8),
         }
     }
 
     fn apply_layout(&mut self, layout: PaneLayout) {
+        self.primary = layout.primary;
+        self.secondary = layout.secondary;
+        self.stacked_layout = layout.stacked;
+        self.primary_width = layout.primary_width.clamp(180, 900) as f32;
+        self.secondary_width = layout.secondary_width.clamp(180, 900) as f32;
+        self.bottom_height = layout.bottom_height.clamp(90, 600) as f32;
+        self.split_percent = layout.split_percent.clamp(20, 80);
+        self.pane_menu = None;
         self.hide_tree = layout.hide_tree;
         self.hide_inspector = layout.hide_inspector;
         self.swap_docks = layout.swap_docks;
         self.files_pane = layout.files_pane;
         self.hide_bottom = layout.hide_bottom;
-        self.tab = layout.tab.min(7);
+        self.tab = layout.tab.min(8);
     }
 
     fn snapshot(&self) -> LayoutFile {
@@ -284,6 +393,7 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
             tr("Импорт Godot"),
             tr("Проверка"),
             "Forma",
+            tr("Браузер ресурсов"),
         ]
         .iter()
         .enumerate()
@@ -314,6 +424,7 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
         4 => input(u, ed),
         5 => import(u, ed),
         7 => crate::forma_ui::draw(u, ed),
+        8 => crate::ui::asset_browser(u, ed),
         _ => diagnose(u, ed),
     }
 }

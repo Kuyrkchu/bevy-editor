@@ -2,6 +2,8 @@
 
 ## 0.8.0
 
+- Rework the default editor layout to match the prototype's left Scene Tree/Properties stack and viewport/Asset Browser, with File/Edit/Build/Window/Help menus, interchangeable side pane types, split controls and saved divider dimensions.
+
 - Add a searchable command palette with keyboard navigation, workspace shortcuts and common editor actions.
 
 - Remember independent workspace pane settings across switches and editor restarts, including dock order and active tool. Add Ctrl+1–5 shortcuts, per-workspace and global resets, and layout round-trip tests.

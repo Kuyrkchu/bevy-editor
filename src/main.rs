@@ -78,6 +78,7 @@ impl Editor {
             editing: None,
         };
         if !standalone {
+            ed.work.select_workspace(workbench::Workspace::Scene);
             ed.work.restore_layout(&ed.dir);
             if ed.work.workspace == workbench::Workspace::Modeling {
                 ed.plan = false;
@@ -937,7 +938,7 @@ fn workspace_switches_preserve_project() {
         (Workspace::Modeling, 7),
         (Workspace::Animation, 2),
         (Workspace::Debug, 6),
-        (Workspace::Scene, 0),
+        (Workspace::Scene, 8),
     ] {
         ed.work.select_workspace(workspace);
         assert_eq!(ed.work.tab, tab);
