@@ -283,8 +283,14 @@ pub fn ensure_fonts(ctx: &e::Context) {
     ] {
         if let Ok(bytes) = std::fs::read(path) {
             let name = "Inter".to_owned();
-            fonts.font_data.insert(name.clone(), e::FontData::from_owned(bytes).into());
-            fonts.families.entry(e::FontFamily::Proportional).or_default().insert(0, name);
+            fonts
+                .font_data
+                .insert(name.clone(), e::FontData::from_owned(bytes).into());
+            fonts
+                .families
+                .entry(e::FontFamily::Proportional)
+                .or_default()
+                .insert(0, name);
             break;
         }
     }

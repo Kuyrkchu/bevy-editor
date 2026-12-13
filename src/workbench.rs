@@ -29,7 +29,9 @@ impl Mode {
         }
     }
 }
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Hash, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize,
+)]
 pub enum Workspace {
     #[default]
     Scene,
@@ -211,7 +213,11 @@ pub fn movement(bindings: &[Bind; 4], keys: &ButtonInput<KeyCode>) -> Vec3 {
 impl Workbench {
     pub fn pane_kind(&self, primary: bool) -> PaneKind {
         if primary {
-            self.primary.unwrap_or(if self.files_pane { PaneKind::Assets } else { PaneKind::Hierarchy })
+            self.primary.unwrap_or(if self.files_pane {
+                PaneKind::Assets
+            } else {
+                PaneKind::Hierarchy
+            })
         } else {
             self.secondary.unwrap_or(PaneKind::Properties)
         }
@@ -242,7 +248,11 @@ impl Workbench {
     }
 
     pub fn split_ratio(&self) -> f32 {
-        if self.split_percent == 0 { 0.4 } else { self.split_percent.clamp(20, 80) as f32 / 100. }
+        if self.split_percent == 0 {
+            0.4
+        } else {
+            self.split_percent.clamp(20, 80) as f32 / 100.
+        }
     }
 
     pub fn set_split_ratio(&mut self, ratio: f32) {

@@ -737,8 +737,7 @@ fn hierarchy(u: &mut e::Ui, ed: &mut Editor) {
     u.separator();
     u.add(e::TextEdit::singleline(&mut ed.search).hint_text(tr("Фильтр по имени")));
     if u.add(
-        e::Button::image_and_text(ico!(u, "Node"), &ed.scene().name)
-            .selected(ed.sel.is_none()),
+        e::Button::image_and_text(ico!(u, "Node"), &ed.scene().name).selected(ed.sel.is_none()),
     )
     .clicked()
     {
@@ -760,8 +759,7 @@ fn hierarchy(u: &mut e::Ui, ed: &mut Editor) {
                 let id = s.actors[i].id;
                 let folded = ed.work.collapsed.contains(&id);
                 if !folded || !ed.search.is_empty() {
-                    stack
-                        .extend(order[i + 1].iter().rev().map(|&j| (j, depth + 1)));
+                    stack.extend(order[i + 1].iter().rev().map(|&j| (j, depth + 1)));
                 }
                 let a = &s.actors[i];
                 if !a.name.to_lowercase().contains(&ed.search.to_lowercase()) {
@@ -788,12 +786,7 @@ fn hierarchy(u: &mut e::Ui, ed: &mut Editor) {
                                 ed.work.collapsed.insert(id);
                             }
                         }
-                        let pic = picker::picture(
-                            u,
-                            a.shape,
-                            a.role,
-                            s.platform.is_some(),
-                        );
+                        let pic = picker::picture(u, a.shape, a.role, s.platform.is_some());
                         let r = u.add(
                             e::Button::image_and_text(pic, &a.name)
                                 .selected(ed.sel == Some(i))
@@ -805,34 +798,28 @@ fn hierarchy(u: &mut e::Ui, ed: &mut Editor) {
                         if r.double_clicked() {
                             ed.target = s.world(i)
                         }
-                        u.with_layout(
-                            e::Layout::right_to_left(e::Align::Center),
-                            |u| {
-                                if u.add(
-                                    e::Button::image(if visible {
-                                        ico!(u, "GuiVisibilityVisible")
-                                    } else {
-                                        ico!(u, "GuiVisibilityHidden")
-                                    })
-                                    .frame(false),
-                                )
-                                .on_hover_text(tr("Активность узла в проекте"))
-                                .clicked()
-                                {
-                                    visible = !visible;
-                                }
-                                if !a.script.is_empty()
-                                    && u.add(
-                                        e::Button::image(ico!(u, "Script"))
-                                            .frame(false),
-                                    )
+                        u.with_layout(e::Layout::right_to_left(e::Align::Center), |u| {
+                            if u.add(
+                                e::Button::image(if visible {
+                                    ico!(u, "GuiVisibilityVisible")
+                                } else {
+                                    ico!(u, "GuiVisibilityHidden")
+                                })
+                                .frame(false),
+                            )
+                            .on_hover_text(tr("Активность узла в проекте"))
+                            .clicked()
+                            {
+                                visible = !visible;
+                            }
+                            if !a.script.is_empty()
+                                && u.add(e::Button::image(ico!(u, "Script")).frame(false))
                                     .clicked()
-                                {
-                                    ed.sel = Some(i);
-                                    ed.work.code = true;
-                                }
-                            },
-                        );
+                            {
+                                ed.sel = Some(i);
+                                ed.work.code = true;
+                            }
+                        });
                     })
                 });
                 if visible != a.visible {
@@ -859,10 +846,7 @@ fn asset_list(u: &mut e::Ui, ed: &mut Editor) {
             ed.refresh();
         }
     });
-    u.add(
-        e::TextEdit::singleline(&mut ed.work.file_filter)
-            .hint_text(tr("Поиск файлов")),
-    );
+    u.add(e::TextEdit::singleline(&mut ed.work.file_filter).hint_text(tr("Поиск файлов")));
     u.horizontal(|u| {
         u.add(ico!(u, "Folder"));
         u.label("res://assets/");
@@ -893,8 +877,7 @@ fn asset_list(u: &mut e::Ui, ed: &mut Editor) {
                 let scene = &mut ed.p.scenes[ed.index];
                 if f.ends_with(".ogg") {
                     scene.music = f.clone();
-                } else if scene.actors.len() < 4096
-                    && (f.ends_with(".glb") || f.ends_with(".png"))
+                } else if scene.actors.len() < 4096 && (f.ends_with(".glb") || f.ends_with(".png"))
                 {
                     let mut n = Actor::new(if f.ends_with(".glb") {
                         Shape::Model
@@ -929,23 +912,27 @@ fn pane_header(u: &mut e::Ui, ed: &mut Editor, primary: bool) {
     use workbench::PaneKind;
     let original = ed.work.pane_kind(primary);
     let mut kind = original;
-    e::Frame::new().fill(BG).inner_margin(3).corner_radius(4).show(u, |u| {
-        u.horizontal(|u| {
-            u.add(pane_icon(u, kind));
-            e::ComboBox::from_id_salt(("pane_type", primary))
-                .selected_text(kind.label())
-                .width((u.available_width() - 34.).max(60.))
-                .show_ui(u, |u| {
-                    for choice in PaneKind::ALL {
-                        u.selectable_value(&mut kind, choice, choice.label());
-                    }
-                });
-            if kind != original {
-                ed.work.set_pane_kind(primary, kind);
-            }
-            u.menu_button("⋮", |u| pane_menu(u, ed, primary));
+    e::Frame::new()
+        .fill(BG)
+        .inner_margin(3)
+        .corner_radius(4)
+        .show(u, |u| {
+            u.horizontal(|u| {
+                u.add(pane_icon(u, kind));
+                e::ComboBox::from_id_salt(("pane_type", primary))
+                    .selected_text(kind.label())
+                    .width((u.available_width() - 34.).max(60.))
+                    .show_ui(u, |u| {
+                        for choice in PaneKind::ALL {
+                            u.selectable_value(&mut kind, choice, choice.label());
+                        }
+                    });
+                if kind != original {
+                    ed.work.set_pane_kind(primary, kind);
+                }
+                u.menu_button("⋮", |u| pane_menu(u, ed, primary));
+            });
         });
-    });
     u.add_space(3.);
 }
 
@@ -983,7 +970,9 @@ fn side_content(u: &mut e::Ui, ed: &mut Editor, primary: bool) {
         match ed.work.pane_kind(primary) {
             PaneKind::Hierarchy => hierarchy(u, ed),
             PaneKind::Properties => {
-                e::ScrollArea::vertical().id_salt("props").show(u, |u| inspector(u, ed));
+                e::ScrollArea::vertical()
+                    .id_salt("props")
+                    .show(u, |u| inspector(u, ed));
             }
             PaneKind::Assets => asset_list(u, ed),
         }
@@ -994,54 +983,78 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
     u.horizontal_wrapped(|u| {
         u.add(ico!(u, "Folder"));
         u.label("assets/");
-        if tool(u, ico!(u, "Reload"), tr("Обновить список файлов"), false, true) {
+        if tool(
+            u,
+            ico!(u, "Reload"),
+            tr("Обновить список файлов"),
+            false,
+            true,
+        ) {
             ed.refresh();
         }
-        u.add(e::TextEdit::singleline(&mut ed.work.file_filter).hint_text(tr("Поиск файлов")).desired_width(150.));
+        u.add(
+            e::TextEdit::singleline(&mut ed.work.file_filter)
+                .hint_text(tr("Поиск файлов"))
+                .desired_width(150.),
+        );
     });
     u.separator();
     let query = ed.work.file_filter.to_lowercase();
     let mut add = None;
-    e::ScrollArea::vertical().max_height(u.available_height().max(80.)).show(u, |u| {
-        u.horizontal_wrapped(|u| {
-            for file in ed.files.iter().filter(|f| f.to_lowercase().contains(&query)) {
-                u.vertical(|u| {
-                    u.set_width(104.);
-                    let pic = if file.ends_with(".png") {
-                        ico!(u, "Sprite2D")
-                    } else if file.ends_with(".glb") {
-                        ico!(u, "MeshInstance3D")
-                    } else {
-                        ico!(u, "File")
-                    };
-                    let selected = ed.work.selected_asset.as_deref() == Some(file.as_str());
-                    let response = u.add(e::Button::image(pic.fit_to_exact_size(e::vec2(38., 38.))).min_size(e::vec2(96., 54.)).selected(selected));
-                    if response.clicked() {
-                        ed.work.selected_asset = Some(file.clone());
-                    }
-                    if response.double_clicked() {
-                        add = Some(file.clone());
-                    }
-                    response.context_menu(|u| {
-                        if u.button(tr("Добавить в сцену")).clicked() {
-                            add = Some(file.clone());
-                            u.close();
+    e::ScrollArea::vertical()
+        .max_height(u.available_height().max(80.))
+        .show(u, |u| {
+            u.horizontal_wrapped(|u| {
+                for file in ed
+                    .files
+                    .iter()
+                    .filter(|f| f.to_lowercase().contains(&query))
+                {
+                    u.vertical(|u| {
+                        u.set_width(104.);
+                        let pic = if file.ends_with(".png") {
+                            ico!(u, "Sprite2D")
+                        } else if file.ends_with(".glb") {
+                            ico!(u, "MeshInstance3D")
+                        } else {
+                            ico!(u, "File")
+                        };
+                        let selected = ed.work.selected_asset.as_deref() == Some(file.as_str());
+                        let response = u.add(
+                            e::Button::image(pic.fit_to_exact_size(e::vec2(38., 38.)))
+                                .min_size(e::vec2(96., 54.))
+                                .selected(selected),
+                        );
+                        if response.clicked() {
+                            ed.work.selected_asset = Some(file.clone());
                         }
+                        if response.double_clicked() {
+                            add = Some(file.clone());
+                        }
+                        response.context_menu(|u| {
+                            if u.button(tr("Добавить в сцену")).clicked() {
+                                add = Some(file.clone());
+                                u.close();
+                            }
+                        });
+                        u.add(e::Label::new(file).truncate()).on_hover_text(file);
                     });
-                    u.add(e::Label::new(file).truncate()).on_hover_text(file);
-                });
+                }
+            });
+            if ed.files.is_empty() {
+                u.weak(tr("Папка ресурсов пуста"));
             }
         });
-        if ed.files.is_empty() {
-            u.weak(tr("Папка ресурсов пуста"));
-        }
-    });
     if let Some(file) = add {
         let scene = &mut ed.p.scenes[ed.index];
         if file.ends_with(".ogg") {
             scene.music = file;
         } else if scene.actors.len() < 4096 {
-            let mut node = Actor::new(if file.ends_with(".glb") { Shape::Model } else { Shape::Sprite });
+            let mut node = Actor::new(if file.ends_with(".glb") {
+                Shape::Model
+            } else {
+                Shape::Sprite
+            });
             node.name = file.clone();
             node.file = file;
             node.pos += ed.target;
@@ -1268,7 +1281,8 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     let bar = || e::Frame::new().fill(BG).inner_margin(3);
     e::Panel::top("top").frame(bar()).show(&mut root, |u| {
         u.horizontal_wrapped(|u| {
-            u.add(bevy_logo(u).fit_to_exact_size(e::vec2(24., 24.))).on_hover_text("Powered by Bevy · Rill independent editor");
+            u.add(bevy_logo(u).fit_to_exact_size(e::vec2(24., 24.)))
+                .on_hover_text("Powered by Bevy · Rill independent editor");
             u.menu_button(tr("Файл"), |u| {
                 if u.button(tr("Сохранить    Ctrl+S")).clicked() {
                     save = true;
@@ -1278,7 +1292,8 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     ed.work.compact_panel = 2;
                     ed.work.focus_mode = false;
                     ed.work.hide_inspector = false;
-                    ed.work.set_pane_kind(false, workbench::PaneKind::Properties);
+                    ed.work
+                        .set_pane_kind(false, workbench::PaneKind::Properties);
                     ed.sel = None;
                     ed.work.code = false;
                     u.close();
@@ -1327,7 +1342,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 }
                 crate::locale::selector(u);
                 let mut stacked = ed.work.stacked();
-                if u.checkbox(&mut stacked, tr("Вертикальная раскладка")).changed() {
+                if u.checkbox(&mut stacked, tr("Вертикальная раскладка"))
+                    .changed()
+                {
                     ed.work.set_stacked(stacked);
                 }
                 u.checkbox(&mut ed.work.hide_tree, tr("Скрыть дерево"));
@@ -1346,7 +1363,10 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             });
             u.menu_button(tr("Помощь"), |u| {
                 u.label("Rill 0.8 · Powered by Bevy");
-                u.hyperlink_to("Rill documentation", "https://github.com/Kuyrkchu/rill-engine");
+                u.hyperlink_to(
+                    "Rill documentation",
+                    "https://github.com/Kuyrkchu/rill-engine",
+                );
                 u.hyperlink_to("Bevy Engine", "https://bevy.org");
             });
             u.with_layout(e::Layout::right_to_left(e::Align::Center), |u| {
@@ -1354,80 +1374,82 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             });
         });
     });
-    e::Panel::top("viewport_toolbar").frame(bar()).show(&mut root, |u| {
-        u.horizontal_wrapped(|u| {
-            for (pic, label, mode) in [
-                (
-                    ico!(u, "2D"),
-                    if ed.scene().platform.is_some() {
-                        "2D · XY"
+    e::Panel::top("viewport_toolbar")
+        .frame(bar())
+        .show(&mut root, |u| {
+            u.horizontal_wrapped(|u| {
+                for (pic, label, mode) in [
+                    (
+                        ico!(u, "2D"),
+                        if ed.scene().platform.is_some() {
+                            "2D · XY"
+                        } else {
+                            tr("2D · План")
+                        },
+                        0,
+                    ),
+                    (ico!(u, "3D"), "3D", 1),
+                    (ico!(u, "Script"), tr("Скрипт"), 2),
+                ] {
+                    let active = if ed.work.code {
+                        2
+                    } else if ed.plan {
+                        0
                     } else {
-                        tr("2D · План")
-                    },
-                    0,
-                ),
-                (ico!(u, "3D"), "3D", 1),
-                (ico!(u, "Script"), tr("Скрипт"), 2),
-            ] {
-                let active = if ed.work.code {
-                    2
-                } else if ed.plan {
-                    0
-                } else {
-                    1
-                };
-                let button = if narrow {
-                    e::Button::image(pic)
-                } else {
-                    e::Button::image_and_text(pic, label)
-                };
-                if u.add(button.selected(active == mode))
-                    .on_hover_text(label)
-                    .clicked()
-                {
-                    ed.work.code = mode == 2;
-                    if mode != 2 {
-                        ed.plan = mode == 0;
+                        1
+                    };
+                    let button = if narrow {
+                        e::Button::image(pic)
+                    } else {
+                        e::Button::image_and_text(pic, label)
+                    };
+                    if u.add(button.selected(active == mode))
+                        .on_hover_text(label)
+                        .clicked()
+                    {
+                        ed.work.code = mode == 2;
+                        if mode != 2 {
+                            ed.plan = mode == 0;
+                        }
+                        ed.work.animate = false;
+                        ed.work.scrub = false;
                     }
-                    ed.work.animate = false;
-                    ed.work.scrub = false;
                 }
-            }
-            u.with_layout(e::Layout::right_to_left(e::Align::Center), |u| {
-                if tool(
-                    u,
-                    ico!(u, "DistractionFree"),
-                    tr("Скрыть или вернуть панели   F11"),
-                    ed.work.focus_mode,
-                    true,
-                ) {
-                    ed.work.focus_mode = !ed.work.focus_mode;
-                }
-                play |= u
-                    .add(e::Button::image_and_text(ico!(u, "Play"), "F5"))
-                    .on_hover_text(tr("Запустить текущую сцену"))
-                    .clicked();
-                save |= u
-                    .add(e::Button::image(ico!(u, "Save")))
-                    .on_hover_text(tr("Сохранить проект"))
-                    .clicked();
-                if !narrow && u.available_width() > 30. {
-                    u.add(
-                        e::Label::new(
-                            R::new(format!(
-                                "{}{}",
-                                ed.p.title,
-                                if ed.p != ed.saved { " *" } else { "" }
-                            ))
-                            .color(DIM),
+                u.with_layout(e::Layout::right_to_left(e::Align::Center), |u| {
+                    if tool(
+                        u,
+                        ico!(u, "DistractionFree"),
+                        tr("Скрыть или вернуть панели   F11"),
+                        ed.work.focus_mode,
+                        true,
+                    ) {
+                        ed.work.focus_mode = !ed.work.focus_mode;
+                    }
+                    play |= u
+                        .add(e::Button::image_and_text(ico!(u, "Play"), "F5"))
+                        .on_hover_text(tr("Запустить текущую сцену"))
+                        .clicked();
+                    save |= u
+                        .add(e::Button::image(ico!(u, "Save")))
+                        .on_hover_text(tr("Сохранить проект"))
+                        .clicked();
+                    if !narrow && u.available_width() > 30. {
+                        u.add(
+                            e::Label::new(
+                                R::new(format!(
+                                    "{}{}",
+                                    ed.p.title,
+                                    if ed.p != ed.saved { " *" } else { "" }
+                                ))
+                                .color(DIM),
+                            )
+                            .truncate(),
                         )
-                        .truncate(),
-                    )
-                    .on_hover_text(&ed.p.title);
-                }
+                        .on_hover_text(&ed.p.title);
+                    }
+                });
             });
         });
-    });
     if !ed.work.focus_mode {
         e::Panel::top("workspaces")
             .frame(dock(BG))
@@ -1481,10 +1503,10 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             });
     }
     if !ed.work.focus_mode {
-        let show_primary = (!narrow || ed.work.compact_panel == 1)
-            && (!ed.work.hide_tree || narrow);
-        let show_secondary = (!narrow || ed.work.compact_panel == 2)
-            && (!ed.work.hide_inspector || narrow);
+        let show_primary =
+            (!narrow || ed.work.compact_panel == 1) && (!ed.work.hide_tree || narrow);
+        let show_secondary =
+            (!narrow || ed.work.compact_panel == 2) && (!ed.work.hide_inspector || narrow);
         let stacked = ed.work.stacked() && !narrow && show_primary && show_secondary;
         let width = ctx.content_rect().width();
         if show_primary {
@@ -1503,13 +1525,15 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     if stacked {
                         let height = u.available_height().max(100.);
                         let bottom = height * (1. - ed.work.split_ratio());
-                        let child = e::Panel::bottom(e::Id::new(("secondary_stack", ed.work.workspace)))
-                            .default_size(bottom)
-                            .size_range((height * 0.20)..=(height * 0.80))
-                            .resizable(true)
-                            .frame(dock(PANEL))
-                            .show(u, |u| side_content(u, ed, false));
-                        ed.work.set_split_ratio(1. - child.response.rect.height() / height);
+                        let child =
+                            e::Panel::bottom(e::Id::new(("secondary_stack", ed.work.workspace)))
+                                .default_size(bottom)
+                                .size_range((height * 0.20)..=(height * 0.80))
+                                .resizable(true)
+                                .frame(dock(PANEL))
+                                .show(u, |u| side_content(u, ed, false));
+                        ed.work
+                            .set_split_ratio(1. - child.response.rect.height() / height);
                     }
                     side_content(u, ed, true);
                 });
