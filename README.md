@@ -1,5 +1,7 @@
 # Bevy Editor — 0.11.3 development preview
 
+[Project website](https://kuyrkchu.github.io/bevy-editor/) · [GitHub Releases](https://github.com/Kuyrkchu/bevy-editor/releases)
+
 ![Bevy engine attribution](icons/Bevy.png)
 
 **Independent open-source game editor and runtime built with Rust, Bevy 0.20.1 and egui.** Create 2D and 3D games, author scenes, model assets, script gameplay and export standalone games from one project.
