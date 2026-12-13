@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Edit point-light intensity, range and shadow maps in the inspector. Existing scenes retain their previous light settings.
+
 ## 0.11.3 desktop preview
 
 - New launcher panorama, navigation rail, recent timestamps and project search shortcut.
