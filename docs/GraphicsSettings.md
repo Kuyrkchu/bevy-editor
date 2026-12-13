@@ -1,4 +1,4 @@
-# Game graphics settings — 0.11.1 candidate
+# Game graphics settings — 0.11.1
 
 Press F10 in the editor to configure game defaults. In a standalone game press F10 or click Graphics to open the player menu. The editor itself does not change window mode or resolution when saving defaults.
 
@@ -14,6 +14,6 @@ Press F10 in the editor to configure game defaults. In a standalone game press F
 
 Unit tests cover legacy defaults, normalization, native fallback, file round trips and export. Windows/Linux CI must pass before merge. Real GPU tests must confirm resize, fullscreen switching, VSync, MSAA compatibility with particles and transparency, persistence after restart, and fallback. The game menu is an overlay, not a pause screen; gameplay input is not fully suspended. No exclusive fullscreen, HDR output, quality presets or live vendor switching yet.
 
-This branch is based directly on main so display settings can be reviewed independently of the experimental native Rust runtime stack. When the stacks converge, register the Graphics resource and systems in the shared native App builder as well.
+The native game and editor share the same App builder, including the F10 menu and graphics settings resource.
 
 References: https://docs.rs/bevy/latest/bevy/window/enum.WindowMode.html and https://docs.rs/bevy/latest/bevy/render/view/enum.Msaa.html.

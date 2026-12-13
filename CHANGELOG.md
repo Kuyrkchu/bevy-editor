@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.1 development preview
+
+- Integrate Rust ECS authoring, the optional native game builder and F10 graphics defaults in one desktop app.
+- Keep up to three contextual tools in the lower dock. More groups all 16 tools and preserves existing layout IDs.
+
 ## 0.10.1
 
 - Add optional Hanabi GPU particle emitters, editable settings and presets, and simulation clock control.

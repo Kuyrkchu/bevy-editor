@@ -1,4 +1,4 @@
-# Native Rust game runtime — 0.11.0 candidate
+# Native Rust game runtime — 0.11.0
 
 Native Rust is an optional compiled workflow. Existing Rill scene projects and Rhai scripts remain supported. It does not load arbitrary dynamic libraries into the editor.
 
@@ -38,4 +38,4 @@ To export, invoke the compiled native executable with `--export PROJECT OUTPUT`.
 
 ## Verification and limitations
 
-Windows/Linux CI must compile the native-runtime example and pass the existing locked tests. Real desktop launch, native plugin execution, asset loading and exported game launch still require interactive validation. The editor package version remains unchanged until staged candidates pass. The local engine path is not a portable SDK distribution; dependency packaging and additional license auditing are later work.
+Windows/Linux CI must compile the native-runtime example and pass the existing locked tests. Real desktop launch, native plugin execution, asset loading and exported game launch still require interactive validation. The local engine path is not a portable SDK distribution; dependency packaging and additional license auditing are later work.

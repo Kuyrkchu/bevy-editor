@@ -338,7 +338,7 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
         .show(&mut root, |u| {
             u.add_space(12.);
             u.horizontal(|u| {
-                u.add(ui::bevy_logo(u).fit_to_exact_size(e::vec2(36., 36.)));
+                u.add(ui::logo(u).fit_to_exact_size(e::vec2(36., 36.)));
                 u.label(R::new("Bevy Editor").strong().size(22.).color(theme::TEXT));
             });
             u.horizontal(|u| {

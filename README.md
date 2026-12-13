@@ -9,9 +9,11 @@
 
 [Getting started](#getting-started) · [Screenshots](#screenshots) · [Roadmap](docs/DevelopmentRoadmap.md) · [Changelog](CHANGELOG.md)
 
-> **Development status:** 0.11.1 is the target of an open development PR, not a released binary. Main contains the Rust tooling work through 0.10.5, while the Cargo package version is still 0.10.1. ECS authoring, native Rust game runtime and graphics settings remain separate candidates until their integration checks pass. This is early-alpha software.
+> **Development status** — This source preview includes ECS source authoring, optional native Rust games and F10 graphics settings. Desktop graphics validation is still required. This is early-alpha software.
 
 ![Scene workspace — existing CPU-rendered editor capture](docs/screenshots/BevyScene.png)
+
+The lower dock shows up to three tools for the current workspace. **More** lists all 16 tools grouped by purpose. Click the selected tab again to collapse the panel.
 
 ## What is Bevy Editor?
 
@@ -34,15 +36,15 @@ Formerly Rill Engine, Bevy Editor is an independent community project inspired b
 | 0.10.3 | Persistent LSP connection and document diagnostics | [Merged #17](https://github.com/Kuyrkchu/bevy-editor/pull/17) |
 | 0.10.4 | Completion, hover/type information, definitions and workspace symbols | [Merged #18](https://github.com/Kuyrkchu/bevy-editor/pull/18) |
 | 0.10.5 | Rust file browser, source tabs, basic syntax coloring and explicit save | [Merged #19](https://github.com/Kuyrkchu/bevy-editor/pull/19) |
-| 0.10.6 | ECS component/system source generator and reflection registration | [Candidate #20](https://github.com/Kuyrkchu/bevy-editor/pull/20) |
-| 0.11.0 | Native Cargo game workspace, custom Bevy plugins, build/run/export | [Candidate #21](https://github.com/Kuyrkchu/bevy-editor/pull/21) |
-| 0.11.1 | Game graphics defaults, player preferences and display controls | [Candidate #22](https://github.com/Kuyrkchu/bevy-editor/pull/22) |
+| 0.10.6 | ECS component/system source generator and reflection registration | [Source #20](https://github.com/Kuyrkchu/bevy-editor/pull/20) |
+| 0.11.0 | Native Cargo game workspace, custom Bevy plugins, build/run/export | [Source #21](https://github.com/Kuyrkchu/bevy-editor/pull/21) |
+| 0.11.1 | Game graphics defaults, player preferences and display controls | [Source #22](https://github.com/Kuyrkchu/bevy-editor/pull/22) |
 
 Rust completion and definition queries currently display read-only results; they do not automatically insert code or navigate the editor. LSP uses saved source snapshots; reconnect after edits. Real analyzer and GPU integration still require interactive validation.
 
-### 0.11.1 — Graphics settings (candidate)
+### 0.11.1 — Graphics settings
 
-The proposed F10 menu lets developers save game defaults and players manage separate display preferences.
+The F10 menu lets developers save game defaults and players manage separate display preferences.
 
 - Window size, windowed/borderless mode, automatic VSync and MSAA Off/2x/4x.
 - Game defaults in graphics.json, included in exported games.
@@ -58,7 +60,7 @@ The proposed F10 menu lets developers save game defaults and players manage sepa
 | Intel XeSS | Requested setting only; SDK not integrated |
 | Internal render scaling / Frame Generation | Planned, not implemented |
 
-Read the [graphics candidate documentation](https://github.com/Kuyrkchu/bevy-editor/blob/feature/graphics-settings-0111/docs/GraphicsSettings.md). New menu captures are produced by the [graphics screenshot workflow](https://github.com/Kuyrkchu/bevy-editor/actions/workflows/graphics-screenshots.yml?query=branch%3Afeature%2Fgraphics-settings-0111) on the candidate branch; the new PNG is not yet verified or included below.
+[Graphics settings guide](docs/GraphicsSettings.md) · [Menu preview](docs/screenshots/GraphicsSettings.png)
 
 ## Screenshots
 
