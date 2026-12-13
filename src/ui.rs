@@ -54,6 +54,7 @@ pub(crate) fn tab_icon(u: &e::Ui, i: usize) -> e::Image<'static> {
         3 => ico!(u, "Signals"),
         4 => ico!(u, "Keyboard"),
         5 => ico!(u, "ImportCheck"),
+        7 => ico!(u, "BoxMesh"),
         _ => ico!(u, "StatusSuccess"),
     }
 }
@@ -217,7 +218,12 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
             u.label(format!("{:?}", a.shape));
         });
         if a.shape == Shape::Model {
-            files(u, &ed.files, &mut a.file, ".glb")
+            let old_file = a.file.clone();
+            files(u, &ed.files, &mut a.file, ".glb");
+            if old_file != a.file {
+                a.model_animation = None;
+            }
+            crate::forma_ui::animation_picker(u, &ed.dir, a);
         } else if !matches!(a.shape, Shape::Group | Shape::Light) {
             files(u, &ed.files, &mut a.file, ".png");
             u.add(e::Slider::new(&mut a.roughness, 0.0..=1.).text("Шероховатость"));
@@ -1023,7 +1029,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         .frame(dock(BG))
         .show(&mut root, |u| {
             u.horizontal(|u| {
-                u.colored_label(MINT, "Rill 0.6 · Bevy");
+                u.colored_label(MINT, "Rill 0.7 · Bevy");
                 u.separator();
                 u.label(&ed.info);
             });

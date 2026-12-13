@@ -342,7 +342,7 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                 u.add(ui::logo(u).fit_to_exact_size(e::vec2(36., 36.)));
                 u.label(R::new("RILL").strong().size(30.).color(ACCENT));
             });
-            u.label(R::new("BEVY    /    0.6").monospace().color(MUTED));
+            u.label(R::new("BEVY    /    0.7").monospace().color(MUTED));
             u.add_space(40.);
             for (i, label) in ["Создать", "Открыть", "Шаблоны"].iter().enumerate()
             {

@@ -1,4 +1,6 @@
-# Rill 0.6
+# Rill 0.7
+
+[Forma: генерация 3D-моделей и Scout](docs/Forma.md)
 
 [Каталог узлов и управление редактором](docs/Interface.md)
 
@@ -61,7 +63,7 @@ The check command validates JSON structure and references between nodes. Export 
 
 src/lib.rs contains scene data, validation, export and 60 Hz simulation. src/main.rs connects Bevy input, rendering and audio. src/ui.rs implements editing. tests/engine.rs includes a full deterministic playthrough.
 
-The editor targets small top-down games and side-view platformers. Gravity and a swept axis-aligned character controller are available in XY mode. The XZ plan retains top-down movement. Further milestones include a sprite and tile pipeline, physics integration, skeletal animation, linked prefabs, a UI designer and breakpoints. Rill is an independent project. The upstream Bevy project does not publish this editor.
+The editor targets small top-down games and side-view platformers. Gravity and a swept axis-aligned character controller are available in XY mode. The XZ plan retains top-down movement. Further milestones include a sprite and tile pipeline, physics integration, expanded animation controls, linked prefabs, a UI designer and breakpoints. Rill is an independent project. The upstream Bevy project does not publish this editor.
 
 ## Editor assets
 

@@ -1,0 +1,156 @@
+use super::*;
+use std::sync::{Arc, Mutex};
+
+type Job = Arc<Mutex<Option<rill::Result<String>>>>;
+
+pub struct Panel {
+    program: String,
+    script: String,
+    name: String,
+    source_glb: String,
+    ready: Option<String>,
+    job: Option<Job>,
+}
+impl Default for Panel {
+    fn default() -> Self {
+        Self {
+            program: "forma".into(),
+            script: "part = box(1, 1, 1) | bevel(all, 0.08)".into(),
+            name: "FormaModel.glb".into(),
+            source_glb: String::new(),
+            ready: None,
+            job: None,
+        }
+    }
+}
+
+pub fn animation_picker(u: &mut e::Ui, dir: &std::path::Path, a: &mut Actor) {
+    if a.file.is_empty() {
+        return;
+    }
+    e::ComboBox::from_id_salt(("glb_animation", a.id))
+        .selected_text(
+            a.model_animation
+                .map_or_else(|| "Нет".into(), |i| format!("Клип {}", i + 1)),
+        )
+        .show_ui(u, |u| {
+            u.selectable_value(&mut a.model_animation, None, "Нет");
+            match forma::animation_names(&dir.join("assets").join(&a.file)) {
+                Ok(names) => {
+                    for (i, name) in names.into_iter().enumerate() {
+                        u.selectable_value(&mut a.model_animation, Some(i), name);
+                    }
+                }
+                Err(message) => {
+                    u.label(message);
+                }
+            }
+        });
+    if a.model_animation.is_some() {
+        u.checkbox(&mut a.model_animation_loop, "Цикл GLB");
+    }
+}
+
+pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
+    let p = &mut ed.work.forma;
+    let done = p
+        .job
+        .as_ref()
+        .and_then(|job| job.lock().ok()?.take());
+    if let Some(done) = done {
+        p.job = None;
+        match done {
+            Ok(name) => {
+                ed.info = format!("Forma: {name}");
+                p.ready = Some(name);
+            }
+            Err(message) => ed.info = message,
+        }
+        ed.refresh();
+    }
+
+    let p = &mut ed.work.forma;
+    u.label("Forma-Pipe · локальный движок 3D-моделей");
+    u.label("Запускайте только доверенный CLI и скрипты. Не нужен для запуска игры.");
+    u.horizontal_wrapped(|u| {
+        u.label("Исполняемый файл");
+        u.text_edit_singleline(&mut p.program);
+        u.label("Имя GLB");
+        u.text_edit_singleline(&mut p.name);
+    });
+    u.add(
+        e::TextEdit::multiline(&mut p.script)
+            .code_editor()
+            .desired_rows(4)
+            .desired_width(f32::INFINITY),
+    );
+    let mut refresh = false;
+    let mut add = None;
+    u.horizontal_wrapped(|u| {
+        if u.add_enabled(p.job.is_none(), e::Button::new("Сгенерировать GLB"))
+            .clicked()
+        {
+            let (dir, program, name, script) = (
+                ed.dir.clone(),
+                p.program.clone(),
+                p.name.clone(),
+                p.script.clone(),
+            );
+            let job = Arc::new(Mutex::new(None));
+            let result = job.clone();
+            std::thread::spawn(move || {
+                let value = forma::generate(&dir, &program, &name, &script);
+                if let Ok(mut slot) = result.lock() {
+                    *slot = Some(value);
+                }
+            });
+            p.job = Some(job);
+            ed.info = "Forma: генерация…".into();
+        }
+        if p.job.is_some() {
+            u.spinner();
+            u.ctx().request_repaint();
+        }
+        if let Some(name) = &p.ready
+            && u.button(format!("В сцену: {name}")).clicked()
+        {
+            add = Some(name.clone());
+        }
+    });
+    u.horizontal_wrapped(|u| {
+        u.label("Scout / другой GLB");
+        u.text_edit_singleline(&mut p.source_glb);
+        if u.button("Импортировать").clicked() {
+            let source = PathBuf::from(&p.source_glb);
+            match forma::animation_names(&source).and_then(|_| import_asset(&source, &ed.dir)) {
+                Ok(name) => {
+                    ed.info = format!("Добавлен {name}");
+                    p.ready = Some(name);
+                    refresh = true;
+                }
+                Err(message) => ed.info = message,
+            }
+        }
+    });
+    if refresh {
+        ed.refresh();
+    }
+    if let Some(name) = add {
+        let scene = &mut ed.p.scenes[ed.index];
+        if scene.actors.len() >= 4096 {
+            ed.info = "Лимит объектов".into();
+            return;
+        }
+        let mut actor = Actor::new(Shape::Model);
+        actor.name = name.trim_end_matches(".glb").into();
+        actor.file = name;
+        actor.pos = Vec3::new(ed.target.x, 0., ed.target.z);
+        actor.model_animation = forma::animation_names(&ed.dir.join("assets").join(&actor.file))
+            .ok()
+            .filter(|names| !names.is_empty())
+            .map(|_| 0);
+        ed.sel = Some(scene.actors.len());
+        scene.actors.push(actor);
+        ed.plan = false;
+    }
+}
