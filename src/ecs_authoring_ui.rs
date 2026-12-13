@@ -80,6 +80,8 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, directory: &str, enabled: bool) {
             }
         }
         u.label(&panel.status);
-        u.weak("No existing source is rewritten. Generated systems are stubs, not running game logic.");
+        u.weak(
+            "No existing source is rewritten. Generated systems are stubs, not running game logic.",
+        );
     });
 }
