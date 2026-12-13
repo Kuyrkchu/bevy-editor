@@ -11,3 +11,11 @@ Open the Scripting workspace (Ctrl+4) and expand Rust Tools. Enter the directory
 Only run on trusted projects: Cargo and analyzer may execute build scripts/procedural macros and access dependencies. No subprocess runs automatically when opening a project. No additional engine dependencies or bundled toolchain.
 
 The original Rhai scene scripts are unchanged. Rust workspaces are external: there is no native Rust game-script compilation/loading, persistent LSP session, completion, hover, goto definition or in-editor Rust file editing yet. This is a first diagnostic integration, not a complete IDE. Upstream: https://rust-analyzer.github.io/book/installation.html and https://rust-analyzer.github.io/book/diagnostics.html.
+
+## Persistent LSP session (0.10.3 candidate)
+
+Enter an optional relative Rust source path (such as `src/main.rs`), confirm the workspace is trusted, and click Connect LSP. The client starts a local rust-analyzer subprocess, initializes a JSON-RPC session, optionally opens a read-only snapshot of that file, and displays its published diagnostics. Stop LSP requests document close and server shutdown, then terminates the child if it does not exit. Initialization is limited to 30 seconds; shutdown reply to 3 seconds. Incoming messages are capped at 8 MiB, the opened file at 256 KiB and displayed diagnostics at 100 entries. No new dependencies. Only one session or standalone check per editor at a time.
+
+This is the transport and read-only diagnostics foundation: no live document changes, completion, hover, navigation, general request cancellation, native Rust execution or in-editor source editing yet. Stop cancels the session; server stderr is discarded. Local UTF-8 paths only; Windows network paths are not supported. The chosen file is a snapshot, so reconnect after external edits. Real rust-analyzer interoperability still requires manual testing.
+
+Protocol reference: https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/ and https://rust-analyzer.github.io/book/configuration.html.
