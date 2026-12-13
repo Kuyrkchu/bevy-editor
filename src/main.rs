@@ -29,6 +29,8 @@ use locale::tr;
 mod ecs_authoring;
 #[path = "ecs_authoring_ui.rs"]
 mod ecs_authoring_ui;
+#[path = "native_workspace.rs"]
+mod native_workspace;
 #[path = "rust_lsp.rs"]
 mod rust_lsp;
 #[path = "rust_queries.rs"]
