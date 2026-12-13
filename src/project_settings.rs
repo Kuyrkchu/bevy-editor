@@ -17,7 +17,7 @@ const CATEGORIES: [(&str, &str); 4] = [
     ),
     (
         "Окно и графика",
-        "Размер окна Полный экран Сглаживание VSync MSAA Window Display Resolution Fullscreen",
+        "Размер окна Полный экран Сглаживание VSync MSAA HDR TAA Exposure Экспозиция Window Display Resolution Fullscreen",
     ),
     (
         "Карта ввода",
@@ -130,6 +130,21 @@ impl Draft {
                             u.selectable_value(&mut g.aa, mode, mode.label());
                         }
                     });
+                u.checkbox(&mut g.hdr, tr("Буфер сцены HDR"));
+                if g.aa == AntiAliasing::Temporal {
+                    u.weak(tr("TAA включает HDR для совместимых 3D-сцен."));
+                }
+                let mut ev = g.exposure_tenths as f32 / 10.;
+                if u.add(
+                    e::Slider::new(&mut ev, -4.0..=4.0)
+                        .step_by(0.1)
+                        .text(tr("Экспозиция"))
+                        .suffix(" EV"),
+                )
+                .changed()
+                {
+                    g.exposure_tenths = (ev * 10.).round() as i16;
+                }
                 u.weak(tr(
                     "Эти параметры применяются при запуске экспортированной игры.",
                 ));
@@ -244,9 +259,12 @@ fn settings_roundtrip() {
     assert!(draft.save(&mut ed).is_err() && !dir.exists());
     draft.project.title = "Sun".into();
     draft.display.width = 1600;
+    draft.display.aa = AntiAliasing::Temporal;
+    draft.display.hdr = true;
+    draft.display.exposure_tenths = -12;
     draft.save(&mut ed).unwrap();
     assert_eq!(Project::load(&dir).unwrap().title, "Sun");
-    assert_eq!(Draft::new(&ed).display.width, 1600);
+    assert_eq!(Draft::new(&ed).display, draft.display);
     ed.history(true);
     assert_eq!(ed.p.title, "Game");
     std::fs::remove_dir_all(dir).unwrap();

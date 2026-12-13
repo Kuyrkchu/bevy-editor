@@ -1,4 +1,7 @@
 {
+  "Буфер сцены HDR": "HDR scene buffer",
+  "TAA включает HDR для совместимых 3D-сцен.": "TAA enables HDR for compatible 3D scenes.",
+  "Экспозиция": "Exposure",
   "Все проекты": "All projects",
   "Поиск по названию или пути": "Search by project name or path",
   "По имени": "By name",

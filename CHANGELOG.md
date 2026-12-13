@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased desktop UI
+## 0.11.2 desktop preview
 
 - Start in a project list, star folders, search by title or path and choose an empty 2D or 3D scene.
 - Open project settings with searchable categories and a separate draft. Keep recovery in the Project menu.
 - Replace the overflow menu with a two-level tool strip. Preserve tool IDs and per-workspace layouts.
 - Add fly, orbit, screen-space pan, axis alignment, reset and Bevy attribution icons.
+- Add opt-in temporal anti-aliasing, an HDR scene buffer and exposure compensation for games. Reset history after camera cuts and resizes. Keep the saved choice when a scene requires fallback.
 
 ## 0.11.1 development preview
 

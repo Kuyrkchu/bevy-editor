@@ -28,6 +28,8 @@ mod physics_ui;
 mod project_settings;
 #[path = "studio_ui.rs"]
 mod studio_ui;
+#[path = "temporal.rs"]
+mod temporal;
 #[path = "theme.rs"]
 mod theme;
 use locale::tr;
@@ -373,7 +375,10 @@ pub(crate) fn build_app(p: Project, dir: PathBuf, standalone: bool) -> App {
         Update,
         (maintenance, camera, render, animate_locomotion).chain(),
     )
-    .add_systems(Update, graphics_ui::apply)
+    .add_systems(
+        Update,
+        (graphics_ui::apply, temporal::update).chain().after(camera),
+    )
     .add_systems(EguiPrimaryContextPass, (panels, graphics_ui::draw).chain());
     if !standalone {
         app.add_systems(Startup, launcher::window_icon);
@@ -493,7 +498,12 @@ fn simulate(mut ed: ResMut<Editor>, keys: Res<ButtonInput<KeyCode>>) {
     }
 }
 fn setup(mut c: Commands) {
-    c.spawn((Camera3d::default(), Transform::default(), Msaa::Off));
+    c.spawn((
+        temporal::GameView,
+        Camera3d::default(),
+        Transform::default(),
+        Msaa::Off,
+    ));
     c.spawn((
         DirectionalLight {
             illuminance: 11500.,
@@ -745,7 +755,10 @@ fn animate_locomotion(
 }
 
 fn camera(
-    mut q: Single<(&Camera, &GlobalTransform, &mut Transform, &mut Projection), With<Camera3d>>,
+    mut q: Single<
+        (&Camera, &GlobalTransform, &mut Transform, &mut Projection),
+        With<temporal::GameView>,
+    >,
     mut ed: ResMut<Editor>,
     window: Single<&Window>,
     mut cursor: Single<&mut bevy::window::CursorOptions>,

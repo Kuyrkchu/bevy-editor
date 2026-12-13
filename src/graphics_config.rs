@@ -39,16 +39,18 @@ pub enum AntiAliasing {
     Off,
     Msaa2,
     Msaa4,
+    Temporal,
 }
 
 impl AntiAliasing {
-    pub const ALL: [Self; 3] = [Self::Off, Self::Msaa2, Self::Msaa4];
+    pub const ALL: [Self; 4] = [Self::Off, Self::Msaa2, Self::Msaa4, Self::Temporal];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Off => "Off",
             Self::Msaa2 => "MSAA 2x",
             Self::Msaa4 => "MSAA 4x",
+            Self::Temporal => "TAA · 3D",
         }
     }
 }
@@ -61,6 +63,8 @@ pub struct Settings {
     pub borderless: bool,
     pub vsync: bool,
     pub aa: AntiAliasing,
+    pub hdr: bool,
+    pub exposure_tenths: i16,
     pub upscaler: Upscaler,
     pub render_scale: u8,
 }
@@ -73,6 +77,8 @@ impl Default for Settings {
             borderless: false,
             vsync: true,
             aa: AntiAliasing::Off,
+            hdr: false,
+            exposure_tenths: 0,
             upscaler: Upscaler::Native,
             render_scale: 100,
         }
@@ -81,6 +87,7 @@ impl Default for Settings {
 
 impl Settings {
     pub fn normalized(mut self) -> Self {
+        self.exposure_tenths = self.exposure_tenths.clamp(-40, 40);
         self.width = self.width.clamp(640, 7680);
         self.height = self.height.clamp(480, 4320);
         self.render_scale = self.render_scale.clamp(50, 100);
@@ -194,6 +201,9 @@ mod tests {
         let s = Settings {
             vsync: false,
             upscaler: Upscaler::Fsr,
+            aa: AntiAliasing::Temporal,
+            hdr: true,
+            exposure_tenths: 12,
             ..Settings::default()
         };
         save(&project_dir.join(DEFAULTS_FILE), &s).unwrap();
