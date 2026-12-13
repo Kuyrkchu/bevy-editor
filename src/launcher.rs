@@ -109,15 +109,51 @@ impl Kind {
         p
     }
 }
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct Library {
+    recent: Vec<PathBuf>,
+    favorites: Vec<PathBuf>,
+    base: Option<PathBuf>,
+}
+impl Library {
+    fn path() -> Option<PathBuf> {
+        locale::settings_path().map(|p| p.with_file_name("projects.json"))
+    }
+    fn load() -> Self {
+        Self::path()
+            .and_then(|p| std::fs::read(p).ok())
+            .and_then(|data| serde_json::from_slice(&data).ok())
+            .unwrap_or_default()
+    }
+    fn save(&self) -> rill::Result<()> {
+        let Some(p) = Self::path() else {
+            return Err(tr("Не удалось сохранить список проектов").into());
+        };
+        std::fs::create_dir_all(p.parent().unwrap()).map_err(err)?;
+        std::fs::write(p, serde_json::to_vec_pretty(self).map_err(err)?).map_err(err)
+    }
+    fn remember(&mut self, dir: PathBuf) {
+        self.recent.retain(|p| p != &dir);
+        self.recent.insert(0, dir);
+        self.recent.truncate(100);
+    }
+}
 #[derive(Resource)]
 struct Hub {
     base: String,
     name: String,
     path: String,
     mode: usize,
+    library: Library,
+    search: String,
+    favorites_only: bool,
+    alphabetical: bool,
+    flat: bool,
     kind: Kind,
     info: String,
     projects: Vec<PathBuf>,
+    titles: std::collections::BTreeMap<PathBuf, String>,
     browser: Option<(PathBuf, Vec<PathBuf>)>,
 }
 impl Hub {
@@ -126,10 +162,16 @@ impl Hub {
             base: base.to_string_lossy().into(),
             name: String::new(),
             path: String::new(),
-            mode: 0,
+            mode: 3,
+            library: Library::default(),
+            search: String::new(),
+            favorites_only: false,
+            alphabetical: false,
+            flat: false,
             kind: Kind::Empty,
             info: String::new(),
             projects: vec![],
+            titles: default(),
             browser: None,
         };
         h.scan();
@@ -162,6 +204,7 @@ impl Hub {
     }
     fn scan(&mut self) {
         self.projects.clear();
+        self.titles.clear();
         if self.base.trim().is_empty() {
             return;
         }
@@ -173,6 +216,70 @@ impl Hub {
             .filter(|p| p.join("project.json").is_file())
             .collect();
         self.projects.sort();
+        for path in self.library.recent.iter().chain(&self.library.favorites) {
+            if path.join("project.json").is_file() && !self.projects.contains(path) {
+                self.projects.push(path.clone());
+            }
+        }
+        #[derive(serde::Deserialize)]
+        struct Header {
+            title: String,
+        }
+        for path in &self.projects {
+            use std::io::Read;
+            let file = std::fs::File::open(path.join("project.json"));
+            let title = file
+                .ok()
+                .and_then(|f| {
+                    serde_json::from_reader::<_, Header>(std::io::BufReader::new(
+                        f.take(1024 * 1024),
+                    ))
+                    .ok()
+                })
+                .map(|h| h.title)
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| {
+                    path.file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned()
+                });
+            self.titles.insert(path.clone(), title);
+        }
+        self.sort();
+    }
+    fn sort(&mut self) {
+        let lib = &self.library;
+        self.projects.sort_by_key(|p| {
+            (
+                !lib.favorites.contains(p),
+                if self.alphabetical {
+                    0
+                } else {
+                    lib.recent.iter().position(|v| v == p).unwrap_or(usize::MAX)
+                },
+                self.titles[p].to_lowercase(),
+            )
+        });
+    }
+    fn change(&mut self, mode: usize) {
+        self.mode = mode;
+        self.info.clear();
+        self.kind = Kind::Empty;
+        self.flat = false;
+        if mode == 3 {
+            self.scan();
+        }
+    }
+    fn matches(&self, p: &Path) -> bool {
+        (!self.favorites_only || self.library.favorites.iter().any(|f| f == p))
+            && (p
+                .to_string_lossy()
+                .to_lowercase()
+                .contains(&self.search.trim().to_lowercase())
+                || self.titles[p]
+                    .to_lowercase()
+                    .contains(&self.search.trim().to_lowercase()))
     }
     fn create(&self) -> rill::Result<PathBuf> {
         let name = self.name.trim();
@@ -188,7 +295,10 @@ impl Hub {
             return Err(tr("Выберите папку для проектов").into());
         }
         let dir = Path::new(self.base.trim()).join(name);
-        let p = self.kind.build(name);
+        let mut p = self.kind.build(name);
+        if self.kind == Kind::Empty {
+            p.scenes[0].flat = self.flat;
+        }
         p.validate()?;
         std::fs::create_dir_all(self.base.trim()).map_err(err)?;
         if dir.is_dir() {
@@ -223,8 +333,30 @@ pub fn spawn(path: Option<&Path>) -> rill::Result<()> {
     cmd.spawn().map_err(err)?;
     Ok(())
 }
+pub fn window_icon(
+    windows: Query<Entity, With<bevy::window::PrimaryWindow>>,
+    _main: bevy::ecs::system::NonSendMarker,
+) {
+    if let Ok(id) = windows.single() {
+        bevy::winit::WINIT_WINDOWS.with_borrow(|all| {
+            if let Some(window) = all.get_window(id) {
+                let pixels = image::load_from_memory(include_bytes!("../icons/Bevy.png"))
+                    .unwrap()
+                    .to_rgba8();
+                let (w, h) = pixels.dimensions();
+                if let Ok(icon) = winit::window::Icon::from_rgba(pixels.into_raw(), w, h) {
+                    window.set_window_icon(Some(icon));
+                }
+            }
+        });
+    }
+}
 pub fn run() -> rill::Result<()> {
     let base = std::env::current_dir().map_err(err)?.join("Projects");
+    let library = Library::load();
+    let mut hub = Hub::new(library.base.clone().unwrap_or(base));
+    hub.library = library;
+    hub.scan();
     App::new()
         .add_plugins((
             DefaultPlugins.set(WindowPlugin {
@@ -237,7 +369,8 @@ pub fn run() -> rill::Result<()> {
             }),
             EguiPlugin::default(),
         ))
-        .insert_resource(Hub::new(base))
+        .insert_resource(hub)
+        .add_systems(Startup, window_icon)
         .insert_resource(ClearColor(Color::srgb(0.06, 0.07, 0.09)))
         .add_systems(Startup, |mut commands: Commands| {
             commands.spawn(Camera3d::default());
@@ -259,7 +392,15 @@ fn show(
         }
     }
     if let Some(result) = draw(contexts.ctx_mut()?, &mut h) {
-        match result.and_then(|path| spawn(Some(&path))) {
+        match result.and_then(|path| {
+            spawn(Some(&path))?;
+            h.library.remember(path.canonicalize().unwrap_or(path));
+            h.library.base = Some(PathBuf::from(h.base.trim()));
+            if let Err(msg) = h.library.save() {
+                eprintln!("{msg}");
+            }
+            Ok(())
+        }) {
             Ok(()) => {
                 exit.write(AppExit::Success);
             }
@@ -278,6 +419,8 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
             .max_rect(ctx.content_rect()),
     );
     let mut action = None;
+    ctx.set_visuals(theme::visuals());
+    root.painter().rect_filled(ctx.content_rect(), 0., DARK);
     if let Some((dir, entries)) = &h.browser {
         let mut next = None;
         let mut close = false;
@@ -305,8 +448,8 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                 u.separator();
                 u.horizontal(|u| {
                     if u.button(tr("Выбрать папку")).clicked() {
-                        if h.mode == 0 {
-                            h.base = dir.display().to_string()
+                        if h.mode != 1 {
+                            h.base = dir.display().to_string();
                         } else {
                             h.path = dir.display().to_string()
                         }
@@ -322,179 +465,332 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
         }
         if close || ctx.input(|i| i.key_pressed(e::Key::Escape)) {
             h.browser = None;
+            if h.mode == 3 {
+                h.scan();
+            }
         }
         return None;
     }
-    let w = root.available_width();
-    root.style_mut().visuals = theme::visuals();
-    root.spacing_mut().item_spacing = e::vec2(8., 12.);
-    root.painter()
-        .rect_filled(ctx.content_rect(), 0., theme::PANEL);
-    let frame = |col| e::Frame::new().fill(col).inner_margin(26);
-    e::Panel::left("nav")
-        .default_size((w * 0.23).clamp(170., 250.))
-        .resizable(false)
-        .frame(frame(DARK))
+
+    root.spacing_mut().item_spacing = e::vec2(8., 10.);
+    e::Panel::top("brand")
+        .frame(e::Frame::new().fill(theme::PANEL).inner_margin(14))
         .show(&mut root, |u| {
-            u.add_space(12.);
-            u.horizontal(|u| {
-                u.add(ui::logo(u).fit_to_exact_size(e::vec2(36., 36.)));
-                u.label(R::new("Bevy Editor").strong().size(22.).color(theme::TEXT));
+            u.horizontal_wrapped(|u| {
+                u.add(ui::logo(u).fit_to_exact_size(e::Vec2::splat(32.)));
+                u.label(R::new("Bevy Editor").size(21.).strong());
+                u.weak(env!("CARGO_PKG_VERSION"));
+                u.separator();
+                for (mode, label) in [(3, "Проекты"), (2, "Шаблоны")] {
+                    if u.selectable_label(h.mode == mode, tr(label)).clicked() {
+                        h.change(mode);
+                    }
+                }
+                u.with_layout(e::Layout::right_to_left(e::Align::Center), locale::selector);
             });
-            u.horizontal(|u| {
-                u.label(R::new("Powered by Bevy").color(MUTED));
+        });
+    e::Panel::bottom("footer")
+        .frame(e::Frame::new().fill(theme::PANEL).inner_margin(9))
+        .show(&mut root, |u| {
+            u.horizontal_wrapped(|u| {
+                u.weak("Powered by Bevy · Unofficial edition");
+                u.separator();
+                u.weak(tr("Перетащите project.json в это окно или укажите путь."));
             });
-            u.label(
-                R::new(concat!(env!("CARGO_PKG_VERSION"), " · Unofficial edition"))
-                    .monospace()
-                    .color(MUTED),
-            );
-            u.add_space(12.);
-            super::locale::selector(u);
-            u.add_space(20.);
-            for (i, label) in [tr("Создать"), tr("Открыть"), tr("Шаблоны")]
-                .iter()
-                .enumerate()
-            {
-                if u.add_sized(
-                    [u.available_width(), 40.],
-                    e::Button::image_and_text(ui::launch_icon(u, i), R::new(*label).size(16.))
-                        .selected(h.mode == i),
+        });
+    if ctx.input(|i| i.key_pressed(e::Key::Escape)) {
+        h.change(3);
+    }
+    e::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(&mut root, |u| {
+            u.add_space(26.);
+            let width =
+                (u.available_width() - 36.).clamp(270., if h.mode < 2 { 660. } else { 1050. });
+            u.horizontal_top(|u| {
+                u.add_space(((u.available_width() - width) / 2. - 8.).max(0.));
+                u.vertical(|u| {
+                    action = content(u, h, width);
+                });
+            });
+        });
+    action
+}
+fn content(u: &mut e::Ui, h: &mut Hub, width: f32) -> Option<rill::Result<PathBuf>> {
+    let mut action = None;
+    u.set_width(width);
+    let primary = |label: &str| {
+        e::Button::new(R::new(label.to_owned()).strong().color(C::WHITE))
+            .fill(ACCENT)
+            .min_size(e::vec2(130., 34.))
+    };
+    if h.mode == 3 {
+        u.horizontal_wrapped(|u| {
+            u.label(R::new(tr("Проекты")).size(26.).strong());
+            u.weak(h.projects.len().to_string());
+            u.with_layout(e::Layout::right_to_left(e::Align::Center), |u| {
+                if u.add(primary(tr("Создать проект"))).clicked() {
+                    h.change(0);
+                }
+                if u.add(
+                    e::Button::image_and_text(ui::launch_icon(u, 1), tr("Открыть"))
+                        .min_size(e::vec2(110., 34.)),
                 )
                 .clicked()
                 {
-                    h.mode = i;
-                    h.info.clear();
-                    h.kind = Kind::Empty;
-                    h.scan();
+                    h.change(1);
                 }
+            });
+        });
+        u.add_space(6.);
+        u.horizontal_wrapped(|u| {
+            let w = (width - 356.).max(140.);
+            u.add_sized(
+                [w, 30.],
+                e::TextEdit::singleline(&mut h.search).hint_text(tr("Поиск по названию или пути")),
+            );
+            u.toggle_value(&mut h.favorites_only, tr("Избранное"));
+            e::ComboBox::from_id_salt("order")
+                .selected_text(if h.alphabetical {
+                    tr("По имени")
+                } else {
+                    tr("Недавние")
+                })
+                .show_ui(u, |u| {
+                    let recent = u.selectable_value(&mut h.alphabetical, false, tr("Недавние"));
+                    let name = u.selectable_value(&mut h.alphabetical, true, tr("По имени"));
+                    if recent.changed() || name.changed() {
+                        h.sort();
+                    }
+                });
+            if u.button(tr("Обновить")).clicked() {
+                h.scan();
             }
         });
-    frame(C::TRANSPARENT).show(&mut root, |u| {
-        e::ScrollArea::vertical().show(u, |u| {
-            u.set_max_width(660.);
-            u.add_space(12.);
-            u.label(
-                R::new([tr("Новый проект"), tr("Открыть проект"), tr("Шаблоны")][h.mode])
-                    .size(30.)
-                    .strong()
-                    .color(C::WHITE),
-            );
-            if h.mode == 2 {
-                u.colored_label(MUTED, tr("Выберите основу, затем задайте имя и папку."));
-                for (kind, name, desc) in TEMPLATES {
-                    if u.add_sized(
-                        [u.available_width(), 65.],
-                        e::Button::new(
-                            R::new(format!("{}    /    {}", tr(name), tr(desc))).size(15.),
-                        ),
-                    )
-                    .clicked()
-                    {
-                        h.kind = kind;
-                        h.mode = 0;
-                        h.info.clear();
-                    }
-                }
-            } else {
-                let creating = h.mode == 0;
-                let input = |u: &mut e::Ui, value: &mut String, prompt: &str| {
-                    u.add_sized(
-                        [u.available_width(), 38.],
-                        e::TextEdit::singleline(value)
-                            .hint_text(prompt)
-                            .font(e::FontId::proportional(16.))
-                            .margin(e::vec2(10., 9.)),
-                    )
-                };
-                if creating {
-                    let selected = TEMPLATES
-                        .iter()
-                        .find(|t| t.0 == h.kind)
-                        .map_or(tr("Пустая сцена"), |t| tr(t.1));
-                    u.horizontal(|u| {
-                        u.colored_label(ACCENT, selected);
-                        if h.kind != Kind::Empty && u.button(tr("Начать с нуля")).clicked()
-                        {
-                            h.kind = Kind::Empty;
-                        }
-                    });
-                    u.add_space(12.);
-                    u.label(tr("Название"));
-                    input(u, &mut h.name, tr("Название вашей игры"));
-                    u.horizontal(|u| {
-                        u.label(tr("Родительская папка"));
-                        if u.button(tr("Обзор…")).clicked() {
-                            h.browse(PathBuf::from(h.base.trim()));
-                        }
-                    });
-                    input(u, &mut h.base, tr("Путь к папке"));
-                    if h.name.trim().is_empty() {
-                        u.colored_label(
-                            MUTED,
-                            tr("Папка появится после нажатия «Создать проект»."),
+        u.horizontal_wrapped(|u| {
+            if u.add(e::Button::image_and_text(
+                ui::launch_icon(u, 1),
+                tr("Выбрать папку"),
+            ))
+            .clicked()
+            {
+                h.browse(PathBuf::from(&h.base));
+            }
+            u.weak(&h.base);
+        });
+        u.separator();
+        let paths: Vec<_> = h
+            .projects
+            .iter()
+            .filter(|p| h.matches(p))
+            .cloned()
+            .collect();
+        if paths.is_empty() {
+            e::Frame::new()
+                .fill(theme::PANEL)
+                .corner_radius(8)
+                .inner_margin(24)
+                .show(u, |u| {
+                    u.vertical_centered(|u| {
+                        u.add_space(30.);
+                        u.add(ui::logo(u).fit_to_exact_size(e::Vec2::splat(64.)));
+                        u.label(
+                            R::new(tr(if h.projects.is_empty() {
+                                "Начните с нового проекта"
+                            } else {
+                                "Ничего не найдено"
+                            }))
+                            .size(22.)
+                            .strong(),
                         );
+                        if h.projects.is_empty() {
+                            u.weak(tr("Создайте пустую сцену или выберите готовый пример."));
+                            u.add_space(6.);
+                            if u.add(primary(tr("Новый проект"))).clicked() {
+                                h.change(0);
+                            }
+                            if u.link(tr("Шаблоны")).clicked() {
+                                h.change(2);
+                            }
+                        } else if u.button(tr("Сбросить")).clicked() {
+                            h.search.clear();
+                            h.favorites_only = false;
+                        }
+                        u.add_space(34.);
+                    });
+                });
+        }
+        for path in paths {
+            u.push_id(&path, |u| {
+                e::Frame::new()
+                    .fill(theme::PANEL)
+                    .corner_radius(6)
+                    .inner_margin(12)
+                    .show(u, |u| {
+                        u.horizontal(|u| {
+                            let pinned = h.library.favorites.contains(&path);
+                            if u.add(e::Button::image(ui::favorite_icon(u)).selected(pinned))
+                                .on_hover_text(tr("Избранное"))
+                                .clicked()
+                            {
+                                if pinned {
+                                    h.library.favorites.retain(|p| p != &path);
+                                } else {
+                                    h.library.favorites.push(path.clone());
+                                }
+                                if let Err(msg) = h.library.save() {
+                                    h.info = msg;
+                                }
+                                h.sort();
+                            }
+                            let title = &h.titles[&path];
+                            let row = u.vertical(|u| {
+                                u.set_width((width - 205.).max(70.));
+                                u.label(R::new(title).size(17.).strong());
+                                u.add(
+                                    e::Label::new(R::new(path.display().to_string()).color(MUTED))
+                                        .truncate(),
+                                )
+                                .on_hover_text(path.display().to_string());
+                            });
+                            if u.add_sized([105., 32.], e::Button::new(tr("Открыть")))
+                                .clicked()
+                                || row.response.interact(e::Sense::click()).double_clicked()
+                            {
+                                h.path = path.display().to_string();
+                                action = Some(h.open());
+                            }
+                        });
+                    });
+            });
+        }
+    } else {
+        if u.link(tr("Все проекты")).clicked() {
+            h.change(3);
+        }
+        u.add_space(6.);
+        let creating = h.mode == 0;
+        u.label(
+            R::new(tr(if creating {
+                "Новый проект"
+            } else if h.mode == 1 {
+                "Открыть проект"
+            } else {
+                "Шаблоны"
+            }))
+            .strong()
+            .size(26.),
+        );
+        if h.mode == 2 {
+            for (kind, name, desc) in TEMPLATES {
+                if u.add_sized(
+                    [width, 54.],
+                    e::Button::image_and_text(
+                        ui::launch_icon(u, 2),
+                        format!("{}     ·     {}", tr(name), tr(desc)),
+                    ),
+                )
+                .clicked()
+                {
+                    h.kind = kind;
+                    h.mode = 0;
+                    h.info.clear();
+                }
+            }
+        } else {
+            e::Frame::new()
+                .fill(theme::PANEL)
+                .inner_margin(24)
+                .corner_radius(8)
+                .show(u, |u| {
+                    let input = |u: &mut e::Ui, value: &mut String, prompt: &str| {
+                        u.add_sized(
+                            [u.available_width(), 34.],
+                            e::TextEdit::singleline(value)
+                                .hint_text(prompt)
+                                .margin(e::vec2(9., 8.)),
+                        )
+                    };
+                    if creating {
+                        u.strong(tr("Название"));
+                        input(u, &mut h.name, tr("Название вашей игры"));
+                        u.strong(tr("Родительская папка"));
                     } else {
-                        u.colored_label(
-                            MUTED,
+                        u.strong(tr("Папка проекта или project.json"));
+                    }
+                    u.horizontal(|u| {
+                        let field = if creating { &mut h.base } else { &mut h.path };
+                        u.add_sized(
+                            [(u.available_width() - 100.).max(100.), 32.],
+                            e::TextEdit::singleline(field).hint_text(tr("Путь к папке")),
+                        );
+                        if u.button(tr("Обзор…")).clicked() {
+                            let p = PathBuf::from(field.trim());
+                            h.browse(if p.as_os_str().is_empty() {
+                                PathBuf::from(&h.base)
+                            } else {
+                                p
+                            });
+                        }
+                    });
+                    if creating {
+                        u.weak(
                             Path::new(h.base.trim())
                                 .join(h.name.trim())
                                 .display()
                                 .to_string(),
                         );
+                        u.separator();
+                        u.strong(tr("Начальная сцена"));
+                        u.horizontal_wrapped(|u| {
+                            if h.kind == Kind::Empty {
+                                u.selectable_value(&mut h.flat, false, tr("Пустая 3D"));
+                                u.selectable_value(&mut h.flat, true, tr("Пустая 2D"));
+                                if u.link(tr("Шаблоны")).clicked() {
+                                    h.change(2);
+                                }
+                            } else {
+                                if let Some((_, name, _)) = TEMPLATES.iter().find(|t| t.0 == h.kind)
+                                {
+                                    u.label(tr(name));
+                                }
+                                if u.link(tr("Начать с нуля")).clicked() {
+                                    h.kind = Kind::Empty;
+                                }
+                            }
+                        });
                     }
-                } else {
-                    u.colored_label(
-                        MUTED,
-                        tr("Перетащите project.json в это окно или укажите путь."),
-                    );
-                    input(u, &mut h.path, tr("Папка проекта или project.json"));
-                    if u.button(tr("Обзор…")).clicked() {
-                        h.browse(PathBuf::from(if h.path.is_empty() {
-                            &h.base
-                        } else {
-                            &h.path
-                        }));
-                    }
-                }
-                u.add_space(8.);
-                let label = if creating {
-                    tr("Создать проект")
-                } else {
-                    tr("Открыть проект")
-                };
-                if u.add_sized(
-                    [194., 42.],
-                    e::Button::new(R::new(label).strong().color(theme::TEXT).size(16.))
-                        .fill(ACCENT),
-                )
-                .clicked()
-                {
-                    action = Some(if creating { h.create() } else { h.open() })
-                }
-                if !h.info.is_empty() {
-                    u.colored_label(C::from_rgb(255, 163, 122), tr(&h.info));
-                }
-                if !creating {
-                    u.separator();
-                    u.label(tr("Проекты на диске"));
+                    u.add_space(10.);
                     u.horizontal(|u| {
-                        if u.text_edit_singleline(&mut h.base).lost_focus()
-                            || u.button(tr("Обновить")).clicked()
+                        let valid = if creating {
+                            !h.name.trim().is_empty() && !h.base.trim().is_empty()
+                        } else {
+                            !h.path.trim().is_empty()
+                        };
+                        if u.add_enabled(
+                            valid,
+                            primary(tr(if creating {
+                                "Создать проект"
+                            } else {
+                                "Открыть проект"
+                            })),
+                        )
+                        .clicked()
+                            || valid && u.input(|i| i.key_pressed(e::Key::Enter))
                         {
-                            h.scan()
+                            action = Some(if creating { h.create() } else { h.open() });
+                        }
+                        if u.button(tr("Отмена")).clicked() {
+                            h.change(3);
                         }
                     });
-                    for dir in &h.projects {
-                        if u.button(dir.display().to_string()).clicked() {
-                            h.path = dir.to_string_lossy().into();
-                            action = Some(h.open());
-                        }
-                    }
-                }
-            }
-        });
-    });
+                });
+        }
+    }
+    if !h.info.is_empty() {
+        u.colored_label(C::from_rgb(255, 163, 122), tr(&h.info));
+    }
+
     action
 }
 #[test]
@@ -508,7 +804,12 @@ fn start_does_not_create_anything() {
             .as_nanos()
     ));
     let mut h = Hub::new(PathBuf::from("Projects"));
+    h.projects.clear();
     super::preview_test::capture("Launcher", |ctx| {
+        draw(ctx, &mut h);
+    });
+    h.change(0);
+    super::preview_test::sized("NewProject", 1080, 680, |ctx| {
         draw(ctx, &mut h);
     });
     h.base = dir.display().to_string();
@@ -533,4 +834,52 @@ fn opt_in_templates() {
         p.validate().unwrap();
         assert!(!p.scenes[0].actors.is_empty())
     }
+}
+
+#[test]
+fn projects_are_searchable_pinned_and_sorted() {
+    let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let a = root.join("one");
+    let b = root.join("two");
+    Project::template("Ясный день", false).save(&a).unwrap();
+    Project::template("Aurora", false).save(&b).unwrap();
+    let mut hub = Hub::new(root.clone());
+    hub.library.remember(b.clone());
+    hub.library.remember(a.clone());
+    hub.library.remember(a.clone());
+    assert_eq!(hub.library.recent.len(), 2);
+    hub.sort();
+    assert_eq!(hub.projects[0], a);
+    hub.alphabetical = true;
+    hub.sort();
+    assert_eq!(hub.projects[0], b);
+    hub.library.favorites.push(a.clone());
+    hub.sort();
+    assert_eq!(hub.projects[0], a);
+    hub.search = "ЯСНЫЙ".into();
+    assert!(hub.matches(&a) && !hub.matches(&b));
+    hub.favorites_only = true;
+    hub.search.clear();
+    assert!(!hub.matches(&b));
+    hub.favorites_only = false;
+    let mut preview = Hub::new(PathBuf::from("Projects"));
+    preview.projects = vec![
+        "Projects/Aurora".into(),
+        "Projects/Skyline".into(),
+        "Projects/FirstLight".into(),
+    ];
+    for path in &preview.projects {
+        preview.titles.insert(
+            path.clone(),
+            path.file_name().unwrap().to_string_lossy().to_string(),
+        );
+    }
+    preview.library.favorites.push(preview.projects[0].clone());
+    super::preview_test::sized("ProjectList", 1080, 680, |ctx| {
+        draw(ctx, &mut preview);
+    });
+    hub.name = "TopDown".into();
+    hub.flat = true;
+    assert!(Project::load(&hub.create().unwrap()).unwrap().scenes[0].flat);
+    std::fs::remove_dir_all(root).unwrap();
 }

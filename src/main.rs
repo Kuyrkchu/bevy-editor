@@ -18,10 +18,14 @@ mod graphics_ui;
 mod launcher;
 #[path = "locale.rs"]
 mod locale;
+#[path = "navigation.rs"]
+mod navigation;
 #[path = "particle_ui.rs"]
 mod particle_ui;
 #[path = "physics_ui.rs"]
 mod physics_ui;
+#[path = "project_settings.rs"]
+mod project_settings;
 #[path = "studio_ui.rs"]
 mod studio_ui;
 #[path = "theme.rs"]
@@ -75,6 +79,7 @@ struct Editor {
 
     plan: bool,
     manager: bool,
+    settings: Option<project_settings::Draft>,
     files: Vec<String>,
     styled: bool,
     editing: Option<Project>,
@@ -83,7 +88,7 @@ impl Editor {
     fn new(p: Project, dir: PathBuf, standalone: bool) -> Self {
         let index = p.start;
         let run = standalone.then(|| Run::start(&p, index));
-        let plan = p.scenes[index].platform.is_some();
+        let plan = p.scenes[index].platform.is_some() || p.scenes[index].flat;
         let mut ed = Self {
             work: default(),
             rust_tools: default(),
@@ -109,6 +114,7 @@ impl Editor {
 
             plan,
             manager: false,
+            settings: None,
             files: vec![],
             styled: false,
             editing: None,
@@ -369,6 +375,9 @@ pub(crate) fn build_app(p: Project, dir: PathBuf, standalone: bool) -> App {
     )
     .add_systems(Update, graphics_ui::apply)
     .add_systems(EguiPrimaryContextPass, (panels, graphics_ui::draw).chain());
+    if !standalone {
+        app.add_systems(Startup, launcher::window_icon);
+    }
     app
 }
 fn panels(
@@ -422,7 +431,7 @@ fn maintenance(
     mut last: Local<f32>,
     mut snapshot: Local<Option<Project>>,
 ) {
-    if ed.standalone || ed.run.is_some() {
+    if ed.standalone || ed.run.is_some() || ed.manager {
         events.clear();
         return;
     }
@@ -739,16 +748,20 @@ fn camera(
     mut q: Single<(&Camera, &GlobalTransform, &mut Transform, &mut Projection), With<Camera3d>>,
     mut ed: ResMut<Editor>,
     window: Single<&Window>,
+    mut cursor: Single<&mut bevy::window::CursorOptions>,
+    mut flying: Local<bool>,
     buttons: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
+    keys: Res<ButtonInput<KeyCode>>,
+    time: Res<Time>,
     mut g: Gizmos,
 ) {
     let (cam, global, xf, projection) = &mut *q;
     let ed = &mut *ed;
     let play = ed.run.is_some();
     let side = play && ed.scene().platform.is_some();
-    let flat = side || (ed.scene().platform.is_none() && ed.scene().flat);
+    let flat = play && (side || ed.scene().flat);
     let target = if side && ed.scene().platform.unwrap().follow {
         let s = ed.scene();
         s.actors
@@ -770,7 +783,7 @@ fn camera(
     } else if play {
         Quat::from_rotation_x(-0.85)
     } else {
-        Quat::from_euler(EulerRot::YXZ, ed.angles.x, -ed.angles.y, 0.)
+        navigation::rotation(ed.angles)
     };
     **xf = Transform::from_translation(target + rot * Vec3::Z * distance).with_rotation(rot);
     **projection = if flat {
@@ -783,14 +796,25 @@ fn camera(
     } else {
         Projection::Perspective(default())
     };
-    if play
+    let blocked = play
+        || !window.focused
         || ed.work.add.is_some()
         || ed.work.palette.open
         || ed.work.code
         || ed.plan
         || ed.manager
-        || (ed.work.tab == 2 && ed.work.scrub)
-    {
+        || (ed.work.tab == 2 && ed.work.scrub);
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    if *flying {
+        if blocked || !buttons.pressed(MouseButton::Right) || keys.just_pressed(KeyCode::Escape) {
+            cursor.grab_mode = bevy::window::CursorGrabMode::None;
+            cursor.visible = true;
+            *flying = false;
+        } else {
+            navigation::fly(ed, &keys, motion.delta, time.delta_secs(), shift);
+        }
+    }
+    if blocked {
         return;
     }
     if ed.grid {
@@ -817,23 +841,43 @@ fn camera(
     {
         ed.remember(p, ed.index)
     }
+    if *flying {
+        return;
+    }
     let Some(point) = window
         .cursor_position()
         .filter(|v| ed.viewport.contains(e::pos2(v.x, v.y)))
     else {
         return;
     };
-    if buttons.pressed(MouseButton::Right) && !flat {
-        ed.angles.x -= motion.delta.x * 0.008;
-        ed.angles.y = (ed.angles.y + motion.delta.y * 0.008).clamp(0.05, 1.57)
+    if !flat && navigation::area(ed.viewport).contains(e::pos2(point.x, point.y)) {
+        return;
     }
-    if buttons.pressed(MouseButton::Middle) {
-        ed.target -= Quat::from_rotation_y(if flat { 0. } else { ed.angles.x })
-            * Vec3::new(motion.delta.x, 0., motion.delta.y)
-            * distance
-            * 0.001;
+    let middle = buttons.pressed(MouseButton::Middle);
+    let orbit = middle
+        || buttons.pressed(MouseButton::Left)
+            && keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
+    if buttons.just_pressed(MouseButton::Right) {
+        *flying = true;
+        cursor.visible = false;
+        cursor.grab_mode = bevy::window::CursorGrabMode::Locked;
+        return;
     }
-    ed.zoom = (ed.zoom * (-scroll.delta.y * 0.09).exp()).clamp(0.12, 8.);
+    if orbit {
+        if shift {
+            let scale =
+                distance * 2. * (std::f32::consts::FRAC_PI_8).tan() / window.height().max(1.);
+            ed.target += rot * Vec3::new(-motion.delta.x, motion.delta.y, 0.) * scale;
+        } else {
+            navigation::rotate(&mut ed.angles, motion.delta);
+        }
+        return;
+    }
+    let lines = match scroll.unit {
+        bevy::input::mouse::MouseScrollUnit::Line => scroll.delta.y,
+        _ => scroll.delta.y / 40.,
+    };
+    ed.zoom = (ed.zoom * (-lines * 0.12).exp()).clamp(0.025, 30.);
     let Ok(ray) = cam.viewport_to_world(global, point) else {
         return;
     };

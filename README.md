@@ -11,9 +11,25 @@
 
 > **Development status** — This source preview includes ECS source authoring, optional native Rust games and F10 graphics settings. Desktop graphics validation is still required. This is early-alpha software.
 
-![Scene workspace — existing CPU-rendered editor capture](docs/screenshots/BevyScene.png)
+![Scene viewport and orientation widget](docs/screenshots/Navigation.png)
 
-The lower dock shows up to three tools for the current workspace. **More** lists all 16 tools grouped by purpose. Click the selected tab again to collapse the panel.
+### Desktop UI preview
+
+[Projects](docs/screenshots/ProjectList.png) · [New project](docs/screenshots/NewProject.png) · [Project settings](docs/screenshots/ProjectSettings.png)
+
+The launcher opens the project list with persistent favorites, recent folders and search. Select an empty 2D or 3D scene, or explicitly choose a template. **Project → Project manager** opens the same launcher in a new window. **Project → Project settings** includes a searchable list of categories for the title, start scene, scene settings, display and keyboard bindings. F10 goes directly to display settings. Save writes the current project, including pending edits. Cancel discards the dialog draft.
+
+The lower panel has four fixed groups. Select a group to restore its last tool, then click a tool to open it. Click the active tool again to collapse the panel.
+
+| 3D viewport | Control |
+| --- | --- |
+| Orbit around the target | Middle drag or Alt + left drag |
+| Pan in view space | Shift + middle drag |
+| Fly | Hold right mouse, look around and use WASD, Q down, E up, Shift for speed |
+| Leave fly mode | Release right mouse, Escape or switch away from the window |
+| Zoom | Wheel |
+| Focus selection / reset view | F / Home |
+| Align to an axis | Click X, Y or Z in the upper right, click again to reverse, drag to orbit |
 
 ## What is Bevy Editor?
 

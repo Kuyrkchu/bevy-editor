@@ -40,8 +40,11 @@ macro_rules! ico {
 }
 #[path = "ui/picker.rs"]
 pub(crate) mod picker;
+pub(crate) fn favorite_icon(u: &e::Ui) -> e::Image<'static> {
+    ico!(u, "Favorites")
+}
 pub(crate) fn logo(u: &e::Ui) -> e::Image<'static> {
-    ico!(u, "Rill")
+    bevy_logo(u)
 }
 pub(crate) fn bevy_logo(u: &e::Ui) -> e::Image<'static> {
     icon(u, "Bevy", include_bytes!("../icons/Bevy.png"))
@@ -133,45 +136,6 @@ fn files(u: &mut e::Ui, list: &[String], file: &mut String, ext: &str) {
             u.selectable_value(file, String::new(), tr("Нет"));
             for f in list.iter().filter(|f| f.ends_with(ext)) {
                 u.selectable_value(file, f.clone(), f);
-            }
-        });
-}
-fn manager(ctx: &e::Context, ed: &mut Editor) {
-    e::Window::new(tr("Проекты"))
-        .anchor(e::Align2::CENTER_CENTER, [0., 0.])
-        .collapsible(false)
-        .resizable(false)
-        .show(ctx, |u| {
-            u.set_width(425.);
-            if u.button(tr("Создать или открыть проект в новом окне"))
-                .clicked()
-            {
-                match launcher::spawn(None) {
-                    Ok(()) => ed.manager = false,
-                    Err(msg) => ed.info = msg,
-                }
-            }
-            if ed.dir.join(".recovery/project.json").is_file()
-                && u.button(tr("Восстановить резервную копию текущего проекта"))
-                    .clicked()
-            {
-                match Project::load(&ed.dir.join(".recovery")) {
-                    Ok(p) => {
-                        let old = std::mem::replace(&mut ed.p, p);
-                        ed.remember(old, ed.index);
-                        ed.sel = None;
-                        ed.index = ed.p.start;
-                        ed.manager = false;
-                        ed.revision += 1;
-                        ed.info = tr("Черновик восстановлен. Ctrl+Z отменяет").into()
-                    }
-                    Err(e) => ed.info = e,
-                }
-            }
-            u.separator();
-            u.label(tr(&ed.info));
-            if u.button(tr("Закрыть")).clicked() {
-                ed.manager = false;
             }
         });
 }
@@ -338,7 +302,7 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
         title(u, tr("МУЗЫКА"));
         files(u, &ed.files, &mut s.music, ".ogg");
         title(u, tr("УПРАВЛЕНИЕ"));
-        u.label("ЛКМ    Выбор и перемещение\nПКМ    Орбита\nСКМ    Панорама\nF          Фокус\nF5        Запуск сцены\nEsc      Возврат");
+        u.label("ЛКМ    Выбор и перемещение\nСКМ    Орбита\nShift + СКМ    Панорама\nПКМ + WASD / QE    Полёт\nF          Фокус\nF5        Запуск сцены\nEsc      Возврат");
     }
 }
 pub(super) fn library(u: &mut e::Ui, ed: &mut Editor) {
@@ -1227,7 +1191,10 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             .layer_id(e::LayerId::background())
             .max_rect(ctx.content_rect()),
     );
-    let editing_nodes = ed.work.add.is_some() || ed.work.palette.open;
+    let editing_nodes = ed.work.add.is_some()
+        || ed.work.palette.open
+        || ed.manager
+        || ctx.input(|i| i.pointer.secondary_down());
     let key =
         |k| !editing_nodes && !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(k));
     use e::Key;
@@ -1449,7 +1416,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 }
                 u.separator();
                 if u.button(tr("Менеджер проектов")).clicked() {
-                    ed.manager = true;
+                    if let Err(msg) = launcher::spawn(None) {
+                        ed.info = msg;
+                    }
                     u.close();
                 }
                 if u.button(tr("Импорт Godot")).clicked() {
@@ -1457,6 +1426,48 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     ed.work.tab = 5;
                     ed.work.hide_bottom = false;
                     ed.work.focus_mode = false;
+                    u.close();
+                }
+            });
+            u.menu_button(tr("Проект"), |u| {
+                if u.add(e::Button::image_and_text(
+                    ico!(u, "EditorInspector"),
+                    tr("Настройки проекта"),
+                ))
+                .clicked()
+                {
+                    ed.manager = true;
+                    u.close();
+                }
+                if u.add(e::Button::image_and_text(
+                    ico!(u, "ProjectList"),
+                    tr("Менеджер проектов"),
+                ))
+                .clicked()
+                {
+                    if let Err(msg) = launcher::spawn(None) {
+                        ed.info = msg;
+                    }
+                    u.close();
+                }
+                if ed.dir.join(".recovery/project.json").is_file()
+                    && u.add(e::Button::image_and_text(
+                        ico!(u, "History"),
+                        tr("Восстановить резервную копию текущего проекта"),
+                    ))
+                    .clicked()
+                {
+                    match Project::load(&ed.dir.join(".recovery")) {
+                        Ok(p) => {
+                            let old = std::mem::replace(&mut ed.p, p);
+                            ed.remember(old, ed.index);
+                            ed.sel = None;
+                            ed.index = ed.p.start;
+                            ed.revision += 1;
+                            ed.info = tr("Черновик восстановлен. Ctrl+Z отменяет").into();
+                        }
+                        Err(msg) => ed.info = msg,
+                    }
                     u.close();
                 }
             });
@@ -1611,9 +1622,6 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     }
     let before = ed.p.clone();
     let idx = ed.index;
-    if ed.manager && ctx.input(|i| i.key_pressed(Key::Escape)) {
-        ed.manager = false;
-    }
 
     e::Panel::bottom("status")
         .frame(dock(BG))
@@ -1903,10 +1911,10 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                         true,
                     );
                     if tool(u, ico!(u, "ZoomLess"), tr("Отдалить"), false, true) {
-                        ed.zoom = (ed.zoom * 1.2).min(4.);
+                        ed.zoom = (ed.zoom * 1.2).min(if ed.plan { 4. } else { 30. });
                     }
                     if tool(u, ico!(u, "ZoomMore"), tr("Приблизить"), false, true) {
-                        ed.zoom = (ed.zoom / 1.2).max(0.25);
+                        ed.zoom = (ed.zoom / 1.2).max(if ed.plan { 0.25 } else { 0.025 });
                     }
                     u.separator();
                     let selected = ed.sel.is_some();
@@ -1943,6 +1951,11 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     u.separator();
                 });
             });
+    }
+    if key(Key::Home) && !ed.plan && !ed.work.code {
+        ed.target = Vec3::ZERO;
+        ed.angles = Vec2::new(-0.45, 0.88);
+        ed.zoom = 1.;
     }
     if focus {
         ed.target = ed.sel.map_or(Vec3::ZERO, |i| ed.scene().world(i));
@@ -2004,6 +2017,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     } else if ed.plan && !ed.manager && ed.work.add.is_none() {
         plan(&mut root, ed)
     }
+    if !ed.plan && !ed.work.code && !ed.manager && !ed.work.palette.open && ed.work.add.is_none() {
+        navigation::axes(&mut root, ed);
+    }
     picker::dialog(ctx, ed);
     if ed.p != before && ed.drag.is_none() {
         ed.revision += 1;
@@ -2038,9 +2054,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     if let Err(message) = ed.work.persist_layout(&ed.dir) {
         ed.info = message;
     }
-    if ed.manager {
-        manager(ctx, ed)
-    } else if play {
+    if !ed.manager && play {
         ed.play()
     }
     false

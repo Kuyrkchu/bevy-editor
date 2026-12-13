@@ -265,6 +265,7 @@ pub struct Workbench {
     pub focus_mode: bool,
     pub compact_panel: usize,
     pub hide_bottom: bool,
+    last_tool: [Option<usize>; 4],
     pub stroke: Option<Vec3>,
     pub arcs: bool,
     pub add: Option<ui::picker::Picker>,
@@ -507,19 +508,18 @@ const GROUPS: [(&str, &[usize]); 4] = [
     ("Отладка", &[6, 10, 14]),
 ];
 
-fn shortcuts(workspace: Workspace, active: usize, count: usize) -> Vec<usize> {
-    let base = match workspace {
-        Workspace::Scene => [8, 0, 1],
-        Workspace::Modeling => [7, 9, 11],
-        Workspace::Animation => [2, 13, 15],
-        Workspace::Scripting => [12, 3, 4],
-        Workspace::Debug => [6, 10, 14],
-    };
-    let mut row = base[..count.clamp(1, 3)].to_vec();
-    if !row.contains(&active) {
-        *row.last_mut().unwrap() = active;
-    }
-    row
+fn group_of(id: usize) -> usize {
+    GROUPS
+        .iter()
+        .position(|(_, ids)| ids.contains(&id))
+        .unwrap_or(0)
+}
+
+fn group_tool(work: &Workbench, group: usize) -> usize {
+    let ids = GROUPS[group].1;
+    work.last_tool[group]
+        .filter(|id| ids.contains(id))
+        .unwrap_or(ids[0])
 }
 
 fn show_tab(work: &mut Workbench, id: usize, toggle: bool) {
@@ -548,56 +548,46 @@ pub fn tool_strip(u: &mut e::Ui, work: &mut Workbench) {
         tr("Физика 3D"),
         tr("Частицы"),
     ];
-    let width = u.available_width();
-    let count = if width >= 550. {
-        3
-    } else if width >= 385. {
-        2
-    } else {
-        1
-    };
+    let active = group_of(work.tab);
+    work.last_tool[active] = Some(work.tab);
+    let compact = u.available_width() < 540.;
     u.horizontal(|u| {
         ui::toggle_dock(u, &mut work.hide_bottom);
-        let max = ((width - 140.) / count as f32).max(46.);
-        for i in shortcuts(work.workspace, work.tab, count) {
-            let on = i == work.tab && !work.hide_bottom;
-            let response = u.add_sized(
-                [max.min(158.), 24.],
-                e::Button::image_and_text(ui::tab_icon(u, i), tabs[i])
-                    .selected(on)
-                    .frame_when_inactive(on)
-                    .truncate(),
-            );
-            if response.on_hover_text(tabs[i]).clicked() {
-                show_tab(work, i, true);
+        for (i, (title, ids)) in GROUPS.iter().enumerate() {
+            let icon = ui::tab_icon(u, ids[0]);
+            let button = if compact && i != active {
+                e::Button::image(icon)
+            } else {
+                e::Button::image_and_text(icon, tr(title))
+            };
+            if u.add(button.selected(i == active).frame_when_inactive(false))
+                .on_hover_text(tr(title))
+                .clicked()
+            {
+                let id = group_tool(work, i);
+                show_tab(work, id, false);
             }
         }
-        u.separator();
-        u.menu_button(tr("Ещё"), |u| {
-            u.set_min_width(204.);
-            e::ScrollArea::vertical()
-                .id_salt("tool_groups")
-                .max_height((u.ctx().content_rect().height() * 0.55).min(510.))
-                .show(u, |u| {
-                    for (title, items) in GROUPS {
-                        u.weak(tr(title));
-                        for &id in items {
-                            if u.add(
-                                e::Button::image_and_text(ui::tab_icon(u, id), tabs[id])
-                                    .selected(work.tab == id && !work.hide_bottom)
-                                    .frame_when_inactive(false),
-                            )
-                            .clicked()
-                            {
-                                show_tab(work, id, false);
-                                u.close();
-                            }
-                        }
-                        u.separator();
-                    }
-                });
-        });
     });
+    if !work.hide_bottom {
+        u.horizontal_wrapped(|u| {
+            for &id in GROUPS[group_of(work.tab)].1 {
+                let on = id == work.tab;
+                let icon = ui::tab_icon(u, id);
+                let b = if compact && !on {
+                    e::Button::image(icon)
+                } else {
+                    e::Button::image_and_text(icon, tabs[id])
+                };
+                if u.add(b.selected(on).frame_when_inactive(false))
+                    .on_hover_text(tabs[id])
+                    .clicked()
+                {
+                    show_tab(work, id, true);
+                }
+            }
+        });
+    }
 }
 
 pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
@@ -610,7 +600,7 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
         1 => prefabs(u, ed),
         2 => timeline(u, ed),
         3 => signals(u, ed),
-        4 => input(u, ed),
+        4 => input(u, &mut ed.p),
         5 => import(u, ed),
         7 => super::forma_ui::draw(u, ed),
         8 => super::ui::asset_browser(u, ed),
@@ -842,7 +832,7 @@ fn signals(u: &mut e::Ui, ed: &mut Editor) {
         }
     });
 }
-fn input(u: &mut e::Ui, ed: &mut Editor) {
+pub fn input(u: &mut e::Ui, project: &mut Project) {
     u.label(tr(
         "Назначения клавиш проекта. Занятые клавиши меняются местами.",
     ));
@@ -852,7 +842,7 @@ fn input(u: &mut e::Ui, ed: &mut Editor) {
             .enumerate()
         {
             u.label(*label);
-            let mut key = ed.p.bindings[i];
+            let mut key = project.bindings[i];
             e::ComboBox::from_id_salt(("bind", i))
                 .width(75.)
                 .selected_text(format!("{key:?}"))
@@ -861,16 +851,16 @@ fn input(u: &mut e::Ui, ed: &mut Editor) {
                         u.selectable_value(&mut key, b, format!("{b:?}"));
                     }
                 });
-            if key != ed.p.bindings[i] {
-                if let Some(j) = ed.p.bindings.iter().position(|v| *v == key) {
-                    ed.p.bindings.swap(i, j)
+            if key != project.bindings[i] {
+                if let Some(j) = project.bindings.iter().position(|v| *v == key) {
+                    project.bindings.swap(i, j)
                 } else {
-                    ed.p.bindings[i] = key
+                    project.bindings[i] = key
                 }
             }
         }
         if u.button(tr("Сбросить")).clicked() {
-            ed.p.bindings = defaults()
+            project.bindings = defaults()
         }
     });
 }
@@ -1067,15 +1057,12 @@ mod toolbar_tests {
             .collect::<Vec<_>>();
         ids.sort();
         assert_eq!(ids, (0..16).collect::<Vec<_>>());
-        for workspace in Workspace::ALL {
-            for id in 0..16 {
-                for count in 1..=3 {
-                    let row = shortcuts(workspace, id, count);
-                    assert!(row.contains(&id));
-                    assert_eq!(row.len(), count);
-                    assert_eq!(row.iter().filter(|&&i| i == id).count(), 1);
-                }
-            }
+        let mut work = Workbench::default();
+        for id in 0..16 {
+            let group = group_of(id);
+            assert!(GROUPS[group].1.contains(&id));
+            work.last_tool[group] = Some(id);
+            assert_eq!(group_tool(&work, group), id);
         }
     }
     #[test]

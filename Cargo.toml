@@ -9,6 +9,7 @@ repository = "https://github.com/Kuyrkchu/bevy-editor"
 native-runtime = []
 
 [dependencies]
+winit = { version = "=0.30.13", default-features = false }
 bevy_hanabi = { version = "=0.20.0", default-features = false, features = ["3d"] }
 avian3d = { version = "=0.8.0", default-features = false, features = ["3d", "parry-f32"] }
 rhai = { version = "=1.27.0", features = ["sync", "no_module", "no_function", "no_time", "no_custom_syntax"] }

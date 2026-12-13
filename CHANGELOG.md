@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased desktop UI
+
+- Start in a project list, star folders, search by title or path and choose an empty 2D or 3D scene.
+- Open project settings with searchable categories and a separate draft. Keep recovery in the Project menu.
+- Replace the overflow menu with a two-level tool strip. Preserve tool IDs and per-workspace layouts.
+- Add fly, orbit, screen-space pan, axis alignment, reset and Bevy attribution icons.
+
 ## 0.11.1 development preview
 
 - Integrate Rust ECS authoring, the optional native game builder and F10 graphics defaults in one desktop app.

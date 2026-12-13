@@ -89,8 +89,24 @@ pub fn apply(
     *last = Some(s.clone());
 }
 
-pub fn draw(mut contexts: EguiContexts, mut graphics: ResMut<Graphics>) -> bevy::prelude::Result {
-    draw_menu(contexts.ctx_mut()?, &mut graphics);
+pub fn draw(
+    mut contexts: EguiContexts,
+    mut graphics: ResMut<Graphics>,
+    mut ed: ResMut<Editor>,
+) -> bevy::prelude::Result {
+    let ctx = contexts.ctx_mut()?;
+    if !ed.standalone && ed.run.is_none() {
+        if ctx.input(|i| i.key_pressed(e::Key::F10)) {
+            ed.manager = true;
+            let draft = project_settings::Draft::new(&ed);
+            ed.settings.get_or_insert(draft).page = 2;
+        }
+        if ed.manager && project_settings::draw(ctx, &mut ed) {
+            *graphics = Graphics::new(&ed.dir, false);
+        }
+    } else {
+        draw_menu(ctx, &mut graphics);
+    }
     Ok(())
 }
 
