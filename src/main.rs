@@ -11,9 +11,9 @@ mod forma_ui;
 mod graph_ui;
 mod launcher;
 mod locale;
-mod studio_ui;
-mod physics_ui;
 mod particle_ui;
+mod physics_ui;
+mod studio_ui;
 mod theme;
 use locale::tr;
 mod script_ui;
@@ -477,7 +477,14 @@ fn render(
     mut c: Commands,
     ed: Res<Editor>,
     mut rev: Local<u64>,
-    mut old: Query<(Entity, &Item, &StableNode, &mut Transform, &mut Visibility, Option<&avian3d::prelude::RigidBody>)>,
+    mut old: Query<(
+        Entity,
+        &Item,
+        &StableNode,
+        &mut Transform,
+        &mut Visibility,
+        Option<&avian3d::prelude::RigidBody>,
+    )>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
@@ -530,12 +537,16 @@ fn render(
                 Visibility::Hidden
             },
         ));
-        if ed.run.is_some() && emitter_count < 64
+        if ed.run.is_some()
+            && emitter_count < 64
             && let Some(settings) = a.particles.as_ref().filter(|p| p.valid())
         {
             let handle = effects.add(particle_ui::effect(settings));
             entity.with_children(|parent| {
-                parent.spawn((bevy_hanabi::ParticleEffect::new(handle), Transform::default()));
+                parent.spawn((
+                    bevy_hanabi::ParticleEffect::new(handle),
+                    Transform::default(),
+                ));
             });
             emitter_count += 1;
         }

@@ -47,8 +47,12 @@ pub fn supported(scene: &Scene, index: usize, body: Body) -> bool {
     if body == Body::Disabled {
         return true;
     }
-    let Some(node) = scene.actors.get(index) else { return false };
-    if scene.platform.is_some() || scene.flat || node.parent.is_some()
+    let Some(node) = scene.actors.get(index) else {
+        return false;
+    };
+    if scene.platform.is_some()
+        || scene.flat
+        || node.parent.is_some()
         || !matches!(node.shape, Shape::Box | Shape::Sphere | Shape::Cylinder)
     {
         return false;
@@ -56,13 +60,15 @@ pub fn supported(scene: &Scene, index: usize, body: Body) -> bool {
     match body {
         Body::Disabled => true,
         Body::Static => matches!(node.role, Role::Decoration | Role::Solid),
-        Body::Dynamic => node.role == Role::Decoration
-            && node.keys.is_empty()
-            && node.travel == glam::Vec3::ZERO
-            && node.spin == 0.
-            && node.script.trim().is_empty()
-            && node.links.is_empty()
-            && !scene.actors.iter().any(|a| a.parent == Some(index)),
+        Body::Dynamic => {
+            node.role == Role::Decoration
+                && node.keys.is_empty()
+                && node.travel == glam::Vec3::ZERO
+                && node.spin == 0.
+                && node.script.trim().is_empty()
+                && node.links.is_empty()
+                && !scene.actors.iter().any(|a| a.parent == Some(index))
+        }
     }
 }
 
@@ -84,7 +90,13 @@ mod tests {
         let settings: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(settings, Settings::default());
         assert!(settings.valid());
-        assert!(!Settings { friction: f32::NAN, ..settings }.valid());
+        assert!(
+            !Settings {
+                friction: f32::NAN,
+                ..settings
+            }
+            .valid()
+        );
         let mut scene = Scene::blank("Physics");
         scene.flat = false;
         scene.actors.push(Node::new(Shape::Box));

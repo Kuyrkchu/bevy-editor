@@ -35,7 +35,9 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
     let scene = &mut ed.p.scenes[ed.index];
     let static_ok = physics_config::supported(scene, i, Body::Static);
     let dynamic_ok = physics_config::supported(scene, i, Body::Dynamic);
-    let Some(node) = scene.actors.get_mut(i) else { return };
+    let Some(node) = scene.actors.get_mut(i) else {
+        return;
+    };
     u.strong(format!("Avian 3D · {}", node.name));
     u.horizontal_wrapped(|u| {
         u.selectable_value(&mut node.physics.body, Body::Disabled, tr("Отключено"));
@@ -48,7 +50,9 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
     });
     u.add(e::Slider::new(&mut node.physics.friction, 0.0..=1.0).text(tr("Трение")));
     u.add(e::Slider::new(&mut node.physics.restitution, 0.0..=1.0).text(tr("Упругость")));
-    u.add(e::Slider::new(&mut node.physics.gravity_scale, 0.0..=4.0).text(tr("Масштаб гравитации")));
+    u.add(
+        e::Slider::new(&mut node.physics.gravity_scale, 0.0..=4.0).text(tr("Масштаб гравитации")),
+    );
     if !static_ok || (node.physics.body == Body::Dynamic && !dynamic_ok) {
         u.weak(tr("Физика доступна для подходящих корневых 3D-примитивов."));
     }

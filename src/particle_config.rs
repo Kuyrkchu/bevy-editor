@@ -44,8 +44,24 @@ impl Settings {
     }
     pub fn preset(index: usize) -> Self {
         match index {
-            1 => Self { rate: 50., lifetime: 3., speed: 0.6, radius: 0.25, size: 0.25, acceleration: 0.8, color: [150, 155, 165] },
-            2 => Self { rate: 150., lifetime: 0.8, speed: 5., radius: 0.08, size: 0.035, acceleration: -8., color: [255, 211, 100] },
+            1 => Self {
+                rate: 50.,
+                lifetime: 3.,
+                speed: 0.6,
+                radius: 0.25,
+                size: 0.25,
+                acceleration: 0.8,
+                color: [150, 155, 165],
+            },
+            2 => Self {
+                rate: 150.,
+                lifetime: 0.8,
+                speed: 5.,
+                radius: 0.08,
+                size: 0.035,
+                acceleration: -8.,
+                color: [255, 211, 100],
+            },
             _ => Self::default(),
         }
     }
@@ -60,13 +76,27 @@ mod tests {
             let p = Settings::preset(i);
             assert!(p.valid());
             assert!((64..=4096).contains(&p.capacity()));
-            assert_eq!(serde_json::from_str::<Settings>(&serde_json::to_string(&p).unwrap()).unwrap(), p);
+            assert_eq!(
+                serde_json::from_str::<Settings>(&serde_json::to_string(&p).unwrap()).unwrap(),
+                p
+            );
         }
-        assert!(!Settings { lifetime: f32::NAN, ..Settings::default() }.valid());
+        assert!(
+            !Settings {
+                lifetime: f32::NAN,
+                ..Settings::default()
+            }
+            .valid()
+        );
         let mut node = crate::Node::new(crate::Shape::Group);
         node.particles = Some(Settings::default());
         let mut old = serde_json::to_value(node).unwrap();
         old.as_object_mut().unwrap().remove("particles");
-        assert!(serde_json::from_value::<crate::Node>(old).unwrap().particles.is_none());
+        assert!(
+            serde_json::from_value::<crate::Node>(old)
+                .unwrap()
+                .particles
+                .is_none()
+        );
     }
 }

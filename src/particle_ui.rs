@@ -15,7 +15,8 @@ pub fn effect(settings: &Settings) -> EffectAsset {
         speed: writer.lit(settings.speed).expr(),
     };
     let age = SetAttributeModifier::new(Attribute::AGE, writer.lit(0.).expr());
-    let lifetime = SetAttributeModifier::new(Attribute::LIFETIME, writer.lit(settings.lifetime).expr());
+    let lifetime =
+        SetAttributeModifier::new(Attribute::LIFETIME, writer.lit(settings.lifetime).expr());
     let accel = AccelModifier::new(writer.lit(Vec3::Y * settings.acceleration).expr());
     let [r, g, b] = settings.color;
     let color = Color::srgb_u8(r, g, b).to_linear();
@@ -62,7 +63,9 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
     if u.checkbox(&mut enabled, tr("Эмиттер частиц")).changed() {
         node.particles = enabled.then(Settings::default);
     }
-    let Some(settings) = &mut node.particles else { return };
+    let Some(settings) = &mut node.particles else {
+        return;
+    };
     u.horizontal_wrapped(|u| {
         for (i, label) in ["Glow", "Smoke", "Sparks"].iter().enumerate() {
             if u.button(*label).clicked() {
