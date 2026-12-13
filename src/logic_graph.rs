@@ -17,7 +17,14 @@ pub enum Event {
     Tick,
 }
 impl Event {
-    pub const ALL: [Self; 6] = [Self::Start, Self::Entered, Self::Left, Self::PressedInside, Self::Landed, Self::Tick];
+    pub const ALL: [Self; 6] = [
+        Self::Start,
+        Self::Entered,
+        Self::Left,
+        Self::PressedInside,
+        Self::Landed,
+        Self::Tick,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             Self::Start => "On start",
@@ -52,7 +59,15 @@ pub enum ActionKind {
     Spin,
 }
 impl ActionKind {
-    pub const ALL: [Self; 7] = [Self::Emit, Self::Show, Self::Hide, Self::Toggle, Self::Increment, Self::Speed, Self::Spin];
+    pub const ALL: [Self; 7] = [
+        Self::Emit,
+        Self::Show,
+        Self::Hide,
+        Self::Toggle,
+        Self::Increment,
+        Self::Speed,
+        Self::Spin,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             Self::Emit => "Emit signal",
@@ -82,8 +97,12 @@ impl Action {
             ActionKind::Hide => "visible = false;".into(),
             ActionKind::Toggle => "visible = !visible;".into(),
             ActionKind::Increment => "state += 1;".into(),
-            ActionKind::Speed if (0.0..=32.).contains(&self.value) => format!("speed = {:.3};", self.value),
-            ActionKind::Spin if (-3600.0..=3600.).contains(&self.value) => format!("spin = {:.3};", self.value),
+            ActionKind::Speed if (0.0..=32.).contains(&self.value) => {
+                format!("speed = {:.3};", self.value)
+            }
+            ActionKind::Spin if (-3600.0..=3600.).contains(&self.value) => {
+                format!("spin = {:.3};", self.value)
+            }
             _ => return Err("Action value out of range".into()),
         })
     }
@@ -96,7 +115,10 @@ pub struct Rule {
 }
 impl Default for Rule {
     fn default() -> Self {
-        Self { event: Event::Entered, actions: vec![Action::default()] }
+        Self {
+            event: Event::Entered,
+            actions: vec![Action::default()],
+        }
     }
 }
 
@@ -106,7 +128,9 @@ pub struct Graph {
 }
 impl Default for Graph {
     fn default() -> Self {
-        Self { rules: vec![Rule::default()] }
+        Self {
+            rules: vec![Rule::default()],
+        }
     }
 }
 
@@ -115,7 +139,10 @@ impl Graph {
         if self.rules.is_empty() || self.rules.len() > MAX_RULES {
             return Err("Expected one to eight event chains".into());
         }
-        let mut code = format!("{MARKER}{}\n", serde_json::to_string(self).map_err(crate::err)?);
+        let mut code = format!(
+            "{MARKER}{}\n",
+            serde_json::to_string(self).map_err(crate::err)?
+        );
         for rule in &self.rules {
             if rule.actions.is_empty() || rule.actions.len() > MAX_ACTIONS {
                 return Err("Expected one to six actions per event".into());
@@ -165,7 +192,10 @@ impl MotionState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Node, Scene, Shape, scripts::{Inputs, Runtime}};
+    use crate::{
+        Node, Scene, Shape,
+        scripts::{Inputs, Runtime},
+    };
 
     #[test]
     fn graph_roundtrip_and_runtime() {
@@ -173,9 +203,18 @@ mod tests {
             rules: vec![Rule {
                 event: Event::Entered,
                 actions: vec![
-                    Action { kind: ActionKind::Hide, value: 0. },
-                    Action { kind: ActionKind::Increment, value: 0. },
-                    Action { kind: ActionKind::Speed, value: 4.5 },
+                    Action {
+                        kind: ActionKind::Hide,
+                        value: 0.,
+                    },
+                    Action {
+                        kind: ActionKind::Increment,
+                        value: 0.,
+                    },
+                    Action {
+                        kind: ActionKind::Speed,
+                        value: 4.5,
+                    },
                     Action::default(),
                 ],
             }],
@@ -189,7 +228,14 @@ mod tests {
         scene.actors.push(node);
         let mut runtime = Runtime::new(&scene);
         runtime.begin();
-        assert!(runtime.step(0, &mut scene.actors[0], Inputs { inside: true, ..Default::default() }));
+        assert!(runtime.step(
+            0,
+            &mut scene.actors[0],
+            Inputs {
+                inside: true,
+                ..Default::default()
+            }
+        ));
         assert!(!scene.actors[0].visible);
         assert_eq!(scene.actors[0].speed, 4.5);
         assert_eq!(runtime.memory(0).unwrap().state, 1);

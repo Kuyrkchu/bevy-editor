@@ -29,10 +29,20 @@ pub fn logic(u: &mut e::Ui, ed: &mut Editor) {
         u.checkbox(&mut panel.replace, tr("Заменить существующий скрипт"));
     }
     u.horizontal_wrapped(|u| {
-        if u.add_enabled(panel.graph.rules.len() < MAX_RULES, e::Button::new(tr("Добавить событие"))).clicked() {
+        if u.add_enabled(
+            panel.graph.rules.len() < MAX_RULES,
+            e::Button::new(tr("Добавить событие")),
+        )
+        .clicked()
+        {
             panel.graph.rules.push(Rule::default());
         }
-        if u.add_enabled(!custom || panel.replace, e::Button::new(tr("Применить граф"))).clicked() {
+        if u.add_enabled(
+            !custom || panel.replace,
+            e::Button::new(tr("Применить граф")),
+        )
+        .clicked()
+        {
             match panel.graph.source() {
                 Ok(source) => {
                     node.script = source;
@@ -51,12 +61,17 @@ pub fn logic(u: &mut e::Ui, ed: &mut Editor) {
         u.push_id(("logic_rule", i), |u| {
             u.group(|u| {
                 u.horizontal_wrapped(|u| {
-                    u.colored_label(e::Color32::from_rgb(125, 185, 255), format!("{} {}", tr("Событие"), i + 1));
-                    e::ComboBox::from_id_salt("event").selected_text(rule.event.label()).show_ui(u, |u| {
-                        for event in Event::ALL {
-                            u.selectable_value(&mut rule.event, event, event.label());
-                        }
-                    });
+                    u.colored_label(
+                        e::Color32::from_rgb(125, 185, 255),
+                        format!("{} {}", tr("Событие"), i + 1),
+                    );
+                    e::ComboBox::from_id_salt("event")
+                        .selected_text(rule.event.label())
+                        .show_ui(u, |u| {
+                            for event in Event::ALL {
+                                u.selectable_value(&mut rule.event, event, event.label());
+                            }
+                        });
                     if u.add_enabled(count > 1, e::Button::new("×")).clicked() {
                         remove_rule = Some(i);
                     }
@@ -67,17 +82,36 @@ pub fn logic(u: &mut e::Ui, ed: &mut Editor) {
                     u.push_id(j, |u| {
                         u.horizontal_wrapped(|u| {
                             u.label("↓");
-                            u.colored_label(e::Color32::from_rgb(150, 215, 164), format!("{} {}", tr("Действие"), j + 1));
-                            e::ComboBox::from_id_salt("action").selected_text(action.kind.label()).show_ui(u, |u| {
-                                for kind in ActionKind::ALL {
-                                    if u.selectable_value(&mut action.kind, kind, kind.label()).changed() {
-                                        action.value = 0.;
+                            u.colored_label(
+                                e::Color32::from_rgb(150, 215, 164),
+                                format!("{} {}", tr("Действие"), j + 1),
+                            );
+                            e::ComboBox::from_id_salt("action")
+                                .selected_text(action.kind.label())
+                                .show_ui(u, |u| {
+                                    for kind in ActionKind::ALL {
+                                        if u.selectable_value(&mut action.kind, kind, kind.label())
+                                            .changed()
+                                        {
+                                            action.value = 0.;
+                                        }
                                     }
-                                }
-                            });
+                                });
                             match action.kind {
-                                ActionKind::Speed => { u.add(e::DragValue::new(&mut action.value).range(0.0..=32.).speed(0.1)); }
-                                ActionKind::Spin => { u.add(e::DragValue::new(&mut action.value).range(-3600.0..=3600.).speed(1.)); }
+                                ActionKind::Speed => {
+                                    u.add(
+                                        e::DragValue::new(&mut action.value)
+                                            .range(0.0..=32.)
+                                            .speed(0.1),
+                                    );
+                                }
+                                ActionKind::Spin => {
+                                    u.add(
+                                        e::DragValue::new(&mut action.value)
+                                            .range(-3600.0..=3600.)
+                                            .speed(1.),
+                                    );
+                                }
                                 _ => {}
                             }
                             if u.add_enabled(actions > 1, e::Button::new("×")).clicked() {
@@ -89,7 +123,12 @@ pub fn logic(u: &mut e::Ui, ed: &mut Editor) {
                 if let Some(j) = remove {
                     rule.actions.remove(j);
                 }
-                if u.add_enabled(rule.actions.len() < MAX_ACTIONS, e::Button::new(tr("Добавить действие"))).clicked() {
+                if u.add_enabled(
+                    rule.actions.len() < MAX_ACTIONS,
+                    e::Button::new(tr("Добавить действие")),
+                )
+                .clicked()
+                {
                     rule.actions.push(Action::default());
                 }
             });
@@ -98,10 +137,12 @@ pub fn logic(u: &mut e::Ui, ed: &mut Editor) {
     if let Some(i) = remove_rule {
         panel.graph.rules.remove(i);
     }
-    u.collapsing(tr("Сгенерированный код"), |u| {
-        match panel.graph.source() {
-            Ok(source) => { u.monospace(source); }
-            Err(message) => { u.weak(message); }
+    u.collapsing(tr("Сгенерированный код"), |u| match panel.graph.source() {
+        Ok(source) => {
+            u.monospace(source);
+        }
+        Err(message) => {
+            u.weak(message);
         }
     });
 }
@@ -117,7 +158,10 @@ pub fn animation(u: &mut e::Ui, ed: &mut Editor) {
     }
     let names = match forma::animation_names(&ed.dir.join("assets").join(&node.file)) {
         Ok(names) => names,
-        Err(message) => { u.label(message); return; }
+        Err(message) => {
+            u.label(message);
+            return;
+        }
     };
     u.strong(format!("{} · {}", tr("Граф анимаций"), node.name));
     u.weak("Idle ↔ Move · 150 ms");
@@ -138,12 +182,18 @@ pub fn animation(u: &mut e::Ui, ed: &mut Editor) {
     if node.model_animation.is_none() {
         node.model_move_animation = None;
     }
-    u.weak(tr("Переход зависит от фактического перемещения во время игры."));
+    u.weak(tr(
+        "Переход зависит от фактического перемещения во время игры.",
+    ));
 }
 
 fn clip_picker(u: &mut e::Ui, id: &str, names: &[String], selected: &mut Option<usize>) {
     e::ComboBox::from_id_salt(id)
-        .selected_text(selected.and_then(|i| names.get(i)).map_or(tr("Нет"), String::as_str))
+        .selected_text(
+            selected
+                .and_then(|i| names.get(i))
+                .map_or(tr("Нет"), String::as_str),
+        )
         .show_ui(u, |u| {
             u.selectable_value(selected, None, tr("Нет"));
             for (i, name) in names.iter().enumerate() {

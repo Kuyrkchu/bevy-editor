@@ -8,9 +8,9 @@ use rill::{Node as Actor, Scene, *};
 use std::path::PathBuf;
 mod command_palette;
 mod forma_ui;
+mod graph_ui;
 mod launcher;
 mod locale;
-mod graph_ui;
 mod studio_ui;
 mod theme;
 use locale::tr;
@@ -319,7 +319,10 @@ fn main() -> std::result::Result<(), String> {
         })
         .add_systems(Startup, setup)
         .add_systems(FixedUpdate, simulate)
-        .add_systems(Update, (maintenance, camera, render, animate_locomotion).chain())
+        .add_systems(
+            Update,
+            (maintenance, camera, render, animate_locomotion).chain(),
+        )
         .add_systems(EguiPrimaryContextPass, panels)
         .run();
     Ok(())
@@ -524,14 +527,16 @@ fn render(
                     && clip < names.len()
                 {
                     let mut clips = vec![clip];
-                    if let Some(moving) = a.model_move_animation.filter(|m| *m != clip && *m < names.len()) {
+                    if let Some(moving) = a
+                        .model_move_animation
+                        .filter(|m| *m != clip && *m < names.len())
+                    {
                         clips.push(moving);
                     }
-                    let (graph, indices) = AnimationGraph::from_clips(
-                        clips.into_iter().map(|clip| {
+                    let (graph, indices) =
+                        AnimationGraph::from_clips(clips.into_iter().map(|clip| {
                             assets.load(GltfAssetLabel::Animation(clip).from_asset(a.file.clone()))
-                        }),
-                    );
+                        }));
                     entity
                         .insert(ModelAnimation {
                             graph: graphs.add(graph),
@@ -645,11 +650,8 @@ fn animate_locomotion(
             if let Ok((mut player, mut transitions)) = players.get_mut(child)
                 && transitions.get_main_animation() != Some(target)
             {
-                let clip = transitions.play(
-                    &mut player,
-                    target,
-                    std::time::Duration::from_millis(150),
-                );
+                let clip =
+                    transitions.play(&mut player, target, std::time::Duration::from_millis(150));
                 if is_moving || animation.repeat {
                     clip.repeat();
                 }
