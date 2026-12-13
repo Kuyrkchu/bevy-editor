@@ -38,6 +38,51 @@ fn parenting() {
     p.validate().unwrap();
 }
 #[test]
+fn duplicate_subtree_preserves_local_transforms_and_parent_links() {
+    let mut p = Project::template("Hierarchy", false);
+    let scene = &mut p.scenes[0];
+    scene.actors = vec![
+        Node::new(Shape::Box),
+        Node::new(Shape::Group),
+        Node::new(Shape::Sphere),
+        Node::new(Shape::Group),
+        Node::new(Shape::Light),
+    ];
+    // Actor indices need not be in tree order: 3 -> 1 -> 2 -> 0.
+    for (i, parent) in [(0, 2), (1, 3), (2, 1)] {
+        scene.actors[i].parent = Some(parent);
+        scene.actors[i].pos = Vec3::splat(i as f32 + 1.);
+    }
+    let original = scene.actors.clone();
+    assert_eq!(scene.duplicate_subtree(1).unwrap(), 5);
+    assert_eq!(scene.actors.len(), 8);
+    assert_eq!(&scene.actors[..5], &original);
+    assert_eq!(scene.actors[5].parent, Some(3));
+    assert_eq!(scene.actors[6].parent, Some(5));
+    assert_eq!(scene.actors[7].parent, Some(6));
+    assert_eq!(scene.actors[5].name, "Group copy");
+    for (source, copy) in [(1, 5), (2, 6), (0, 7)] {
+        assert_eq!(scene.world(copy), scene.world(source) + Vec3::X);
+    }
+    p.validate().unwrap();
+}
+
+#[test]
+fn duplicate_subtree_rejects_cycles_and_overflow_without_mutation() {
+    let mut scene = Scene::blank("Hierarchy");
+    scene.actors = vec![Node::new(Shape::Group); 4095];
+    scene.actors[1].parent = Some(0);
+    let before = scene.clone();
+    assert!(scene.duplicate_subtree(4095).is_err());
+    assert!(scene.duplicate_subtree(0).is_err());
+    assert_eq!(scene, before);
+
+    scene.actors[0].parent = Some(1);
+    let before = scene.clone();
+    assert!(scene.duplicate_subtree(0).is_err());
+    assert_eq!(scene, before);
+}
+#[test]
 fn gate_and_transition() {
     let mut p = demo();
     p.scenes.push(Scene::blank("Next"));

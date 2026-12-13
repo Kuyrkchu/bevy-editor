@@ -528,7 +528,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     let mut save = ctrl && key(Key::S);
     let mut undo = ctrl && key(Key::Z);
     let mut redo = ctrl && key(Key::Y);
-    let mut copy = ctrl && key(Key::D);
+    let shift = ctx.input(|i| i.modifiers.shift);
+    let mut copy = ctrl && !shift && key(Key::D);
+    let mut copy_subtree = ctrl && shift && key(Key::D);
     let mut remove = key(Key::Delete);
     let mut focus = key(Key::F);
     let mut export = false;
@@ -584,6 +586,10 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 u.checkbox(&mut ed.snap, "Шаг 0,5 м");
                 focus |= u.button("Фокус   F").clicked();
                 copy |= u.button("Дубликат").clicked();
+                copy_subtree |= u
+                    .add_enabled(ed.sel.is_some(), e::Button::new("Копировать с детьми"))
+                    .on_hover_text("Ctrl+Shift+D")
+                    .clicked();
                 remove |= u.button("Удалить").clicked();
                 u.separator();
                 u.label(&ed.p.scenes[ed.index].name);
@@ -598,6 +604,11 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         if remove {
             s.remove(i);
             ed.sel = None
+        } else if copy_subtree {
+            match s.duplicate_subtree(i) {
+                Ok(copy) => ed.sel = Some(copy),
+                Err(msg) => ed.info = msg,
+            }
         } else if copy {
             let mut a = s.actors[i].clone();
             a.pos.x += 1.;
