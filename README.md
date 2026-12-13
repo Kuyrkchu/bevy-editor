@@ -1,4 +1,4 @@
-# Bevy Editor 0.8.4 — Independent edition
+# Bevy Editor 0.8.5 — Independent edition
 
 ![Bevy engine attribution](icons/Bevy.png) **Independent game creation tools powered by Bevy.** This community project was formerly named Rill Engine. It is not the official Bevy Editor or an endorsed Bevy Foundation product.
 
@@ -10,6 +10,12 @@
 ## Unified project
 
 Rill Engine and the earlier Rill Bevy Engine development track share this repository, executable and project format. The scene hierarchy duplication changes from PR #1 are included in this branch, alongside the 0.7 Forma and GLB animation features, localization and the 0.8 Bevy-inspired editor. Bevy 0.20.1 remains the engine dependency; this is not a separate Bevy fork. See [architecture and integration](docs/Architecture.md).
+
+## What's new in 0.8.5
+
+- Configurable movement snap increments (0.1, 0.25, 0.5, 1 or 2 units) and movement constraints on the active XY/XZ plane.
+- Per-workspace settings are restored with the layout; old project files and layouts remain compatible.
+- [Research and integration priorities](docs/EditorResearch.md): Jackdaw and N2 Bevy Editor.
 
 ## What's new in 0.8.4
 

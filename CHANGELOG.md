@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.5
+
+- Add movement-axis constraints on the existing XY/XZ editing planes and five configurable movement snapping increments, persisted per workspace.
+- Preserve locked coordinates during snapping; add tests for constraints and older layout defaults.
+
 ## 0.8.4
 
 - Refresh the editor branding, descriptions, documentation and repository links after the rename.

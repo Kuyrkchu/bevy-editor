@@ -722,15 +722,16 @@ fn camera(
         if buttons.just_pressed(MouseButton::Left) {
             let offset = s.actors[i].pos - v;
             ed.drag = Some((ed.p.clone(), offset))
-        } else if let Some((_, offset)) = &ed.drag
+        } else if let Some((initial, offset)) = &ed.drag
             && motion.delta != Vec2::ZERO
         {
-            let mut p = v + *offset;
-            if ed.snap {
-                p.x = (p.x * 2.).round() * 0.5;
-                p.z = (p.z * 2.).round() * 0.5;
-            }
-            s.actors[i].pos = p;
+            s.actors[i].pos = workbench::move_position(
+                initial.scenes[ed.index].actors[i].pos,
+                v + *offset,
+                false,
+                ed.work.move_axis,
+                ed.snap.then_some(ed.work.snap_step),
+            );
         }
     }
 }

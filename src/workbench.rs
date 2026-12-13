@@ -29,6 +29,77 @@ impl Mode {
         }
     }
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum MoveAxis {
+    #[default]
+    Free,
+    Horizontal,
+    Vertical,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum SnapStep {
+    Tenth,
+    Quarter,
+    #[default]
+    Half,
+    One,
+    Two,
+}
+
+impl SnapStep {
+    pub const ALL: [Self; 5] = [Self::Tenth, Self::Quarter, Self::Half, Self::One, Self::Two];
+
+    pub fn units(self) -> f32 {
+        match self {
+            Self::Tenth => 0.1,
+            Self::Quarter => 0.25,
+            Self::Half => 0.5,
+            Self::One => 1.,
+            Self::Two => 2.,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Tenth => "0.1",
+            Self::Quarter => "0.25",
+            Self::Half => "0.5",
+            Self::One => "1",
+            Self::Two => "2",
+        }
+    }
+}
+
+/// Constrain the candidate local position to the active editing plane.
+/// Preserve the original value on every locked axis, even when snapping.
+pub fn move_position(
+    initial: Vec3,
+    candidate: Vec3,
+    side: bool,
+    axis: MoveAxis,
+    snap: Option<SnapStep>,
+) -> Vec3 {
+    let second = if side { 1 } else { 2 };
+    let mut result = initial;
+    for i in [0, second] {
+        let allowed = match axis {
+            MoveAxis::Free => true,
+            MoveAxis::Horizontal => i == 0,
+            MoveAxis::Vertical => i == second,
+        };
+        if allowed && candidate[i].is_finite() {
+            result[i] = if let Some(step) = snap {
+                let step = step.units();
+                (candidate[i] / step).round() * step
+            } else {
+                candidate[i]
+            };
+        }
+    }
+    result
+}
+
 #[derive(
     Clone, Copy, Debug, Hash, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize,
 )]
@@ -84,6 +155,8 @@ struct PaneLayout {
     primary: Option<PaneKind>,
     secondary: Option<PaneKind>,
     stacked: Option<bool>,
+    move_axis: MoveAxis,
+    snap_step: SnapStep,
     primary_width: u16,
     secondary_width: u16,
     bottom_height: u16,
@@ -102,6 +175,8 @@ impl Default for PaneLayout {
             primary: None,
             secondary: None,
             stacked: None,
+            move_axis: MoveAxis::default(),
+            snap_step: SnapStep::default(),
             primary_width: 288,
             secondary_width: 290,
             bottom_height: 245,
@@ -164,6 +239,8 @@ pub struct Workbench {
     layouts: [Option<PaneLayout>; 5],
     saved_layout: Option<LayoutFile>,
     pub workspace: Workspace,
+    pub move_axis: MoveAxis,
+    pub snap_step: SnapStep,
     pub palette: crate::command_palette::Palette,
     primary: Option<PaneKind>,
     secondary: Option<PaneKind>,
@@ -290,6 +367,8 @@ impl Workbench {
             primary: self.primary,
             secondary: self.secondary,
             stacked: self.stacked_layout,
+            move_axis: self.move_axis,
+            snap_step: self.snap_step,
             primary_width: self.primary_width.clamp(180., 900.).round() as u16,
             secondary_width: self.secondary_width.clamp(180., 900.).round() as u16,
             bottom_height: self.bottom_height.clamp(90., 600.).round() as u16,
@@ -307,6 +386,8 @@ impl Workbench {
         self.primary = layout.primary;
         self.secondary = layout.secondary;
         self.stacked_layout = layout.stacked;
+        self.move_axis = layout.move_axis;
+        self.snap_step = layout.snap_step;
         self.primary_width = layout.primary_width.clamp(180, 900) as f32;
         self.secondary_width = layout.secondary_width.clamp(180, 900) as f32;
         self.bottom_height = layout.bottom_height.clamp(90, 600) as f32;
@@ -841,5 +922,55 @@ mod asset_filter_tests {
         assert!(!AssetFilter::Model.matches("texture.png"));
         assert!(AssetFilter::Image.matches("texture.png"));
         assert!(AssetFilter::Audio.matches("music.ogg"));
+    }
+}
+
+#[cfg(test)]
+mod transform_constraint_tests {
+    use super::*;
+
+    #[test]
+    fn move_axes_preserve_locked_coordinates() {
+        let initial = Vec3::new(0.13, 1.17, 2.26);
+        let candidate = Vec3::new(2.38, 4.3, -1.38);
+        assert_eq!(
+            move_position(
+                initial,
+                candidate,
+                false,
+                MoveAxis::Horizontal,
+                Some(SnapStep::Quarter)
+            ),
+            Vec3::new(2.5, 1.17, 2.26)
+        );
+        assert_eq!(
+            move_position(
+                initial,
+                candidate,
+                true,
+                MoveAxis::Vertical,
+                Some(SnapStep::Half)
+            ),
+            Vec3::new(0.13, 4.5, 2.26)
+        );
+        assert_eq!(
+            move_position(initial, candidate, false, MoveAxis::Free, None),
+            Vec3::new(2.38, 1.17, -1.38)
+        );
+        assert_eq!(
+            move_position(initial, Vec3::splat(f32::NAN), false, MoveAxis::Free, None),
+            initial
+        );
+    }
+
+    #[test]
+    fn old_layouts_default_and_new_layouts_roundtrip() {
+        let mut layout: PaneLayout = serde_json::from_str("{}").unwrap();
+        assert_eq!(layout.move_axis, MoveAxis::Free);
+        assert_eq!(layout.snap_step, SnapStep::Half);
+        layout.move_axis = MoveAxis::Vertical;
+        layout.snap_step = SnapStep::Quarter;
+        let json = serde_json::to_string(&layout).unwrap();
+        assert_eq!(serde_json::from_str::<PaneLayout>(&json).unwrap(), layout);
     }
 }
