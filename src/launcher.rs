@@ -325,7 +325,7 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
     let w = root.available_width();
     let mut v = e::Visuals::dark();
     v.extreme_bg_color = C::from_rgb(16, 18, 24);
-    v.selection.bg_fill = C::from_rgb(36, 89, 82);
+    v.selection.bg_fill = C::from_rgb(54, 91, 131);
     v.widgets.inactive.weak_bg_fill = C::from_rgb(43, 48, 58);
     root.style_mut().visuals = v;
     root.spacing_mut().item_spacing = e::vec2(8., 12.);
@@ -338,14 +338,18 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
         .frame(frame(DARK))
         .show(&mut root, |u| {
             u.add_space(12.);
-            u.label(R::new("R I L L").strong().size(32.).color(ACCENT));
-            u.label(R::new("BEVY    /    0.5").monospace().color(MUTED));
+            u.horizontal(|u| {
+                u.add(ui::logo(u).fit_to_exact_size(e::vec2(36., 36.)));
+                u.label(R::new("RILL").strong().size(30.).color(ACCENT));
+            });
+            u.label(R::new("BEVY    /    0.6").monospace().color(MUTED));
             u.add_space(40.);
             for (i, label) in ["Создать", "Открыть", "Шаблоны"].iter().enumerate()
             {
                 if u.add_sized(
                     [u.available_width(), 40.],
-                    e::Button::new(R::new(*label).size(16.)).selected(h.mode == i),
+                    e::Button::image_and_text(ui::launch_icon(u, i), R::new(*label).size(16.))
+                        .selected(h.mode == i),
                 )
                 .clicked()
                 {

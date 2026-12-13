@@ -1,4 +1,8 @@
-# Rill 0.5
+# Rill 0.6
+
+[Каталог узлов и управление редактором](docs/Interface.md)
+
+![Создание узла](docs/Nodes.png)
 
 [Платформер за пять минут](docs/Platformer.md) · Шаблоны → Платформер → F5. Для движения используйте A и D, для прыжка нажмите пробел.
 
@@ -61,4 +65,4 @@ The editor targets small top-down games and side-view platformers. Gravity and a
 
 ## Editor assets
 
-The 15 PNGs in icons/ were rasterized at 32 × 32 with rsvg-convert from the matching SVGs in [Godot 4.8 editor/icons](https://github.com/godotengine/godot/tree/6b1d9928daae3867beddb1110a99468b4b09cf34/editor/icons). See [Godot MIT notice](docs/Godot-LICENSE.txt). The editor layout draws on Godot's scene tree, file system and inspector docks. Rill implements these controls in Rust with egui and uses its own project format.
+The 65 Godot PNGs in icons/ were rasterized at 32 × 32 with rsvg-convert from the matching SVGs in [Godot 4.8 editor/icons](https://github.com/godotengine/godot/tree/6b1d9928daae3867beddb1110a99468b4b09cf34/editor/icons). See [Godot MIT notice](docs/Godot-LICENSE.txt). The editor layout draws on Godot's scene tree, file system and inspector docks. The Rill mark in icons/Rill.svg was drawn separately. Rill implements these controls in Rust with egui and uses its own project format.

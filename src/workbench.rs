@@ -1,12 +1,44 @@
 use super::*;
 use e::{Color32 as C, RichText};
 use rill::Button as Bind;
+#[derive(Clone, Copy, PartialEq, Default)]
+pub enum Mode {
+    Select,
+    #[default]
+    Move,
+    Rotate,
+    Scale,
+}
+impl Mode {
+    pub fn drag(self, node: &mut Actor, initial: &Actor, pixels: f32, snap: bool) {
+        match self {
+            Mode::Rotate => {
+                let angle = initial.yaw + pixels * 0.6;
+                let angle = if snap {
+                    (angle / 15.).round() * 15.
+                } else {
+                    angle
+                };
+                node.yaw = (angle + 180.).rem_euclid(360.) - 180.;
+            }
+            Mode::Scale => {
+                let factor = (pixels * 0.008).exp().clamp(0.01, 100.);
+                node.size = (initial.size * factor).clamp(Vec3::splat(0.01), Vec3::splat(999.));
+            }
+            _ => {}
+        }
+    }
+}
 #[derive(Default)]
 pub struct Workbench {
     pub brush: bool,
+    pub mode: Mode,
+    pub focus_mode: bool,
+    pub compact_panel: usize,
+    pub hide_bottom: bool,
     pub stroke: Option<Vec3>,
     pub arcs: bool,
-    pub add: Option<String>,
+    pub add: Option<ui::picker::Picker>,
     pub code: bool,
     pub debug: crate::script_ui::Panel,
     pub file_filter: String,
@@ -53,6 +85,7 @@ pub fn movement(bindings: &[Bind; 4], keys: &ButtonInput<KeyCode>) -> Vec3 {
 }
 pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
     u.horizontal_wrapped(|u| {
+        ui::toggle_dock(u, &mut ed.work.hide_bottom);
         for (i, s) in [
             "Модели",
             "Сборки",
@@ -65,13 +98,23 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
         .iter()
         .enumerate()
         {
-            if u.selectable_label(ed.work.tab == i, *s).clicked() {
+            if u.add(
+                e::Button::image_and_text(ui::tab_icon(u, i), *s)
+                    .selected(ed.work.tab == i)
+                    .frame_when_inactive(ed.work.tab == i && !ed.work.hide_bottom),
+            )
+            .clicked()
+            {
+                ed.work.hide_bottom = ed.work.tab == i && !ed.work.hide_bottom;
                 ed.work.tab = i;
                 ed.work.animate = false;
                 ed.work.scrub = false;
             }
         }
     });
+    if ed.work.hide_bottom {
+        return;
+    }
     u.separator();
     match ed.work.tab {
         0 => crate::ui::library(u, ed),
