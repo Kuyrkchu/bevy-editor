@@ -31,3 +31,7 @@ In Scripting, expand Rust Tools and Rust Source Editor, select and trust an exis
 ## ECS source authoring (0.10.6 candidate)
 
 In Scripting > Rust Tools > ECS Authoring, choose a trusted existing Bevy Cargo project, module and component names, up to 16 unique fields (f32, i32, bool, String or Vec3), optional read-only or mutable Query and Startup, Update or FixedUpdate schedule. Preview the generated Rust component, reflection registration and optional system stub. Create Rust module writes a new src/<module>.rs only; existing files are never intentionally overwritten. Refresh the source editor to open it. Manually add the module declaration and its GeneratedPlugin to the game App. No existing application code or Cargo.toml is modified; no dynamic compilation, arbitrary ECS inspector registration or execution inside the editor yet. A regular src directory is required. Unit tests cover name validation, template output, and preservation of existing files. Desktop CI and generated code compilation in a representative Bevy project must pass before release.
+
+## Native Rust games (0.11.0 candidate)
+
+See [Native Runtime](NativeRuntime.md) for the optional native Cargo game workspace, plugin API, release build and export workflow. The existing scene and Rhai workflow remains unchanged.

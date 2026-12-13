@@ -1,9 +1,16 @@
 //! Portable project data and deterministic fixed-step game logic.
+#[cfg(feature = "native-runtime")]
+extern crate self as rill;
 pub mod asset_info;
 mod authoring;
+#[cfg(feature = "native-runtime")]
+#[path = "main.rs"]
+mod desktop;
 pub mod forma;
 pub mod godot;
 pub mod logic_graph;
+#[cfg(feature = "native-runtime")]
+pub mod native;
 pub mod particle_config;
 pub mod physics_config;
 pub mod platform;

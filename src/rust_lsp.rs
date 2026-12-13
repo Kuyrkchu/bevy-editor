@@ -1,5 +1,5 @@
 //! Minimal persistent LSP client for a trusted local Rust workspace.
-use crate::rust_queries::{self, Kind, Query};
+use super::rust_queries::{self, Kind, Query};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
