@@ -38,6 +38,7 @@ macro_rules! ico {
         )
     };
 }
+#[path = "ui/picker.rs"]
 pub(crate) mod picker;
 pub(crate) fn logo(u: &e::Ui) -> e::Image<'static> {
     ico!(u, "Rill")
@@ -235,7 +236,7 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
                 a.model_animation = None;
                 a.model_move_animation = None;
             }
-            crate::forma_ui::animation_picker(u, &ed.dir, a);
+            super::forma_ui::animation_picker(u, &ed.dir, a);
         } else if !matches!(a.shape, Shape::Group | Shape::Light) {
             files(u, &ed.files, &mut a.file, ".png");
             u.add(e::Slider::new(&mut a.roughness, 0.0..=1.).text(tr("Шероховатость")));
@@ -1429,7 +1430,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     let bar = || e::Frame::new().fill(BG).inner_margin(3);
     e::Panel::top("top").frame(bar()).show(&mut root, |u| {
         u.horizontal_wrapped(|u| {
-            u.add(bevy_logo(u).fit_to_exact_size(e::vec2(24., 24.)))
+            u.add(logo(u).fit_to_exact_size(e::vec2(24., 24.)))
                 .on_hover_text("Bevy Editor · Unofficial edition · Powered by Bevy");
             u.menu_button(tr("Файл"), |u| {
                 if u.button(tr("Сохранить    Ctrl+S")).clicked() {
@@ -1488,7 +1489,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     ed.work.palette.toggle();
                     u.close();
                 }
-                crate::locale::selector(u);
+                super::locale::selector(u);
                 let mut stacked = ed.work.stacked();
                 if u.checkbox(&mut stacked, tr("Вертикальная раскладка"))
                     .changed()
@@ -1978,7 +1979,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         if ed.work.hide_bottom {
             e::Panel::bottom(e::Id::new(("assets_collapsed", ed.work.workspace)))
                 .frame(dock(PANEL))
-                .show(&mut root, |u| workbench::tools(u, ed));
+                .show(&mut root, |u| workbench::tool_strip(u, &mut ed.work));
         } else {
             let response = e::Panel::bottom(e::Id::new(("assets", ed.work.workspace)))
                 .frame(dock(PANEL))
@@ -1986,8 +1987,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 .size_range(90.0..=max_height)
                 .resizable(true)
                 .show(&mut root, |u| {
+                    workbench::tool_strip(u, &mut ed.work);
                     e::ScrollArea::vertical()
-                        .id_salt("bottom_tools")
+                        .id_salt(("bottom_tools", ed.work.tab))
                         .auto_shrink([false, false])
                         .show(u, |u| workbench::tools(u, ed));
                 });

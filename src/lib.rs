@@ -1,9 +1,17 @@
 //! Portable project data and deterministic fixed-step game logic.
+#[cfg(feature = "native-runtime")]
+extern crate self as rill;
 pub mod asset_info;
 mod authoring;
+#[cfg(feature = "native-runtime")]
+#[path = "main.rs"]
+mod desktop;
 pub mod forma;
 pub mod godot;
+pub mod graphics_config;
 pub mod logic_graph;
+#[cfg(feature = "native-runtime")]
+pub mod native;
 pub mod particle_config;
 pub mod physics_config;
 pub mod platform;
@@ -463,6 +471,11 @@ impl Project {
         }
         fs::create_dir(out).map_err(err)?;
         self.save(out)?;
+        let graphics = src.join(graphics_config::DEFAULTS_FILE);
+        if graphics.is_file() {
+            let settings = graphics_config::load(&graphics)?;
+            graphics_config::save(&out.join(graphics_config::DEFAULTS_FILE), &settings)?;
+        }
         for file in files {
             fs::copy(src.join("assets").join(file), out.join("assets").join(file)).map_err(err)?;
         }

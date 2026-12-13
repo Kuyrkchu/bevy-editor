@@ -338,7 +338,7 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
         .show(&mut root, |u| {
             u.add_space(12.);
             u.horizontal(|u| {
-                u.add(ui::bevy_logo(u).fit_to_exact_size(e::vec2(36., 36.)));
+                u.add(ui::logo(u).fit_to_exact_size(e::vec2(36., 36.)));
                 u.label(R::new("Bevy Editor").strong().size(22.).color(theme::TEXT));
             });
             u.horizontal(|u| {
@@ -350,7 +350,7 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                     .color(MUTED),
             );
             u.add_space(12.);
-            crate::locale::selector(u);
+            super::locale::selector(u);
             u.add_space(20.);
             for (i, label) in [tr("Создать"), tr("Открыть"), tr("Шаблоны")]
                 .iter()
@@ -508,7 +508,7 @@ fn start_does_not_create_anything() {
             .as_nanos()
     ));
     let mut h = Hub::new(PathBuf::from("Projects"));
-    crate::preview_test::capture("Launcher", |ctx| {
+    super::preview_test::capture("Launcher", |ctx| {
         draw(ctx, &mut h);
     });
     h.base = dir.display().to_string();

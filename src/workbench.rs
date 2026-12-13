@@ -241,7 +241,7 @@ pub struct Workbench {
     pub workspace: Workspace,
     pub move_axis: MoveAxis,
     pub snap_step: SnapStep,
-    pub palette: crate::command_palette::Palette,
+    pub palette: super::command_palette::Palette,
     primary: Option<PaneKind>,
     secondary: Option<PaneKind>,
     stacked_layout: Option<bool>,
@@ -269,7 +269,7 @@ pub struct Workbench {
     pub arcs: bool,
     pub add: Option<ui::picker::Picker>,
     pub code: bool,
-    pub debug: crate::script_ui::Panel,
+    pub debug: super::script_ui::Panel,
     pub file_filter: String,
     pub collapsed: std::collections::HashSet<uuid::Uuid>,
     pub tab: usize,
@@ -278,10 +278,10 @@ pub struct Workbench {
     pub animate: bool,
     pub import: String,
     pub report: Vec<String>,
-    pub forma: crate::forma_ui::Panel,
-    pub studio: crate::studio_ui::Panel,
-    pub graph: crate::graph_ui::Panel,
-    pub ecs: Option<crate::studio_ui::EcsSnapshot>,
+    pub forma: super::forma_ui::Panel,
+    pub studio: super::studio_ui::Panel,
+    pub graph: super::graph_ui::Panel,
+    pub ecs: Option<super::studio_ui::EcsSnapshot>,
 }
 impl Editor {
     pub fn preview(&self) -> Option<Scene> {
@@ -499,64 +499,128 @@ pub fn workspaces(u: &mut e::Ui, ed: &mut Editor) {
     });
 }
 
-pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
-    u.horizontal_wrapped(|u| {
-        ui::toggle_dock(u, &mut ed.work.hide_bottom);
-        for (i, s) in [
-            tr("Модели"),
-            tr("Сборки"),
-            tr("Анимация"),
-            tr("Сигналы"),
-            tr("Ввод"),
-            tr("Импорт Godot"),
-            tr("Проверка"),
-            "Forma",
-            tr("Браузер ресурсов"),
-            tr("Материалы"),
-            "ECS",
-            tr("Ландшафт"),
-            tr("Граф логики"),
-            tr("Граф анимаций"),
-            tr("Физика 3D"),
-            tr("Частицы"),
-        ]
-        .iter()
-        .enumerate()
-        {
-            if u.add(
-                e::Button::image_and_text(ui::tab_icon(u, i), *s)
-                    .selected(ed.work.tab == i)
-                    .frame_when_inactive(ed.work.tab == i && !ed.work.hide_bottom),
-            )
-            .clicked()
-            {
-                ed.work.hide_bottom = ed.work.tab == i && !ed.work.hide_bottom;
-                ed.work.tab = i;
-                ed.work.animate = false;
-                ed.work.scrub = false;
+// IDs are persisted in existing pane layouts. Do not renumber.
+const GROUPS: [(&str, &[usize]); 4] = [
+    ("Сцена", &[8, 0, 1, 5]),
+    ("Моделирование", &[7, 9, 11, 15]),
+    ("Поведение", &[2, 13, 12, 3, 4]),
+    ("Отладка", &[6, 10, 14]),
+];
+
+fn shortcuts(workspace: Workspace, active: usize, count: usize) -> Vec<usize> {
+    let base = match workspace {
+        Workspace::Scene => [8, 0, 1],
+        Workspace::Modeling => [7, 9, 11],
+        Workspace::Animation => [2, 13, 15],
+        Workspace::Scripting => [12, 3, 4],
+        Workspace::Debug => [6, 10, 14],
+    };
+    let mut row = base[..count.clamp(1, 3)].to_vec();
+    if !row.contains(&active) {
+        *row.last_mut().unwrap() = active;
+    }
+    row
+}
+
+fn show_tab(work: &mut Workbench, id: usize, toggle: bool) {
+    work.hide_bottom = toggle && work.tab == id && !work.hide_bottom;
+    work.tab = id;
+    work.animate = false;
+    work.scrub = false;
+}
+
+pub fn tool_strip(u: &mut e::Ui, work: &mut Workbench) {
+    let tabs = [
+        tr("Модели"),
+        tr("Сборки"),
+        tr("Анимация"),
+        tr("Сигналы"),
+        tr("Ввод"),
+        tr("Импорт Godot"),
+        tr("Проверка"),
+        "Forma",
+        tr("Браузер ресурсов"),
+        tr("Материалы"),
+        "ECS",
+        tr("Ландшафт"),
+        tr("Граф логики"),
+        tr("Граф анимаций"),
+        tr("Физика 3D"),
+        tr("Частицы"),
+    ];
+    let width = u.available_width();
+    let count = if width >= 550. {
+        3
+    } else if width >= 385. {
+        2
+    } else {
+        1
+    };
+    u.horizontal(|u| {
+        ui::toggle_dock(u, &mut work.hide_bottom);
+        let max = ((width - 140.) / count as f32).max(46.);
+        for i in shortcuts(work.workspace, work.tab, count) {
+            let on = i == work.tab && !work.hide_bottom;
+            let response = u.add_sized(
+                [max.min(158.), 24.],
+                e::Button::image_and_text(ui::tab_icon(u, i), tabs[i])
+                    .selected(on)
+                    .frame_when_inactive(on)
+                    .truncate(),
+            );
+            if response.on_hover_text(tabs[i]).clicked() {
+                show_tab(work, i, true);
             }
         }
+        u.separator();
+        u.menu_button(tr("Ещё"), |u| {
+            u.set_min_width(204.);
+            e::ScrollArea::vertical()
+                .id_salt("tool_groups")
+                .max_height((u.ctx().content_rect().height() * 0.55).min(510.))
+                .show(u, |u| {
+                    for (title, items) in GROUPS {
+                        u.weak(tr(title));
+                        for &id in items {
+                            if u.add(
+                                e::Button::image_and_text(ui::tab_icon(u, id), tabs[id])
+                                    .selected(work.tab == id && !work.hide_bottom)
+                                    .frame_when_inactive(false),
+                            )
+                            .clicked()
+                            {
+                                show_tab(work, id, false);
+                                u.close();
+                            }
+                        }
+                        u.separator();
+                    }
+                });
+        });
     });
+}
+
+pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
     if ed.work.hide_bottom {
         return;
     }
     u.separator();
     match ed.work.tab {
-        0 => crate::ui::library(u, ed),
+        0 => super::ui::library(u, ed),
         1 => prefabs(u, ed),
         2 => timeline(u, ed),
         3 => signals(u, ed),
         4 => input(u, ed),
         5 => import(u, ed),
-        7 => crate::forma_ui::draw(u, ed),
-        8 => crate::ui::asset_browser(u, ed),
-        9 => crate::studio_ui::materials(u, ed),
-        10 => crate::studio_ui::components(u, ed),
-        11 => crate::studio_ui::terrain(u, ed),
-        12 => crate::graph_ui::logic(u, ed),
-        13 => crate::graph_ui::animation(u, ed),
-        14 => crate::physics_ui::draw(u, ed),
-        15 => crate::particle_ui::draw(u, ed),
+        7 => super::forma_ui::draw(u, ed),
+        8 => super::ui::asset_browser(u, ed),
+        9 => super::studio_ui::materials(u, ed),
+        10 => super::studio_ui::components(u, ed),
+        11 => super::studio_ui::terrain(u, ed),
+        12 => super::graph_ui::logic(u, ed),
+        13 => super::graph_ui::animation(u, ed),
+        14 => super::physics_ui::draw(u, ed),
+        15 => super::particle_ui::draw(u, ed),
         _ => diagnose(u, ed),
     }
 }
@@ -989,5 +1053,42 @@ mod transform_constraint_tests {
         layout.snap_step = SnapStep::Quarter;
         let json = serde_json::to_string(&layout).unwrap();
         assert_eq!(serde_json::from_str::<PaneLayout>(&json).unwrap(), layout);
+    }
+}
+
+#[cfg(test)]
+mod toolbar_tests {
+    use super::*;
+    #[test]
+    fn tools_reachable_once_and_active_always_visible() {
+        let mut ids = GROUPS
+            .iter()
+            .flat_map(|(_, items)| items.iter().copied())
+            .collect::<Vec<_>>();
+        ids.sort();
+        assert_eq!(ids, (0..16).collect::<Vec<_>>());
+        for workspace in Workspace::ALL {
+            for id in 0..16 {
+                for count in 1..=3 {
+                    let row = shortcuts(workspace, id, count);
+                    assert!(row.contains(&id));
+                    assert_eq!(row.len(), count);
+                    assert_eq!(row.iter().filter(|&&i| i == id).count(), 1);
+                }
+            }
+        }
+    }
+    #[test]
+    fn menu_reopens_current_tool_and_stops_scrubbing() {
+        let mut work = Workbench::default();
+        show_tab(&mut work, 2, false);
+        work.scrub = true;
+        work.animate = true;
+        show_tab(&mut work, 2, true);
+        assert!(work.hide_bottom && !work.scrub && !work.animate);
+        show_tab(&mut work, 2, false);
+        assert!(!work.hide_bottom);
+        show_tab(&mut work, 15, false);
+        assert_eq!(work.tab, 15);
     }
 }

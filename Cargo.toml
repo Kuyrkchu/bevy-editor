@@ -1,9 +1,12 @@
 [package]
 name = "rill"
-version = "0.10.1"
+version = "0.11.1"
 edition = "2024"
 description = "Bevy Editor: independent game creation tools, scene editor and runtime powered by Bevy"
 repository = "https://github.com/Kuyrkchu/bevy-editor"
+
+[features]
+native-runtime = []
 
 [dependencies]
 bevy_hanabi = { version = "=0.20.0", default-features = false, features = ["3d"] }
@@ -23,3 +26,7 @@ incremental = false
 [profile.dev.package."*"]
 opt-level = 1
 
+
+[[example]]
+name = "native_game"
+required-features = ["native-runtime"]

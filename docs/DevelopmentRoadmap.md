@@ -1,6 +1,6 @@
 # Unified development roadmap — Bevy Editor (formerly Rill Engine)
 
-Current main source: 0.10.1. This roadmap combines the original editor/engine plan, the 0.8.6–0.10.1 implementation milestones and the newer native Rust and graphics plans. Future versions are proposed milestones, not dates or release promises. Main-branch code is not necessarily a published binary release.
+Integrated source: 0.11.1. Rust tooling through 0.11.0 is included. The 0.11.1 provider and render-scale selectors currently resolve to Native at 100%. This roadmap combines the original editor/engine plan, the 0.8.6–0.10.1 implementation milestones and the newer native Rust and graphics plans. Future versions are proposed milestones, not dates or release promises. Main-branch code is not necessarily a published binary release.
 
 ## Main-branch milestones and remaining scope
 
