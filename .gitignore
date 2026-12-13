@@ -1,0 +1,7 @@
+/target/
+/Projects/
+**/.recovery/
+**/Build-*/
+**/project.tmp
+*.log
+.gdignore
