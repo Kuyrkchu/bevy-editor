@@ -6,6 +6,7 @@ use bevy::{
 use bevy_egui::{EguiContexts, EguiPlugin, EguiPrimaryContextPass, egui as e};
 use rill::{Node as Actor, Scene, *};
 use std::path::PathBuf;
+mod launcher;
 mod ui;
 #[derive(Resource)]
 struct Editor {
@@ -28,8 +29,7 @@ struct Editor {
     snap: bool,
     info: String,
     search: String,
-    path: String,
-    new_name: String,
+
     plan: bool,
     manager: bool,
     files: Vec<String>,
@@ -60,8 +60,7 @@ impl Editor {
             snap: true,
             info: "Готово".into(),
             search: String::new(),
-            path: String::new(),
-            new_name: "MyGame".into(),
+
             plan: false,
             manager: false,
             files: vec![],
@@ -134,10 +133,13 @@ fn main() -> std::result::Result<(), String> {
     let mut args = std::env::args().skip(1);
     let cmd = args.next().unwrap_or_default();
     let packaged = home.join("run.rill").is_file();
+    if !packaged && cmd.is_empty() {
+        return launcher::run();
+    }
     let dir = if packaged {
         home.to_owned()
     } else {
-        PathBuf::from(args.next().unwrap_or_else(|| "Projects/FirstLight".into()))
+        PathBuf::from(args.next().ok_or("Missing project path")?)
     };
     if !packaged {
         match cmd.as_str() {
@@ -159,8 +161,8 @@ fn main() -> std::result::Result<(), String> {
                     )
                     .map(|_| ());
             }
-            "" if !dir.exists() => Project::template("First Light", true).save(&dir)?,
-            "--edit" | "--play" | "--check" | "" => {}
+
+            "--edit" | "--play" | "--check" => {}
             _ => {
                 return Err(
                     "rill [--new|--demo|--edit|--play|--check|--export] PROJECT [OUTPUT]".into(),

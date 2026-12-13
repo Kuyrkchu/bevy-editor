@@ -51,8 +51,14 @@ fn manager(ctx: &e::Context, ed: &mut Editor) {
         .resizable(false)
         .show(ctx, |u| {
             u.set_width(425.);
-            u.label("Открыть папку проекта в новом окне");
-            u.text_edit_singleline(&mut ed.path);
+            if u.button("Создать или открыть проект в новом окне")
+                .clicked()
+            {
+                match launcher::spawn(None) {
+                    Ok(()) => ed.manager = false,
+                    Err(msg) => ed.info = msg,
+                }
+            }
             if ed.dir.join(".recovery/project.json").is_file()
                 && u.button("Восстановить резервную копию текущего проекта")
                     .clicked()
@@ -70,54 +76,12 @@ fn manager(ctx: &e::Context, ed: &mut Editor) {
                     Err(e) => ed.info = e,
                 }
             }
-            if u.button("Открыть").clicked() {
-                launch(ed, PathBuf::from(&ed.path), None)
-            }
-            title(u, "СОЗДАТЬ РЯДОМ С ТЕКУЩИМ ПРОЕКТОМ");
-            u.text_edit_singleline(&mut ed.new_name);
-            u.horizontal(|u| {
-                for (t, demo) in [("Пустая сцена", false), ("Сбор предметов", true)]
-                {
-                    if u.button(t).clicked() {
-                        if ed.new_name.trim().is_empty()
-                            || !ed
-                                .new_name
-                                .chars()
-                                .all(|c| c.is_alphanumeric() || " _-".contains(c))
-                        {
-                            ed.info = "Проверьте имя".into();
-                            continue;
-                        }
-                        let path = ed.dir.parent().unwrap_or(&ed.dir).join(&ed.new_name);
-                        launch(ed, path, Some(demo));
-                    }
-                }
-            });
             u.separator();
             u.label(&ed.info);
             if u.button("Закрыть").clicked() {
                 ed.manager = false;
             }
         });
-}
-fn launch(ed: &mut Editor, path: PathBuf, demo: Option<bool>) {
-    let go = || -> rill::Result<()> {
-        if let Some(d) = demo {
-            std::fs::create_dir(&path).map_err(err)?;
-            Project::template(&ed.new_name, d).save(&path)?;
-        }
-        Project::load(&path)?;
-        std::process::Command::new(std::env::current_exe().map_err(err)?)
-            .arg("--edit")
-            .arg(path)
-            .spawn()
-            .map_err(err)?;
-        Ok(())
-    };
-    match go() {
-        Ok(()) => ed.manager = false,
-        Err(msg) => ed.info = msg,
-    }
 }
 fn inspector(u: &mut e::Ui, ed: &mut Editor) {
     title(u, "ИНСПЕКТОР");
@@ -537,11 +501,10 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     e::Panel::top("top").frame(dock(BG)).show(&mut root, |u| {
         u.horizontal_wrapped(|u| {
             u.label(R::new(" R I L L ").strong().size(19.).color(MINT));
-            u.label(R::new("BEVY  /  0.1").monospace().color(DIM));
+            u.label(R::new("BEVY  /  0.2").monospace().color(DIM));
             u.separator();
             if u.button("Проекты").clicked() {
                 ed.manager = true;
-                ed.path = ed.dir.to_string_lossy().into()
             }
             save |= u.button("Сохранить").clicked();
             export |= u.button("Экспорт").clicked();

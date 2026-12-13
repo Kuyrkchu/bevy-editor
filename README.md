@@ -1,14 +1,16 @@
-# Rill 0.1
+# Rill 0.2
 
-Independent desktop game editor and runtime built with Rust, Bevy 0.20.1 and egui. Early alpha with a Russian interface. Run the editor, press F5 and collect the three gold objects with WASD. Reach the purple portal to finish.
+Independent desktop game editor and runtime built with Rust, Bevy 0.20.1 and egui. Early alpha with a Russian interface. Launch Rill to create an empty scene or open an existing project. To try the demo, choose Шаблоны → First Light, create a project, then press F5. Collect three gold objects using WASD and reach the purple portal.
+
+![Project manager](docs/Launcher.png)
 
 ![Rill scene plan](docs/Rill.png)
 
 ## Первый проект
 
-В Linux распакуйте архив в доступную для записи папку. Из неё запустите `./rill`. При первом запуске создаётся Projects/FirstLight в текущем рабочем каталоге. В этой версии нужен рабочий графический сеанс с драйвером Vulkan и поддержкой Wayland.
+В Linux распакуйте архив в доступную для записи папку. Из неё запустите `./rill`. При запуске открывается менеджер проектов. До подтверждения создания он ничего не записывает на диск. В этой версии нужен рабочий графический сеанс с драйвером Vulkan и поддержкой Wayland.
 
-1. В «Проектах» создайте пустой проект или выберите шаблон со сбором предметов. Новое окно использует отдельный каталог. Для открытия существующего проекта введите путь к папке с project.json.
+1. На вкладке «Создать» введите название, выберите родительскую папку и нажмите «Создать проект». По умолчанию сцена пустая. Вкладка «Открыть» принимает папку проекта или файл project.json. Во вкладке «Шаблоны» доступны First Light, «Витрина» и «Эстафета».
 2. Выберите «План» для раскладки по XZ. В панели снизу добавьте сферу. В инспекторе назначьте ей роль Player. Добавьте куб с ролью Pickup и цилиндр с ролью Exit. Раздвиньте их мышью, оставив одинаковую высоту. Если используете пол, назначьте ему Decoration.
 3. Откройте «Мир и проект». Здесь меняются заголовок, фон, камера, музыка и стартовая сцена. Новая сцена добавляется в конец списка. Exit переводит игрока в следующую сцену после сбора всех активных Pickup. На последней сцене игра завершается. Solid блокирует движение, Reset перезапускает текущую сцену.
 4. Нажмите F5 для теста текущей сцены. WASD двигает игрока, R возвращает к началу теста, Esc останавливает его. При запуске экспортированной игры используется назначенная стартовая сцена.
