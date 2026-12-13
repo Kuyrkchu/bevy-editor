@@ -42,6 +42,7 @@ pub struct Panel {
     line: usize,
     column: usize,
     symbol: String,
+    source_editor: rust_source_ui::Panel,
 }
 
 fn workspace(path: &Path) -> std::result::Result<PathBuf, String> {
@@ -130,6 +131,14 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
                 }
                 Err(error) => panel.output = error,
             }
+        }
+        if let Some(source) = rust_source_ui::draw(
+            u,
+            &mut panel.source_editor,
+            &panel.directory,
+            panel.trusted && !busy,
+        ) {
+            panel.source = source;
         }
         u.separator();
         u.label("Language Server (LSP)");

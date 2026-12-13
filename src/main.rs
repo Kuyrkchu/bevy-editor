@@ -18,6 +18,8 @@ mod theme;
 use locale::tr;
 mod rust_lsp;
 mod rust_queries;
+mod rust_source;
+mod rust_source_ui;
 mod rust_tools;
 mod script_ui;
 mod ui;
