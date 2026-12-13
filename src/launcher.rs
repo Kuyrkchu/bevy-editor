@@ -2,9 +2,9 @@
 use super::*;
 use e::{Color32 as C, RichText as R};
 use std::path::Path;
-const ACCENT: C = C::from_rgb(133, 198, 255);
-const MUTED: C = C::from_rgb(167, 178, 192);
-const DARK: C = C::from_rgb(29, 34, 43);
+const ACCENT: C = theme::BLUE;
+const MUTED: C = theme::MUTED;
+const DARK: C = theme::BACKGROUND;
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
 enum Kind {
     #[default]
@@ -229,7 +229,7 @@ pub fn run() -> rill::Result<()> {
         .add_plugins((
             DefaultPlugins.set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: "Rill  /  Проекты".into(),
+                    title: "Rill · Project Manager · Powered by Bevy".into(),
                     resolution: (1080, 680).into(),
                     ..default()
                 }),
@@ -326,14 +326,10 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
         return None;
     }
     let w = root.available_width();
-    let mut v = e::Visuals::dark();
-    v.extreme_bg_color = C::from_rgb(16, 18, 24);
-    v.selection.bg_fill = C::from_rgb(54, 91, 131);
-    v.widgets.inactive.weak_bg_fill = C::from_rgb(43, 48, 58);
-    root.style_mut().visuals = v;
+    root.style_mut().visuals = theme::visuals();
     root.spacing_mut().item_spacing = e::vec2(8., 12.);
     root.painter()
-        .rect_filled(ctx.content_rect(), 0., C::from_rgb(29, 33, 41));
+        .rect_filled(ctx.content_rect(), 0., theme::PANEL);
     let frame = |col| e::Frame::new().fill(col).inner_margin(26);
     e::Panel::left("nav")
         .default_size((w * 0.23).clamp(170., 250.))
@@ -343,9 +339,13 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
             u.add_space(12.);
             u.horizontal(|u| {
                 u.add(ui::logo(u).fit_to_exact_size(e::vec2(36., 36.)));
-                u.label(R::new("RILL").strong().size(30.).color(ACCENT));
+                u.label(R::new("Rill").strong().size(30.).color(theme::TEXT));
             });
-            u.label(R::new("BEVY    /    0.7").monospace().color(MUTED));
+            u.horizontal(|u| {
+                u.add(ui::bevy_logo(u).fit_to_exact_size(e::vec2(24., 24.)));
+                u.label(R::new("Powered by Bevy").color(MUTED));
+            });
+            u.label(R::new("0.8 · independent editor").monospace().color(MUTED));
             u.add_space(12.);
             crate::locale::selector(u);
             u.add_space(20.);
@@ -462,7 +462,7 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                 };
                 if u.add_sized(
                     [194., 42.],
-                    e::Button::new(R::new(label).strong().color(DARK).size(16.)).fill(ACCENT),
+                    e::Button::new(R::new(label).strong().color(theme::TEXT).size(16.)).fill(ACCENT),
                 )
                 .clicked()
                 {

@@ -246,5 +246,13 @@
   "Сохранено": "Saved",
   "Резервная копия   /   .recovery": "Backup   /   .recovery",
   "Моя игра": "My Game",
-  "Язык": "Language"
+  "Язык": "Language",
+  "Панели": "Panels",
+  "Скрыть дерево": "Hide hierarchy",
+  "Скрыть инспектор": "Hide inspector",
+  "Поменять панели местами": "Swap side panels",
+  "Сбросить панели": "Reset panels",
+  "Рабочие пространства": "Workspaces",
+  "Моделирование": "Modeling",
+  "Отладка": "Debug"
 }

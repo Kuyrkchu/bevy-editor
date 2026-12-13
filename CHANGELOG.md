@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- Adopt a Bevy Editor-inspired charcoal and blue theme, rounded panes, workspace tabs and an independent Powered by Bevy attribution.
+- Switch between hierarchy and assets panes; hide or swap side docks without changing project contents.
+- Preserve Forma generation, GLB animation and localization from 0.7; add layout snapshot tests.
+
+
 ## 0.7.0
 
 - Add a persistent editor locale selector, English fallback, partial shared-term translations for all 44 Godot editor locale codes, and system font fallback.

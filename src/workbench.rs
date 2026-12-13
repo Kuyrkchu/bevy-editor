@@ -29,8 +29,23 @@ impl Mode {
         }
     }
 }
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum Workspace {
+    #[default]
+    Scene,
+    Modeling,
+    Animation,
+    Scripting,
+    Debug,
+}
+
 #[derive(Default)]
 pub struct Workbench {
+    pub workspace: Workspace,
+    pub hide_tree: bool,
+    pub hide_inspector: bool,
+    pub swap_docks: bool,
+    pub files_pane: bool,
     pub brush: bool,
     pub mode: Mode,
     pub focus_mode: bool,
@@ -84,6 +99,49 @@ pub fn movement(bindings: &[Bind; 4], keys: &ButtonInput<KeyCode>) -> Vec3 {
     });
     Vec3::new(right - left, 0., down - up)
 }
+impl Workbench {
+    pub fn select_workspace(&mut self, workspace: Workspace) {
+        self.workspace = workspace;
+        self.focus_mode = false;
+        self.compact_panel = 0;
+        self.hide_tree = false;
+        self.hide_inspector = false;
+        self.code = workspace == Workspace::Scripting;
+        self.animate = false;
+        self.scrub = false;
+        self.brush = false;
+        self.hide_bottom = false;
+        self.files_pane = workspace == Workspace::Modeling;
+        self.tab = match workspace {
+            Workspace::Scene | Workspace::Scripting => 0,
+            Workspace::Modeling => 7,
+            Workspace::Animation => 2,
+            Workspace::Debug => 6,
+        };
+    }
+}
+
+pub fn workspaces(u: &mut e::Ui, ed: &mut Editor) {
+    u.horizontal_wrapped(|u| {
+        u.weak(tr("Рабочие пространства"));
+        for (workspace, label, icon) in [
+            (Workspace::Scene, tr("Сцена"), 1),
+            (Workspace::Modeling, tr("Моделирование"), 7),
+            (Workspace::Animation, tr("Анимация"), 2),
+            (Workspace::Scripting, tr("Скрипт"), 3),
+            (Workspace::Debug, tr("Отладка"), 6),
+        ] {
+            if u.add(e::Button::image_and_text(ui::tab_icon(u, icon), label)
+                .selected(ed.work.workspace == workspace)).clicked() {
+                ed.work.select_workspace(workspace);
+                if workspace == Workspace::Modeling {
+                    ed.plan = false;
+                }
+            }
+        }
+    });
+}
+
 pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
     u.horizontal_wrapped(|u| {
         ui::toggle_dock(u, &mut ed.work.hide_bottom);

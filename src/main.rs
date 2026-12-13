@@ -9,6 +9,7 @@ use std::path::PathBuf;
 mod forma_ui;
 mod launcher;
 mod locale;
+mod theme;
 use locale::tr;
 mod script_ui;
 mod ui;
@@ -266,7 +267,7 @@ fn main() -> std::result::Result<(), String> {
     let title = if standalone {
         p.title.clone()
     } else {
-        format!("Rill  /  {}    ·    Bevy", p.title)
+        format!("Rill · {} · Powered by Bevy", p.title)
     };
     App::new()
         .add_plugins((
@@ -605,7 +606,11 @@ fn camera(
     if ed.grid {
         for j in -40..=40 {
             let n = j as f32;
-            let col = Color::srgba(0.56, 0.64, 0.72, if j % 5 == 0 { 0.38 } else { 0.12 });
+            let col = if j % 5 == 0 {
+                Color::srgba(0.42, 0.42, 0.43, 0.55)
+            } else {
+                Color::srgba(0.28, 0.28, 0.29, 0.32)
+            };
             g.line(Vec3::new(n, 0., -40.), Vec3::new(n, 0., 40.), col);
             g.line(Vec3::new(-40., 0., n), Vec3::new(40., 0., n), col);
         }
@@ -902,4 +907,44 @@ fn localized_editor_previews() {
         });
     }
     locale::preview_language("ru");
+}
+
+#[test]
+fn workspace_switches_preserve_project() {
+    use workbench::Workspace;
+    let mut ed = Editor::new(gate_example("Workspace"), PathBuf::new(), false);
+    let original = ed.p.clone();
+    for (workspace, tab) in [
+        (Workspace::Modeling, 7),
+        (Workspace::Animation, 2),
+        (Workspace::Debug, 6),
+        (Workspace::Scene, 0),
+    ] {
+        ed.work.select_workspace(workspace);
+        assert_eq!(ed.work.tab, tab);
+        assert_eq!(ed.p, original);
+    }
+    ed.work.select_workspace(Workspace::Scripting);
+    assert!(ed.work.code);
+}
+
+#[test]
+fn bevy_style_previews() {
+    use workbench::Workspace;
+    locale::preview_language("en");
+    let mut ed = Editor::new(gate_example("Bevy workspace"), PathBuf::new(), false);
+    ed.sel = Some(2);
+    ed.plan = true;
+    for (workspace, name) in [
+        (Workspace::Scene, "BevyScene"),
+        (Workspace::Modeling, "BevyForma"),
+        (Workspace::Animation, "BevyAnimation"),
+        (Workspace::Scripting, "BevyScript"),
+    ] {
+        ed.work.select_workspace(workspace);
+        preview_test::capture(name, |ctx| {
+            ui::draw(ctx, &mut ed);
+        });
+    }
+    assert_eq!(ed.p, ed.saved);
 }

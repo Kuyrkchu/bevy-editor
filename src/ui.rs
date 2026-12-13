@@ -1,9 +1,9 @@
 use super::*;
 use e::{Color32 as C, RichText as R};
-const PANEL: C = C::from_rgb(42, 48, 61);
-const BG: C = C::from_rgb(29, 34, 43);
-const MINT: C = C::from_rgb(133, 198, 255);
-const DIM: C = C::from_rgb(162, 171, 186);
+const PANEL: C = theme::PANEL;
+const BG: C = theme::BACKGROUND;
+const MINT: C = C::from_rgb(125, 185, 255);
+const DIM: C = theme::MUTED;
 fn icon(u: &e::Ui, name: &'static str, bytes: &[u8]) -> e::Image<'static> {
     let id = e::Id::new(("godot", name));
     let tex = u
@@ -38,6 +38,9 @@ macro_rules! ico {
 pub(crate) mod picker;
 pub(crate) fn logo(u: &e::Ui) -> e::Image<'static> {
     ico!(u, "Rill")
+}
+pub(crate) fn bevy_logo(u: &e::Ui) -> e::Image<'static> {
+    icon(u, "Bevy", include_bytes!("../icons/Bevy.png"))
 }
 pub(crate) fn launch_icon(u: &e::Ui, i: usize) -> e::Image<'static> {
     match i {
@@ -85,10 +88,7 @@ pub(crate) fn toggle_dock(u: &mut e::Ui, hidden: &mut bool) {
     }
 }
 fn dock(c: C) -> e::Frame {
-    e::Frame::new()
-        .fill(c)
-        .inner_margin(7)
-        .stroke((1., C::from_gray(15)))
+    theme::panel(c)
 }
 fn title(u: &mut e::Ui, t: &str) {
     u.add_space(6.);
@@ -710,13 +710,7 @@ fn plan(u: &mut e::Ui, ed: &mut Editor) {
 pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     locale::ensure_fonts(ctx);
     if !ed.styled {
-        let mut v = e::Visuals::dark();
-        v.panel_fill = PANEL;
-        v.window_fill = PANEL;
-        v.extreme_bg_color = BG;
-        v.selection.bg_fill = C::from_rgb(54, 91, 131);
-        v.widgets.inactive.weak_bg_fill = C::from_rgb(55, 63, 79);
-        ctx.set_visuals(v);
+        ctx.set_visuals(theme::visuals());
         ed.styled = true;
     }
     let mut root = e::Ui::new(
@@ -894,7 +888,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     e::Panel::top("top").frame(dock(BG)).show(&mut root, |u| {
         u.horizontal_wrapped(|u| {
             u.add(logo(u).fit_to_exact_size(e::vec2(24., 24.)));
-            u.label(R::new("RILL").strong().size(17.).color(MINT));
+            u.label(R::new("Rill").strong().size(16.).color(theme::TEXT));
             u.menu_button(tr("Сцена"), |u| {
                 if u.button(tr("Сохранить    Ctrl+S")).clicked() {
                     save = true;
@@ -944,6 +938,18 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 }
             });
             crate::locale::selector(u);
+            u.menu_button(tr("Панели"), |u| {
+                u.checkbox(&mut ed.work.hide_tree, tr("Скрыть дерево"));
+                u.checkbox(&mut ed.work.hide_inspector, tr("Скрыть инспектор"));
+                u.checkbox(&mut ed.work.swap_docks, tr("Поменять панели местами"));
+                if u.button(tr("Сбросить панели")).clicked() {
+                    ed.work.hide_tree = false;
+                    ed.work.hide_inspector = false;
+                    ed.work.swap_docks = false;
+                    ed.work.files_pane = false;
+                    u.close();
+                }
+            });
             u.add_space(((u.available_width() - 490.) * 0.5).max(0.));
             for (pic, label, mode) in [
                 (
@@ -1017,6 +1023,11 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             });
         });
     });
+    if !ed.work.focus_mode {
+        e::Panel::top("workspaces")
+            .frame(dock(BG))
+            .show(&mut root, |u| workbench::workspaces(u, ed));
+    }
     if undo || redo {
         ed.history(undo);
         ed.editing = None
@@ -1031,7 +1042,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         .frame(dock(BG))
         .show(&mut root, |u| {
             u.horizontal(|u| {
-                u.colored_label(MINT, "Rill 0.7 · Bevy");
+                u.colored_label(DIM, "Rill 0.8");
+                u.add(bevy_logo(u));
+                u.label("Powered by Bevy");
                 u.separator();
                 u.label(&ed.info);
             });
@@ -1062,12 +1075,32 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 });
             });
     }
-    if !ed.work.focus_mode && (!narrow || ed.work.compact_panel == 1) {
-        e::Panel::left("tree")
+    if !ed.work.focus_mode
+        && (!narrow || ed.work.compact_panel == 1)
+        && (!ed.work.hide_tree || narrow)
+    {
+        let pane = if ed.work.swap_docks {
+            e::Panel::right("tree_right")
+        } else {
+            e::Panel::left("tree")
+        };
+        pane
             .default_size(224.)
             .resizable(true)
             .frame(dock(PANEL))
             .show(&mut root, |u| {
+                u.horizontal_wrapped(|u| {
+                    for (files, label, pic) in [
+                        (false, tr("Сцена"), ico!(u, "PackedScene")),
+                        (true, tr("Файловая система"), ico!(u, "Filesystem")),
+                    ] {
+                        if u.add(e::Button::image_and_text(pic, label).selected(ed.work.files_pane == files)).clicked() {
+                            ed.work.files_pane = files;
+                        }
+                    }
+                });
+                u.separator();
+                if !ed.work.files_pane {
                 u.horizontal(|u| {
                     u.add(ico!(u, "PackedScene"));
                     u.strong(tr("Сцена"));
@@ -1193,7 +1226,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 if let Some((i, v)) = visibility {
                     ed.p.scenes[ed.index].actors[i].visible = v;
                 }
-                u.separator();
+                } else {
                 u.horizontal(|u| {
                     u.add(ico!(u, "Filesystem"));
                     u.strong(tr("Файловая система"));
@@ -1261,10 +1294,19 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                         u.colored_label(DIM, tr("Папка ресурсов пуста"));
                     }
                 });
+                }
             });
     }
-    if !ed.work.focus_mode && (!narrow || ed.work.compact_panel == 2) {
-        e::Panel::right("inspect")
+    if !ed.work.focus_mode
+        && (!narrow || ed.work.compact_panel == 2)
+        && (!ed.work.hide_inspector || narrow)
+    {
+        let pane = if ed.work.swap_docks {
+            e::Panel::left("inspect_left")
+        } else {
+            e::Panel::right("inspect")
+        };
+        pane
             .default_size(290.)
             .size_range(275.0..=425.)
             .resizable(true)
