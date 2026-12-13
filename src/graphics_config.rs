@@ -156,7 +156,11 @@ pub fn player_path(project: &Path) -> Option<PathBuf> {
         hash ^= u64::from(byte);
         hash = hash.wrapping_mul(0x100000001b3);
     }
-    Some(base.join("bevy-editor").join("games").join(format!("{hash:016x}.json")))
+    Some(
+        base.join("bevy-editor")
+            .join("games")
+            .join(format!("{hash:016x}.json")),
+    )
 }
 
 #[cfg(test)]
