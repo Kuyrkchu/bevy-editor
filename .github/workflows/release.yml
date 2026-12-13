@@ -53,8 +53,18 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           linux="Bevy-Editor-$version-Linux-x86_64.tar.gz"
           windows="Bevy-Editor-$version-Windows-x64.zip"
-          sha256sum "$linux" "$windows" > SHA256SUMS.txt
+          linux_bin="${linux%.tar.gz}"
+          win_bin="${windows%.zip}.exe"
+          tar -xOzf "$linux" "$linux_bin/rill" > "$linux_bin"
+          chmod +x "$linux_bin"
+          "./$linux_bin" --new "$RUNNER_TEMP/Blank"
+          "./$linux_bin" --check "$RUNNER_TEMP/Blank"
+          unzip -p "$windows" "${windows%.zip}/rill.exe" > "$win_bin"
+          tar -xOzf "$linux" "$linux_bin/THIRD_PARTY.txt" > Linux-THIRD_PARTY.txt
+          tar -xOzf "$linux" "$linux_bin/docs/Godot-LICENSE.txt" > Godot-LICENSE.txt
+          unzip -p "$windows" "${windows%.zip}/THIRD_PARTY.txt" > Windows-THIRD_PARTY.txt
+          sha256sum "$linux_bin" "$win_bin" "$linux" "$windows" > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
             --title "Bevy Editor $version · Linux & Windows" \
             --notes-file "../docs/releases/$GITHUB_REF_NAME.md" \
-            "$linux" "$windows" SHA256SUMS.txt
+            "$linux_bin" "$win_bin" "$linux" "$windows" *.txt
