@@ -182,10 +182,10 @@ impl Hub {
                 .chars()
                 .all(|c| c.is_alphanumeric() || " _-".contains(c))
         {
-            return Err("Введите имя из букв, цифр, пробелов, дефисов или _".into());
+            return Err(tr("Введите имя из букв, цифр, пробелов, дефисов или _").into());
         }
         if self.base.trim().is_empty() {
-            return Err("Выберите папку для проектов".into());
+            return Err(tr("Выберите папку для проектов").into());
         }
         let dir = Path::new(self.base.trim()).join(name);
         let p = self.kind.build(name);
@@ -193,7 +193,9 @@ impl Hub {
         std::fs::create_dir_all(self.base.trim()).map_err(err)?;
         if dir.is_dir() {
             if std::fs::read_dir(&dir).map_err(err)?.next().is_some() {
-                return Err("Папка уже занята. Откройте проект или выберите другое имя.".into());
+                return Err(
+                    tr("Папка уже занята. Откройте проект или выберите другое имя.").into(),
+                );
             }
         } else {
             std::fs::create_dir(&dir).map_err(err)?;
@@ -203,7 +205,7 @@ impl Hub {
     }
     fn open(&self) -> rill::Result<PathBuf> {
         if self.path.trim().is_empty() {
-            return Err("Укажите папку проекта или project.json".into());
+            return Err(tr("Укажите папку проекта или project.json").into());
         }
         let mut dir = PathBuf::from(self.path.trim());
         if dir.is_file() && dir.ends_with("project.json") {
@@ -267,6 +269,7 @@ fn show(
     Ok(())
 }
 fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
+    locale::ensure_fonts(ctx);
     let mut root = e::Ui::new(
         ctx.clone(),
         "start".into(),
@@ -278,7 +281,7 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
     if let Some((dir, entries)) = &h.browser {
         let mut next = None;
         let mut close = false;
-        e::Window::new("Выбор папки")
+        e::Window::new(tr("Выбор папки"))
             .anchor(e::Align2::CENTER_CENTER, [0., 0.])
             .collapsible(false)
             .resizable(true)
@@ -286,7 +289,7 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                 u.set_min_width(360.);
                 u.label(dir.display().to_string());
                 if let Some(parent) = dir.parent()
-                    && u.button("На уровень выше").clicked()
+                    && u.button(tr("На уровень выше")).clicked()
                 {
                     next = Some(parent.to_owned());
                 }
@@ -301,7 +304,7 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                 });
                 u.separator();
                 u.horizontal(|u| {
-                    if u.button("Выбрать папку").clicked() {
+                    if u.button(tr("Выбрать папку")).clicked() {
                         if h.mode == 0 {
                             h.base = dir.display().to_string()
                         } else {
@@ -309,7 +312,7 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                         }
                         close = true;
                     }
-                    if u.button("Отмена").clicked() {
+                    if u.button(tr("Отмена")).clicked() {
                         close = true;
                     }
                 });
@@ -343,8 +346,12 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                 u.label(R::new("RILL").strong().size(30.).color(ACCENT));
             });
             u.label(R::new("BEVY    /    0.7").monospace().color(MUTED));
-            u.add_space(40.);
-            for (i, label) in ["Создать", "Открыть", "Шаблоны"].iter().enumerate()
+            u.add_space(12.);
+            crate::locale::selector(u);
+            u.add_space(20.);
+            for (i, label) in [tr("Создать"), tr("Открыть"), tr("Шаблоны")]
+                .iter()
+                .enumerate()
             {
                 if u.add_sized(
                     [u.available_width(), 40.],
@@ -365,17 +372,19 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
             u.set_max_width(660.);
             u.add_space(12.);
             u.label(
-                R::new(["Новый проект", "Открыть проект", "Шаблоны"][h.mode])
+                R::new([tr("Новый проект"), tr("Открыть проект"), tr("Шаблоны")][h.mode])
                     .size(30.)
                     .strong()
                     .color(C::WHITE),
             );
             if h.mode == 2 {
-                u.colored_label(MUTED, "Выберите основу, затем задайте имя и папку.");
+                u.colored_label(MUTED, tr("Выберите основу, затем задайте имя и папку."));
                 for (kind, name, desc) in TEMPLATES {
                     if u.add_sized(
                         [u.available_width(), 65.],
-                        e::Button::new(R::new(format!("{name}    /    {desc}")).size(15.)),
+                        e::Button::new(
+                            R::new(format!("{}    /    {}", tr(name), tr(desc))).size(15.),
+                        ),
                     )
                     .clicked()
                     {
@@ -399,25 +408,29 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                     let selected = TEMPLATES
                         .iter()
                         .find(|t| t.0 == h.kind)
-                        .map_or("Пустая сцена", |t| t.1);
+                        .map_or(tr("Пустая сцена"), |t| tr(t.1));
                     u.horizontal(|u| {
                         u.colored_label(ACCENT, selected);
-                        if h.kind != Kind::Empty && u.button("Начать с нуля").clicked() {
+                        if h.kind != Kind::Empty && u.button(tr("Начать с нуля")).clicked()
+                        {
                             h.kind = Kind::Empty;
                         }
                     });
                     u.add_space(12.);
-                    u.label("Название");
-                    input(u, &mut h.name, "Название вашей игры");
+                    u.label(tr("Название"));
+                    input(u, &mut h.name, tr("Название вашей игры"));
                     u.horizontal(|u| {
-                        u.label("Родительская папка");
-                        if u.button("Обзор…").clicked() {
+                        u.label(tr("Родительская папка"));
+                        if u.button(tr("Обзор…")).clicked() {
                             h.browse(PathBuf::from(h.base.trim()));
                         }
                     });
-                    input(u, &mut h.base, "Путь к папке");
+                    input(u, &mut h.base, tr("Путь к папке"));
                     if h.name.trim().is_empty() {
-                        u.colored_label(MUTED, "Папка появится после нажатия «Создать проект».");
+                        u.colored_label(
+                            MUTED,
+                            tr("Папка появится после нажатия «Создать проект»."),
+                        );
                     } else {
                         u.colored_label(
                             MUTED,
@@ -430,10 +443,10 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                 } else {
                     u.colored_label(
                         MUTED,
-                        "Перетащите project.json в это окно или укажите путь.",
+                        tr("Перетащите project.json в это окно или укажите путь."),
                     );
-                    input(u, &mut h.path, "Папка проекта или project.json");
-                    if u.button("Обзор…").clicked() {
+                    input(u, &mut h.path, tr("Папка проекта или project.json"));
+                    if u.button(tr("Обзор…")).clicked() {
                         h.browse(PathBuf::from(if h.path.is_empty() {
                             &h.base
                         } else {
@@ -443,9 +456,9 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                 }
                 u.add_space(8.);
                 let label = if creating {
-                    "Создать проект"
+                    tr("Создать проект")
                 } else {
-                    "Открыть проект"
+                    tr("Открыть проект")
                 };
                 if u.add_sized(
                     [194., 42.],
@@ -456,14 +469,14 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                     action = Some(if creating { h.create() } else { h.open() })
                 }
                 if !h.info.is_empty() {
-                    u.colored_label(C::from_rgb(255, 163, 122), &h.info);
+                    u.colored_label(C::from_rgb(255, 163, 122), tr(&h.info));
                 }
                 if !creating {
                     u.separator();
-                    u.label("Проекты на диске");
+                    u.label(tr("Проекты на диске"));
                     u.horizontal(|u| {
                         if u.text_edit_singleline(&mut h.base).lost_focus()
-                            || u.button("Обновить").clicked()
+                            || u.button(tr("Обновить")).clicked()
                         {
                             h.scan()
                         }

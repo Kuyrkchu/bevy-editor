@@ -77,7 +77,7 @@ pub(crate) fn toggle_dock(u: &mut e::Ui, hidden: &mut bool) {
         } else {
             ico!(u, "Collapse")
         },
-        "Свернуть или развернуть нижнюю панель",
+        tr("Свернуть или развернуть нижнюю панель"),
         false,
         true,
     ) {
@@ -113,25 +113,25 @@ fn files(u: &mut e::Ui, list: &[String], file: &mut String, ext: &str) {
     e::ComboBox::from_id_salt(ext)
         .width(212.)
         .selected_text(if file.is_empty() {
-            "Нет"
+            tr("Нет")
         } else {
             file.as_str()
         })
         .show_ui(u, |u| {
-            u.selectable_value(file, String::new(), "Нет");
+            u.selectable_value(file, String::new(), tr("Нет"));
             for f in list.iter().filter(|f| f.ends_with(ext)) {
                 u.selectable_value(file, f.clone(), f);
             }
         });
 }
 fn manager(ctx: &e::Context, ed: &mut Editor) {
-    e::Window::new("Проекты")
+    e::Window::new(tr("Проекты"))
         .anchor(e::Align2::CENTER_CENTER, [0., 0.])
         .collapsible(false)
         .resizable(false)
         .show(ctx, |u| {
             u.set_width(425.);
-            if u.button("Создать или открыть проект в новом окне")
+            if u.button(tr("Создать или открыть проект в новом окне"))
                 .clicked()
             {
                 match launcher::spawn(None) {
@@ -140,7 +140,7 @@ fn manager(ctx: &e::Context, ed: &mut Editor) {
                 }
             }
             if ed.dir.join(".recovery/project.json").is_file()
-                && u.button("Восстановить резервную копию текущего проекта")
+                && u.button(tr("Восстановить резервную копию текущего проекта"))
                     .clicked()
             {
                 match Project::load(&ed.dir.join(".recovery")) {
@@ -151,14 +151,14 @@ fn manager(ctx: &e::Context, ed: &mut Editor) {
                         ed.index = ed.p.start;
                         ed.manager = false;
                         ed.revision += 1;
-                        ed.info = "Черновик восстановлен. Ctrl+Z отменяет".into()
+                        ed.info = tr("Черновик восстановлен. Ctrl+Z отменяет").into()
                     }
                     Err(e) => ed.info = e,
                 }
             }
             u.separator();
-            u.label(&ed.info);
-            if u.button("Закрыть").clicked() {
+            u.label(tr(&ed.info));
+            if u.button(tr("Закрыть")).clicked() {
                 ed.manager = false;
             }
         });
@@ -166,11 +166,11 @@ fn manager(ctx: &e::Context, ed: &mut Editor) {
 fn inspector(u: &mut e::Ui, ed: &mut Editor) {
     u.horizontal(|u| {
         u.add(ico!(u, "EditorInspector"));
-        u.strong("Инспектор");
+        u.strong(tr("Инспектор"));
         u.separator();
         if u.add_enabled(
             ed.sel.is_some(),
-            e::Button::image_and_text(ico!(u, "Script"), "Скрипт"),
+            e::Button::image_and_text(ico!(u, "Script"), tr("Скрипт")),
         )
         .clicked()
         {
@@ -182,10 +182,10 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
     if let Some(i) = ed.sel {
         let mut parent = s.actors[i].parent;
         u.text_edit_singleline(&mut s.actors[i].name);
-        e::ComboBox::from_label("Родитель")
-            .selected_text(parent.map_or("Корень", |p| s.actors[p].name.as_str()))
+        e::ComboBox::from_label(tr("Родитель"))
+            .selected_text(parent.map_or(tr("Корень"), |p| s.actors[p].name.as_str()))
             .show_ui(u, |u| {
-                u.selectable_value(&mut parent, None, "Корень");
+                u.selectable_value(&mut parent, None, tr("Корень"));
                 for (j, a) in s.actors.iter().enumerate() {
                     if i != j {
                         u.selectable_value(&mut parent, Some(j), format!("{}  {}", j + 1, a.name));
@@ -198,21 +198,21 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
             ed.info = msg
         }
         let a = &mut s.actors[i];
-        u.checkbox(&mut a.visible, "Активен");
-        u.collapsing("Идентификатор", |u| {
+        u.checkbox(&mut a.visible, tr("Активен"));
+        u.collapsing(tr("Идентификатор"), |u| {
             u.monospace(a.id.to_string());
         });
-        title(u, "ТРАНСФОРМАЦИЯ");
-        xyz(u, "Позиция", &mut a.pos, -999.);
-        xyz(u, "Размер", &mut a.size, 0.01);
+        title(u, tr("ТРАНСФОРМАЦИЯ"));
+        xyz(u, tr("Позиция"), &mut a.pos, -999.);
+        xyz(u, tr("Размер"), &mut a.size, 0.01);
         u.add(e::Slider::new(&mut a.yaw, -180.0..=180.).text(
             if s.platform.is_some() && a.shape == Shape::Sprite {
-                "Угол Z"
+                tr("Угол Z")
             } else {
-                "Угол Y"
+                tr("Угол Y")
             },
         ));
-        title(u, "ОТОБРАЖЕНИЕ");
+        title(u, tr("ОТОБРАЖЕНИЕ"));
         u.horizontal(|u| {
             u.color_edit_button_srgb(&mut a.tint);
             u.label(format!("{:?}", a.shape));
@@ -226,37 +226,37 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
             crate::forma_ui::animation_picker(u, &ed.dir, a);
         } else if !matches!(a.shape, Shape::Group | Shape::Light) {
             files(u, &ed.files, &mut a.file, ".png");
-            u.add(e::Slider::new(&mut a.roughness, 0.0..=1.).text("Шероховатость"));
-            u.add(e::Slider::new(&mut a.metallic, 0.0..=1.).text("Металл"));
+            u.add(e::Slider::new(&mut a.roughness, 0.0..=1.).text(tr("Шероховатость")));
+            u.add(e::Slider::new(&mut a.metallic, 0.0..=1.).text(tr("Металл")));
         }
-        title(u, "ПОВЕДЕНИЕ");
+        title(u, tr("ПОВЕДЕНИЕ"));
         e::ComboBox::from_id_salt("role")
             .selected_text(format!("{:?}", a.role))
             .show_ui(u, |u| {
                 for (v, t) in [
-                    (Role::Decoration, "Декорация"),
-                    (Role::Solid, "Преграда"),
-                    (Role::Player, "Игрок • WASD"),
-                    (Role::Pickup, "Предмет"),
-                    (Role::Exit, "Переход"),
-                    (Role::Reset, "Перезапуск"),
+                    (Role::Decoration, tr("Декорация")),
+                    (Role::Solid, tr("Преграда")),
+                    (Role::Player, tr("Игрок • WASD")),
+                    (Role::Pickup, tr("Предмет")),
+                    (Role::Exit, tr("Переход")),
+                    (Role::Reset, tr("Перезапуск")),
                 ] {
                     u.selectable_value(&mut a.role, v, t);
                 }
             });
         if s.platform.is_some() {
             u.horizontal(|u| {
-                u.selectable_value(&mut a.role, Role::OneWay, "Сквозная")
-                    .on_hover_text("Можно запрыгнуть снизу");
-                u.selectable_value(&mut a.role, Role::Checkpoint, "Чекпоинт")
-                    .on_hover_text("Возврат после падения. Активируется на земле");
+                u.selectable_value(&mut a.role, Role::OneWay, tr("Сквозная"))
+                    .on_hover_text(tr("Можно запрыгнуть снизу"));
+                u.selectable_value(&mut a.role, Role::Checkpoint, tr("Чекпоинт"))
+                    .on_hover_text(tr("Возврат после падения. Активируется на земле"));
             });
         }
         if a.role == Role::Player {
-            u.add(e::Slider::new(&mut a.speed, 0.0..=16.).text("Скорость"));
+            u.add(e::Slider::new(&mut a.speed, 0.0..=16.).text(tr("Скорость")));
         }
-        u.collapsing("Слои столкновений", |u| {
-            for (name, bits) in [("Слой", &mut a.layer), ("Маска", &mut a.mask)] {
+        u.collapsing(tr("Слои столкновений"), |u| {
+            for (name, bits) in [(tr("Слой"), &mut a.layer), (tr("Маска"), &mut a.mask)] {
                 u.label(name);
                 u.horizontal_wrapped(|u| {
                     for n in 0..8 {
@@ -270,32 +270,32 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
                 });
             }
         });
-        title(u, "АНИМАЦИЯ");
-        u.add(e::Slider::new(&mut a.spin, -360.0..=360.).text("Градусы / с"));
+        title(u, tr("АНИМАЦИЯ"));
+        u.add(e::Slider::new(&mut a.spin, -360.0..=360.).text(tr("Градусы / с")));
         if a.role != Role::Player {
-            xyz(u, "Амплитуда", &mut a.travel, -999.);
-            u.add(e::Slider::new(&mut a.period, 0.1..=16.).text("Период, с"));
+            xyz(u, tr("Амплитуда"), &mut a.travel, -999.);
+            u.add(e::Slider::new(&mut a.period, 0.1..=16.).text(tr("Период, с")));
         }
     } else {
-        title(u, "ПРОЕКТ");
+        title(u, tr("ПРОЕКТ"));
         u.text_edit_singleline(&mut ed.p.title);
         u.label(ed.dir.display().to_string());
-        title(u, "СЦЕНА");
+        title(u, tr("СЦЕНА"));
         u.text_edit_singleline(&mut s.name);
-        if u.selectable_label(ed.index == ed.p.start, "Стартовая сцена")
+        if u.selectable_label(ed.index == ed.p.start, tr("Стартовая сцена"))
             .clicked()
         {
             ed.p.start = ed.index
         }
         u.horizontal(|u| {
             u.color_edit_button_srgb(&mut s.background);
-            u.label("Фон");
+            u.label(tr("Фон"));
         });
         let mut side = s.platform.is_some();
-        if u.checkbox(&mut side, "Платформер · XY")
-            .on_hover_text(
+        if u.checkbox(&mut side, tr("Платформер · XY"))
+            .on_hover_text(tr(
                 "В игре гравитация направлена вниз по Y. Глубина Z не участвует в столкновениях.",
-            )
+            ))
             .changed()
         {
             s.platform = side.then(platform::Settings::default);
@@ -305,13 +305,13 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
             ed.work.brush = false;
         }
         if let Some(cfg) = &mut s.platform {
-            u.checkbox(&mut cfg.follow, "Камера следует за игроком");
-            u.add(e::Slider::new(&mut cfg.gravity, 1.0..=100.).text("Гравитация"));
-            u.add(e::Slider::new(&mut cfg.jump, 0.1..=50.).text("Прыжок"));
+            u.checkbox(&mut cfg.follow, tr("Камера следует за игроком"));
+            u.add(e::Slider::new(&mut cfg.gravity, 1.0..=100.).text(tr("Гравитация")));
+            u.add(e::Slider::new(&mut cfg.jump, 0.1..=50.).text(tr("Прыжок")));
             u.add(
                 e::DragValue::new(&mut cfg.fall_limit)
                     .speed(0.25)
-                    .prefix("Сброс ниже Y = "),
+                    .prefix(tr("Сброс ниже Y = ")),
             );
             u.label(format!(
                 "Высота ≈ {:.2} м   •   Время ≈ {:.2} с",
@@ -319,35 +319,35 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
                 2. * cfg.jump / cfg.gravity
             ));
         } else {
-            u.checkbox(&mut s.flat, "Ортографическая камера");
+            u.checkbox(&mut s.flat, tr("Ортографическая камера"));
         }
-        u.add(e::Slider::new(&mut s.distance, 2.0..=100.).text("Дистанция"));
-        title(u, "МУЗЫКА");
+        u.add(e::Slider::new(&mut s.distance, 2.0..=100.).text(tr("Дистанция")));
+        title(u, tr("МУЗЫКА"));
         files(u, &ed.files, &mut s.music, ".ogg");
-        title(u, "УПРАВЛЕНИЕ");
+        title(u, tr("УПРАВЛЕНИЕ"));
         u.label("ЛКМ    Выбор и перемещение\nПКМ    Орбита\nСКМ    Панорама\nF          Фокус\nF5        Запуск сцены\nEsc      Возврат");
     }
 }
 pub(super) fn library(u: &mut e::Ui, ed: &mut Editor) {
     u.horizontal(|u| {
-        u.label(R::new("БИБЛИОТЕКА").strong());
+        u.label(R::new(tr("БИБЛИОТЕКА")).strong());
         u.separator();
-        u.label("Добавить в сцену");
+        u.label(tr("Добавить в сцену"));
         u.separator();
         u.label("assets /");
-        if tool(u, ico!(u, "Reload"), "Обновить ресурсы", false, true) {
+        if tool(u, ico!(u, "Reload"), tr("Обновить ресурсы"), false, true) {
             ed.refresh()
         }
     });
     e::ScrollArea::horizontal().show(u, |u| {
         u.horizontal(|u| {
             let mut items = vec![
-                ("Куб", Shape::Box, ""),
-                ("Спрайт", Shape::Sprite, ""),
-                ("Сфера", Shape::Sphere, ""),
-                ("Цилиндр", Shape::Cylinder, ""),
-                ("Свет", Shape::Light, ""),
-                ("Группа", Shape::Group, ""),
+                (tr("Куб"), Shape::Box, ""),
+                (tr("Спрайт"), Shape::Sprite, ""),
+                (tr("Сфера"), Shape::Sphere, ""),
+                (tr("Цилиндр"), Shape::Cylinder, ""),
+                (tr("Свет"), Shape::Light, ""),
+                (tr("Группа"), Shape::Group, ""),
             ];
             for f in &ed.files {
                 if f.ends_with(".glb") {
@@ -455,7 +455,7 @@ pub(super) fn library(u: &mut e::Ui, ed: &mut Editor) {
                     let s = &mut ed.p.scenes[ed.index];
                     let mut a = Actor::new(shape);
                     if s.actors.len() >= 4096 {
-                        ed.info = "Лимит объектов".into();
+                        ed.info = tr("Лимит объектов").into();
                         continue;
                     }
                     if shape == Shape::Sprite {
@@ -640,7 +640,7 @@ fn plan(u: &mut e::Ui, ed: &mut Editor) {
                     C::WHITE,
                 );
                 if !held && s.actors.len() >= 4096 {
-                    ed.info = "Лимит объектов".into();
+                    ed.info = tr("Лимит объектов").into();
                 }
                 if !held && s.actors.len() < 4096 {
                     ed.sel = Some(s.actors.len());
@@ -708,6 +708,7 @@ fn plan(u: &mut e::Ui, ed: &mut Editor) {
     );
 }
 pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
+    locale::ensure_fonts(ctx);
     if !ed.styled {
         let mut v = e::Visuals::dark();
         v.panel_fill = PANEL;
@@ -753,11 +754,11 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                         );
                         if !ed.standalone {
                             if r.scripts.errors > 0 {
-                                u.colored_label(C::LIGHT_RED, "Ошибка кода • Пауза");
+                                u.colored_label(C::LIGHT_RED, tr("Ошибка кода • Пауза"));
                             }
                             u.label(format!("{:.2} с    •    {} событий", r.time, r.events));
                             if r.paused
-                                && tool(u, ico!(u, "DebugStep"), "Шаг симуляции", false, true)
+                                && tool(u, ico!(u, "DebugStep"), tr("Шаг симуляции"), false, true)
                             {
                                 r.paused = false;
                                 r.tick(&ed.p, Vec3::ZERO);
@@ -766,7 +767,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                             }
                         }
                         if r.won {
-                            u.heading("Готово!");
+                            u.heading(tr("Готово!"));
                         }
                         if u.add(e::Button::image_and_text(
                             if r.paused {
@@ -775,9 +776,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                                 ico!(u, "Pause")
                             },
                             if r.paused {
-                                "Продолжить"
+                                tr("Продолжить")
                             } else {
-                                "Пауза"
+                                tr("Пауза")
                             },
                         ))
                         .clicked()
@@ -785,16 +786,16 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                             r.paused = !r.paused
                         }
                         restart |= u
-                            .add(e::Button::image_and_text(ico!(u, "Reload"), "Заново"))
+                            .add(e::Button::image_and_text(ico!(u, "Reload"), tr("Заново")))
                             .on_hover_text("R")
                             .clicked();
                         stop |= u
                             .add(e::Button::image_and_text(
                                 ico!(u, "Stop"),
                                 if ed.standalone {
-                                    "Выход"
+                                    tr("Выход")
                                 } else {
-                                    "Стоп  Esc"
+                                    tr("Стоп  Esc")
                                 },
                             ))
                             .clicked();
@@ -811,7 +812,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 });
         }
         if r.paused && !ed.standalone {
-            e::Window::new("Состояние симуляции")
+            e::Window::new(tr("Состояние симуляции"))
                 .default_width(430.)
                 .show(ctx, |u| {
                     if r.scene.platform.is_some() {
@@ -830,9 +831,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                                     "{}  ·  {}  ·  Vy {:.2} м/с",
                                     n.name,
                                     if m.grounded {
-                                        "на земле"
+                                        tr("на земле")
                                     } else {
-                                        "в воздухе"
+                                        tr("в воздухе")
                                     },
                                     m.velocity
                                 ),
@@ -894,16 +895,16 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         u.horizontal_wrapped(|u| {
             u.add(logo(u).fit_to_exact_size(e::vec2(24., 24.)));
             u.label(R::new("RILL").strong().size(17.).color(MINT));
-            u.menu_button("Сцена", |u| {
-                if u.button("Сохранить    Ctrl+S").clicked() {
+            u.menu_button(tr("Сцена"), |u| {
+                if u.button(tr("Сохранить    Ctrl+S")).clicked() {
                     save = true;
                     u.close();
                 }
-                if u.button("Запустить    F5").clicked() {
+                if u.button(tr("Запустить    F5")).clicked() {
                     play = true;
                     u.close();
                 }
-                if u.button("Свойства мира").clicked() {
+                if u.button(tr("Свойства мира")).clicked() {
                     ed.work.compact_panel = 2;
                     ed.work.focus_mode = false;
                     ed.sel = None;
@@ -911,37 +912,38 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     u.close();
                 }
             });
-            u.menu_button("Проект", |u| {
-                if u.button("Менеджер проектов").clicked() {
+            u.menu_button(tr("Проект"), |u| {
+                if u.button(tr("Менеджер проектов")).clicked() {
                     ed.manager = true;
                     u.close();
                 }
-                if u.button("Импорт Godot").clicked() {
+                if u.button(tr("Импорт Godot")).clicked() {
                     ed.work.code = false;
                     ed.work.tab = 5;
                     ed.work.hide_bottom = false;
                     ed.work.focus_mode = false;
                     u.close();
                 }
-                if u.button("Экспорт игры").clicked() {
+                if u.button(tr("Экспорт игры")).clicked() {
                     export = true;
                     u.close();
                 }
             });
-            u.menu_button("Правка", |u| {
-                if u.add_enabled(!ed.undo.is_empty(), e::Button::new("Отмена    Ctrl+Z"))
+            u.menu_button(tr("Правка"), |u| {
+                if u.add_enabled(!ed.undo.is_empty(), e::Button::new(tr("Отмена    Ctrl+Z")))
                     .clicked()
                 {
                     undo = true;
                     u.close();
                 }
-                if u.add_enabled(!ed.redo.is_empty(), e::Button::new("Повтор    Ctrl+Y"))
+                if u.add_enabled(!ed.redo.is_empty(), e::Button::new(tr("Повтор    Ctrl+Y")))
                     .clicked()
                 {
                     redo = true;
                     u.close();
                 }
             });
+            crate::locale::selector(u);
             u.add_space(((u.available_width() - 490.) * 0.5).max(0.));
             for (pic, label, mode) in [
                 (
@@ -949,12 +951,12 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     if ed.scene().platform.is_some() {
                         "2D · XY"
                     } else {
-                        "2D · План"
+                        tr("2D · План")
                     },
                     0,
                 ),
                 (ico!(u, "3D"), "3D", 1),
-                (ico!(u, "Script"), "Скрипт", 2),
+                (ico!(u, "Script"), tr("Скрипт"), 2),
             ] {
                 let active = if ed.work.code {
                     2
@@ -984,7 +986,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 if tool(
                     u,
                     ico!(u, "DistractionFree"),
-                    "Скрыть или вернуть панели   F11",
+                    tr("Скрыть или вернуть панели   F11"),
                     ed.work.focus_mode,
                     true,
                 ) {
@@ -992,11 +994,11 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 }
                 play |= u
                     .add(e::Button::image_and_text(ico!(u, "Play"), "F5"))
-                    .on_hover_text("Запустить текущую сцену")
+                    .on_hover_text(tr("Запустить текущую сцену"))
                     .clicked();
                 save |= u
                     .add(e::Button::image(ico!(u, "Save")))
-                    .on_hover_text("Сохранить проект")
+                    .on_hover_text(tr("Сохранить проект"))
                     .clicked();
                 if !narrow && u.available_width() > 30. {
                     u.add(
@@ -1040,8 +1042,8 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             .show(&mut root, |u| {
                 u.horizontal(|u| {
                     for (id, pic, label) in [
-                        (1, ico!(u, "PackedScene"), "Сцена"),
-                        (2, ico!(u, "EditorInspector"), "Инспектор"),
+                        (1, ico!(u, "PackedScene"), tr("Сцена")),
+                        (2, ico!(u, "EditorInspector"), tr("Инспектор")),
                     ] {
                         if u.add(
                             e::Button::image_and_text(pic, label)
@@ -1053,7 +1055,8 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                                 if ed.work.compact_panel == id { 0 } else { id };
                         }
                     }
-                    if tool(u, ico!(u, "Add"), "Создать узел   Ctrl+A", false, true) {
+                    if tool(u, ico!(u, "Add"), tr("Создать узел   Ctrl+A"), false, true)
+                    {
                         ed.work.add = Some(picker::Picker::open(&ed.dir));
                     }
                 });
@@ -1067,9 +1070,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             .show(&mut root, |u| {
                 u.horizontal(|u| {
                     u.add(ico!(u, "PackedScene"));
-                    u.strong("Сцена");
+                    u.strong(tr("Сцена"));
                     if u.add(e::Button::image(ico!(u, "Add")))
-                        .on_hover_text("Добавить дочерний узел   Ctrl+A")
+                        .on_hover_text(tr("Добавить дочерний узел   Ctrl+A"))
                         .clicked()
                     {
                         ed.work.add = Some(picker::Picker::open(&ed.dir));
@@ -1077,7 +1080,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     if tool(
                         u,
                         ico!(u, "Signals"),
-                        "Сигналы выбранного узла",
+                        tr("Сигналы выбранного узла"),
                         ed.work.tab == 3 && !ed.work.code,
                         true,
                     ) {
@@ -1087,7 +1090,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     }
                 });
                 u.separator();
-                u.add(e::TextEdit::singleline(&mut ed.search).hint_text("Фильтр по имени"));
+                u.add(e::TextEdit::singleline(&mut ed.search).hint_text(tr("Фильтр по имени")));
                 if u.add(
                     e::Button::image_and_text(ico!(u, "Node"), &ed.scene().name)
                         .selected(ed.sel.is_none()),
@@ -1163,7 +1166,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                                                 })
                                                 .frame(false),
                                             )
-                                            .on_hover_text("Активность узла в проекте")
+                                            .on_hover_text(tr("Активность узла в проекте"))
                                             .clicked()
                                             {
                                                 visible = !visible;
@@ -1193,13 +1196,20 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 u.separator();
                 u.horizontal(|u| {
                     u.add(ico!(u, "Filesystem"));
-                    u.strong("Файловая система");
-                    if tool(u, ico!(u, "Reload"), "Обновить список файлов", false, true)
-                    {
+                    u.strong(tr("Файловая система"));
+                    if tool(
+                        u,
+                        ico!(u, "Reload"),
+                        tr("Обновить список файлов"),
+                        false,
+                        true,
+                    ) {
                         ed.refresh();
                     }
                 });
-                u.add(e::TextEdit::singleline(&mut ed.work.file_filter).hint_text("Поиск файлов"));
+                u.add(
+                    e::TextEdit::singleline(&mut ed.work.file_filter).hint_text(tr("Поиск файлов")),
+                );
                 u.horizontal(|u| {
                     u.add(ico!(u, "Folder"));
                     u.label("res://assets/");
@@ -1224,7 +1234,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                             )
                             .frame(false),
                         )
-                        .on_hover_text("Добавить на сцену или выбрать музыку")
+                        .on_hover_text(tr("Добавить на сцену или выбрать музыку"))
                         .clicked()
                         {
                             let scene = &mut ed.p.scenes[ed.index];
@@ -1248,7 +1258,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                         }
                     }
                     if ed.files.is_empty() {
-                        u.colored_label(DIM, "Папка ресурсов пуста");
+                        u.colored_label(DIM, tr("Папка ресурсов пуста"));
                     }
                 });
             });
@@ -1293,14 +1303,19 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                             }
                         }
 
-                        if tool(u, ico!(u, "Add"), "Добавить пустую сцену", false, true)
+                        if tool(u, ico!(u, "Add"), tr("Добавить пустую сцену"), false, true)
                         {
                             ed.index = ed.p.scenes.len();
                             ed.p.scenes.push(Scene::blank("Scene"));
                             ed.sel = None;
                         }
-                        if tool(u, ico!(u, "Duplicate"), "Создать копию сцены", false, true)
-                        {
+                        if tool(
+                            u,
+                            ico!(u, "Duplicate"),
+                            tr("Создать копию сцены"),
+                            false,
+                            true,
+                        ) {
                             let mut s = ed.scene().clone();
                             renew(&mut s.actors, false);
                             s.name.push_str(" copy");
@@ -1311,7 +1326,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                         if tool(
                             u,
                             ico!(u, "Remove"),
-                            "Удалить текущую сцену",
+                            tr("Удалить текущую сцену"),
                             false,
                             ed.p.scenes.len() > 1,
                         ) {
@@ -1346,20 +1361,25 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                             Mode::Select,
                             ico!(u, "ToolSelect"),
                             Key::Q,
-                            "Выбрать без перемещения   Q",
+                            tr("Выбрать без перемещения   Q"),
                         ),
-                        (Mode::Move, ico!(u, "ToolMove"), Key::W, "Перемещать   W"),
+                        (
+                            Mode::Move,
+                            ico!(u, "ToolMove"),
+                            Key::W,
+                            tr("Перемещать   W"),
+                        ),
                         (
                             Mode::Rotate,
                             ico!(u, "ToolRotate"),
                             Key::E,
-                            "Повернуть в 3D · тяните по горизонтали   E",
+                            tr("Повернуть в 3D · тяните по горизонтали   E"),
                         ),
                         (
                             Mode::Scale,
                             ico!(u, "ToolScale"),
                             Key::R,
-                            "Масштаб · тяните по горизонтали   R",
+                            tr("Масштаб · тяните по горизонтали   R"),
                         ),
                     ] {
                         if ed.plan && mode == Mode::Rotate {
@@ -1379,23 +1399,25 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     }
                     u.separator();
                     if ed.plan && ed.scene().platform.is_some() {
-                        u.selectable_value(&mut ed.work.brush, true, "+ Платформа")
-                            .on_hover_text("Потяните мышью по сетке. Esc завершает рисование");
+                        u.selectable_value(&mut ed.work.brush, true, tr("+ Платформа"))
+                            .on_hover_text(tr("Потяните мышью по сетке. Esc завершает рисование"));
                         u.add(ico!(u, "Path3D"));
-                        u.checkbox(&mut ed.work.arcs, "Дуга прыжка")
-                            .on_hover_text("Расчёт для прыжка на полной скорости без препятствий");
+                        u.checkbox(&mut ed.work.arcs, tr("Дуга прыжка"))
+                            .on_hover_text(tr(
+                                "Расчёт для прыжка на полной скорости без препятствий",
+                            ));
                         if key(Key::Escape) {
                             ed.work.stroke = None;
                             ed.work.brush = false;
                         }
                     }
-                    if tool(u, ico!(u, "Grid"), "Показать сетку", ed.grid, true) {
+                    if tool(u, ico!(u, "Grid"), tr("Показать сетку"), ed.grid, true) {
                         ed.grid = !ed.grid;
                     }
                     if tool(
                         u,
                         ico!(u, "SnapGrid"),
-                        "Привязка к сетке 0,5 м",
+                        tr("Привязка к сетке 0,5 м"),
                         ed.snap,
                         true,
                     ) {
@@ -1405,14 +1427,14 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     focus |= tool(
                         u,
                         ico!(u, "CenterView"),
-                        "Фокус на выбранном узле   F",
+                        tr("Фокус на выбранном узле   F"),
                         false,
                         true,
                     );
-                    if tool(u, ico!(u, "ZoomLess"), "Отдалить", false, true) {
+                    if tool(u, ico!(u, "ZoomLess"), tr("Отдалить"), false, true) {
                         ed.zoom = (ed.zoom * 1.2).min(4.);
                     }
-                    if tool(u, ico!(u, "ZoomMore"), "Приблизить", false, true) {
+                    if tool(u, ico!(u, "ZoomMore"), tr("Приблизить"), false, true) {
                         ed.zoom = (ed.zoom / 1.2).max(0.25);
                     }
                     u.separator();
@@ -1420,28 +1442,28 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     copy |= tool(
                         u,
                         ico!(u, "Duplicate"),
-                        "Дублировать   Ctrl+D",
+                        tr("Дублировать   Ctrl+D"),
                         false,
                         selected,
                     );
                     copy_subtree |= tool(
                         u,
                         ico!(u, "Instance"),
-                        "Дублировать с детьми   Ctrl+Shift+D",
+                        tr("Дублировать с детьми   Ctrl+Shift+D"),
                         false,
                         selected,
                     );
                     remove |= tool(
                         u,
                         ico!(u, "Remove"),
-                        "Удалить узел   Delete",
+                        tr("Удалить узел   Delete"),
                         false,
                         selected,
                     );
                     if tool(
                         u,
                         ico!(u, "WorldEnvironment"),
-                        "Свойства мира и проекта",
+                        tr("Свойства мира и проекта"),
                         ed.sel.is_none(),
                         true,
                     ) {
@@ -1534,7 +1556,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
 pub(super) fn create_node(ed: &mut Editor, shape: Shape, role: Role, name: &str) {
     let scene = &mut ed.p.scenes[ed.index];
     if scene.actors.len() >= 4096 {
-        ed.info = "Лимит объектов".into();
+        ed.info = tr("Лимит объектов").into();
         return;
     }
     let mut a = Actor::new(shape);

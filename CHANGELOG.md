@@ -2,6 +2,9 @@
 
 ## 0.7.0
 
+- Add a persistent editor locale selector, English fallback, partial shared-term translations for all 44 Godot editor locale codes, and system font fallback.
+- Refresh the README and add automated CPU-rendered editor snapshots.
+
 - Add an optional Forma 0.4.6 command-line bridge and editor dock for generating GLB assets from Forma-Pipe.
 - Read embedded GLB animation names and play a selected clip using Bevy animation graphs in editor and game.
 - Add a reproducible Scout robot example and offline import workflow; blank projects remain the default.
