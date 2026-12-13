@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.8.2
+
+- Adopt Bevy Editor (Unofficial Rill edition) display name without changing the existing project format.
+- Improve asset browsing with type filters, grid/list toggle, sort order and selected file metadata.
+
+## 0.8.1
+
+- Consolidate Rill and Rill Bevy development into one release candidate, retaining hierarchy duplication, Forma, GLB animation, localization and workspace layouts.
+- Derive the displayed editor version from Cargo metadata.
+
+## 0.8.0
+
+- Rework the default editor layout to match the prototype's left Scene Tree/Properties stack and viewport/Asset Browser, with File/Edit/Build/Window/Help menus, interchangeable side pane types, split controls and saved divider dimensions.
+
+- Add a searchable command palette with keyboard navigation, workspace shortcuts and common editor actions.
+
+- Remember independent workspace pane settings across switches and editor restarts, including dock order and active tool. Add Ctrl+1–5 shortcuts, per-workspace and global resets, and layout round-trip tests.
+
+- Adopt a Bevy Editor-inspired charcoal and blue theme, rounded panes, workspace tabs and an independent Powered by Bevy attribution.
+- Switch between hierarchy and assets panes; hide or swap side docks without changing project contents.
+- Preserve Forma generation, GLB animation and localization from 0.7; add layout snapshot tests.
+
+
+## 0.7.0
+
+- Add a persistent editor locale selector, English fallback, partial shared-term translations for all 44 Godot editor locale codes, and system font fallback.
+- Refresh the README and add automated CPU-rendered editor snapshots.
+
+- Add an optional Forma 0.4.6 command-line bridge and editor dock for generating GLB assets from Forma-Pipe.
+- Read embedded GLB animation names and play a selected clip using Bevy animation graphs in editor and game.
+- Add a reproducible Scout robot example and offline import workflow; blank projects remain the default.
+
+
 ## 0.6.0
 
 - Add a searchable node catalog with per-project favorites, history, keyboard navigation and a compact layout.

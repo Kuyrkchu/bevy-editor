@@ -29,8 +29,157 @@ impl Mode {
         }
     }
 }
+#[derive(
+    Clone, Copy, Debug, Hash, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize,
+)]
+pub enum Workspace {
+    #[default]
+    Scene,
+    Modeling,
+    Animation,
+    Scripting,
+    Debug,
+}
+
+impl Workspace {
+    pub const ALL: [Self; 5] = [
+        Self::Scene,
+        Self::Modeling,
+        Self::Animation,
+        Self::Scripting,
+        Self::Debug,
+    ];
+
+    fn index(self) -> usize {
+        match self {
+            Self::Scene => 0,
+            Self::Modeling => 1,
+            Self::Animation => 2,
+            Self::Scripting => 3,
+            Self::Debug => 4,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum PaneKind {
+    Hierarchy,
+    Properties,
+    Assets,
+}
+impl PaneKind {
+    pub const ALL: [Self; 3] = [Self::Hierarchy, Self::Properties, Self::Assets];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Hierarchy => tr("Дерево сцены"),
+            Self::Properties => tr("Свойства"),
+            Self::Assets => tr("Браузер ресурсов"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct PaneLayout {
+    primary: Option<PaneKind>,
+    secondary: Option<PaneKind>,
+    stacked: Option<bool>,
+    primary_width: u16,
+    secondary_width: u16,
+    bottom_height: u16,
+    split_percent: u8,
+    hide_tree: bool,
+    hide_inspector: bool,
+    swap_docks: bool,
+    files_pane: bool,
+    hide_bottom: bool,
+    tab: usize,
+}
+
+impl Default for PaneLayout {
+    fn default() -> Self {
+        Self {
+            primary: None,
+            secondary: None,
+            stacked: None,
+            primary_width: 288,
+            secondary_width: 290,
+            bottom_height: 245,
+            split_percent: 40,
+            hide_tree: false,
+            hide_inspector: false,
+            swap_docks: false,
+            files_pane: false,
+            hide_bottom: false,
+            tab: 8,
+        }
+    }
+}
+
+impl PaneLayout {
+    fn preset(workspace: Workspace) -> Self {
+        Self {
+            files_pane: workspace == Workspace::Modeling,
+            tab: match workspace {
+                Workspace::Scene => 8,
+                Workspace::Scripting => 0,
+                Workspace::Modeling => 7,
+                Workspace::Animation => 2,
+                Workspace::Debug => 6,
+            },
+            ..Self::default()
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct LayoutFile {
+    active: Workspace,
+    presets: [Option<PaneLayout>; 5],
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AssetFilter {
+    #[default]
+    All,
+    Model,
+    Image,
+    Audio,
+}
+
+impl AssetFilter {
+    pub fn matches(self, name: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::Model => name.ends_with(".glb"),
+            Self::Image => name.ends_with(".png"),
+            Self::Audio => name.ends_with(".ogg"),
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Workbench {
+    layouts: [Option<PaneLayout>; 5],
+    saved_layout: Option<LayoutFile>,
+    pub workspace: Workspace,
+    pub palette: crate::command_palette::Palette,
+    primary: Option<PaneKind>,
+    secondary: Option<PaneKind>,
+    stacked_layout: Option<bool>,
+    pub primary_width: f32,
+    pub secondary_width: f32,
+    pub bottom_height: f32,
+    split_percent: u8,
+    pub selected_asset: Option<String>,
+    pub asset_filter: AssetFilter,
+    pub asset_descending: bool,
+    pub asset_list_view: bool,
+    pub hide_tree: bool,
+    pub hide_inspector: bool,
+    pub swap_docks: bool,
+    pub files_pane: bool,
     pub brush: bool,
     pub mode: Mode,
     pub focus_mode: bool,
@@ -49,6 +198,7 @@ pub struct Workbench {
     pub animate: bool,
     pub import: String,
     pub report: Vec<String>,
+    pub forma: crate::forma_ui::Panel,
 }
 impl Editor {
     pub fn preview(&self) -> Option<Scene> {
@@ -83,17 +233,198 @@ pub fn movement(bindings: &[Bind; 4], keys: &ButtonInput<KeyCode>) -> Vec3 {
     });
     Vec3::new(right - left, 0., down - up)
 }
+impl Workbench {
+    pub fn pane_kind(&self, primary: bool) -> PaneKind {
+        if primary {
+            self.primary.unwrap_or(if self.files_pane {
+                PaneKind::Assets
+            } else {
+                PaneKind::Hierarchy
+            })
+        } else {
+            self.secondary.unwrap_or(PaneKind::Properties)
+        }
+    }
+
+    pub fn set_pane_kind(&mut self, primary: bool, kind: PaneKind) {
+        if primary {
+            self.primary = Some(kind);
+            self.files_pane = kind == PaneKind::Assets;
+        } else {
+            self.secondary = Some(kind);
+        }
+    }
+
+    pub fn swap_panes(&mut self) {
+        let primary = self.pane_kind(true);
+        let secondary = self.pane_kind(false);
+        self.set_pane_kind(true, secondary);
+        self.set_pane_kind(false, primary);
+    }
+
+    pub fn stacked(&self) -> bool {
+        self.stacked_layout.unwrap_or(true)
+    }
+
+    pub fn set_stacked(&mut self, stacked: bool) {
+        self.stacked_layout = Some(stacked);
+    }
+
+    pub fn split_ratio(&self) -> f32 {
+        if self.split_percent == 0 {
+            0.4
+        } else {
+            self.split_percent.clamp(20, 80) as f32 / 100.
+        }
+    }
+
+    pub fn set_split_ratio(&mut self, ratio: f32) {
+        self.split_percent = (ratio.clamp(0.2, 0.8) * 100.).round() as u8;
+    }
+
+    fn pane_layout(&self) -> PaneLayout {
+        PaneLayout {
+            primary: self.primary,
+            secondary: self.secondary,
+            stacked: self.stacked_layout,
+            primary_width: self.primary_width.clamp(180., 900.).round() as u16,
+            secondary_width: self.secondary_width.clamp(180., 900.).round() as u16,
+            bottom_height: self.bottom_height.clamp(90., 600.).round() as u16,
+            split_percent: (self.split_ratio() * 100.).round() as u8,
+            hide_tree: self.hide_tree,
+            hide_inspector: self.hide_inspector,
+            swap_docks: self.swap_docks,
+            files_pane: self.files_pane,
+            hide_bottom: self.hide_bottom,
+            tab: self.tab.min(8),
+        }
+    }
+
+    fn apply_layout(&mut self, layout: PaneLayout) {
+        self.primary = layout.primary;
+        self.secondary = layout.secondary;
+        self.stacked_layout = layout.stacked;
+        self.primary_width = layout.primary_width.clamp(180, 900) as f32;
+        self.secondary_width = layout.secondary_width.clamp(180, 900) as f32;
+        self.bottom_height = layout.bottom_height.clamp(90, 600) as f32;
+        self.split_percent = layout.split_percent.clamp(20, 80);
+        self.hide_tree = layout.hide_tree;
+        self.hide_inspector = layout.hide_inspector;
+        self.swap_docks = layout.swap_docks;
+        self.files_pane = layout.files_pane;
+        self.hide_bottom = layout.hide_bottom;
+        self.tab = layout.tab.min(8);
+    }
+
+    fn snapshot(&self) -> LayoutFile {
+        let mut presets = self.layouts;
+        presets[self.workspace.index()] = Some(self.pane_layout());
+        LayoutFile {
+            active: self.workspace,
+            presets,
+        }
+    }
+
+    pub fn select_workspace(&mut self, workspace: Workspace) {
+        if self.workspace != workspace {
+            self.layouts[self.workspace.index()] = Some(self.pane_layout());
+            self.workspace = workspace;
+        }
+        let layout =
+            self.layouts[workspace.index()].unwrap_or_else(|| PaneLayout::preset(workspace));
+        self.apply_layout(layout);
+        self.focus_mode = false;
+        self.compact_panel = 0;
+        self.code = workspace == Workspace::Scripting;
+        self.animate = false;
+        self.scrub = false;
+        self.brush = false;
+    }
+
+    pub fn reset_layout(&mut self) {
+        self.layouts[self.workspace.index()] = None;
+        self.apply_layout(PaneLayout::preset(self.workspace));
+    }
+
+    pub fn reset_all_layouts(&mut self) {
+        self.layouts = [None; 5];
+        self.apply_layout(PaneLayout::preset(self.workspace));
+    }
+
+    pub fn restore_layout(&mut self, project: &std::path::Path) {
+        if project.as_os_str().is_empty() {
+            return;
+        }
+        let saved: Option<LayoutFile> = std::fs::read(project.join(".rill/layout.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        if let Some(saved) = saved {
+            self.workspace = saved.active;
+            self.layouts = saved.presets;
+            self.select_workspace(saved.active);
+        }
+        self.saved_layout = Some(self.snapshot());
+    }
+
+    pub fn persist_layout(&mut self, project: &std::path::Path) -> rill::Result<()> {
+        if project.as_os_str().is_empty() {
+            return Ok(());
+        }
+        let snapshot = self.snapshot();
+        if self.saved_layout.as_ref() == Some(&snapshot) {
+            return Ok(());
+        }
+        let directory = project.join(".rill");
+        std::fs::create_dir_all(&directory).map_err(err)?;
+        let tmp = directory.join(format!("layout-{}.tmp", uuid::Uuid::new_v4()));
+        let bytes = serde_json::to_vec_pretty(&snapshot).map_err(err)?;
+        if let Err(error) = std::fs::write(&tmp, bytes)
+            .and_then(|_| std::fs::rename(&tmp, directory.join("layout.json")))
+        {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(err(error));
+        }
+        self.saved_layout = Some(snapshot);
+        Ok(())
+    }
+}
+
+pub fn workspaces(u: &mut e::Ui, ed: &mut Editor) {
+    u.horizontal_wrapped(|u| {
+        u.weak(tr("Рабочие пространства"));
+        for (workspace, label, icon) in [
+            (Workspace::Scene, tr("Сцена"), 1),
+            (Workspace::Modeling, tr("Моделирование"), 7),
+            (Workspace::Animation, tr("Анимация"), 2),
+            (Workspace::Scripting, tr("Скрипт"), 3),
+            (Workspace::Debug, tr("Отладка"), 6),
+        ] {
+            if u.add(
+                e::Button::image_and_text(ui::tab_icon(u, icon), label)
+                    .selected(ed.work.workspace == workspace),
+            )
+            .on_hover_text(format!("Ctrl+{}", workspace.index() + 1))
+            .clicked()
+            {
+                ed.switch_workspace(workspace);
+            }
+        }
+    });
+}
+
 pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
     u.horizontal_wrapped(|u| {
         ui::toggle_dock(u, &mut ed.work.hide_bottom);
         for (i, s) in [
-            "Модели",
-            "Сборки",
-            "Анимация",
-            "Сигналы",
-            "Ввод",
-            "Импорт Godot",
-            "Проверка",
+            tr("Модели"),
+            tr("Сборки"),
+            tr("Анимация"),
+            tr("Сигналы"),
+            tr("Ввод"),
+            tr("Импорт Godot"),
+            tr("Проверка"),
+            "Forma",
+            tr("Браузер ресурсов"),
         ]
         .iter()
         .enumerate()
@@ -123,12 +454,14 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
         3 => signals(u, ed),
         4 => input(u, ed),
         5 => import(u, ed),
+        7 => crate::forma_ui::draw(u, ed),
+        8 => crate::ui::asset_browser(u, ed),
         _ => diagnose(u, ed),
     }
 }
 fn prefabs(u: &mut e::Ui, ed: &mut Editor) {
     u.horizontal_wrapped(|u| {
-        if u.add_enabled(ed.sel.is_some(), e::Button::new("Сохранить ветку"))
+        if u.add_enabled(ed.sel.is_some(), e::Button::new(tr("Сохранить ветку")))
             .clicked()
         {
             match ed.scene().pack(ed.sel.unwrap()) {
@@ -139,7 +472,9 @@ fn prefabs(u: &mut e::Ui, ed: &mut Editor) {
                 Err(m) => ed.info = m,
             }
         }
-        u.label("Независимые копии с дочерними узлами и внутренними связями");
+        u.label(tr(
+            "Независимые копии с дочерними узлами и внутренними связями",
+        ));
     });
     e::ScrollArea::horizontal().show(u, |u| {
         u.horizontal(|u| {
@@ -150,13 +485,13 @@ fn prefabs(u: &mut e::Ui, ed: &mut Editor) {
                         u.set_width(180.);
                         u.text_edit_singleline(&mut p.name);
                         u.horizontal(|u| {
-                            if u.button("+ В сцену").clicked() {
+                            if u.button(tr("+ В сцену")).clicked() {
                                 match ed.p.scenes[ed.index].instantiate(p, Vec3::X) {
                                     Ok(id) => ed.sel = Some(id),
                                     Err(m) => ed.info = m,
                                 }
                             }
-                            if u.button("Убрать").clicked() {
+                            if u.button(tr("Убрать")).clicked() {
                                 remove = Some(i)
                             }
                             u.label(p.actors.len().to_string());
@@ -172,7 +507,7 @@ fn prefabs(u: &mut e::Ui, ed: &mut Editor) {
 }
 fn timeline(u: &mut e::Ui, ed: &mut Editor) {
     let Some(i) = ed.sel else {
-        u.label("Выберите объект и запишите его первую позу.");
+        u.label(tr("Выберите объект и запишите его первую позу."));
         return;
     };
     let n = &mut ed.p.scenes[ed.index].actors[i];
@@ -194,21 +529,21 @@ fn timeline(u: &mut e::Ui, ed: &mut Editor) {
     u.horizontal_wrapped(|u| {
         u.strong(&n.name);
         if u.button(if w.animate {
-            "Пауза"
+            tr("Пауза")
         } else {
-            "Смотреть"
+            tr("Смотреть")
         })
         .clicked()
         {
             w.animate = !w.animate;
             w.scrub = true;
         }
-        if u.button("К правке").clicked() {
+        if u.button(tr("К правке")).clicked() {
             w.animate = false;
             w.scrub = false;
         }
-        u.checkbox(&mut n.looping, "Цикл");
-        u.checkbox(&mut n.playing, "Автостарт");
+        u.checkbox(&mut n.looping, tr("Цикл"));
+        u.checkbox(&mut n.playing, tr("Автостарт"));
         if u.add(
             e::DragValue::new(&mut w.time)
                 .range(0.0..=600.)
@@ -219,12 +554,12 @@ fn timeline(u: &mut e::Ui, ed: &mut Editor) {
         {
             w.animate = false;
         }
-        if u.add_enabled(!w.scrub, e::Button::new("Записать позу"))
+        if u.add_enabled(!w.scrub, e::Button::new(tr("Записать позу")))
             .clicked()
         {
             n.key(w.time);
         }
-        if u.button("Удалить ключ").clicked() {
+        if u.button(tr("Удалить ключ")).clicked() {
             n.keys.retain(|k| (k.time - w.time).abs() > 0.001);
         }
     });
@@ -278,8 +613,8 @@ fn timeline(u: &mut e::Ui, ed: &mut Editor) {
     }
     if w.scrub {
         u.horizontal(|u| {
-            u.label("Просмотр без изменения сцены");
-            if u.button("Применить позу").clicked() {
+            u.label(tr("Просмотр без изменения сцены"));
+            if u.button(tr("Применить позу")).clicked() {
                 if let Some(k) = n.sample(w.time) {
                     n.apply_frame(&k)
                 }
@@ -288,19 +623,19 @@ fn timeline(u: &mut e::Ui, ed: &mut Editor) {
             }
         });
     } else {
-        u.label("Укажите секунду, измените трансформацию и запишите позу. Нажмите на шкалу для просмотра.");
+        u.label(tr("Укажите секунду, измените трансформацию и запишите позу. Нажмите на шкалу для просмотра."));
     }
 }
 fn signals(u: &mut e::Ui, ed: &mut Editor) {
     let Some(i) = ed.sel else {
-        u.label("Выберите объект, в зону которого войдёт игрок.");
+        u.label(tr("Выберите объект, в зону которого войдёт игрок."));
         return;
     };
     let s = &mut ed.p.scenes[ed.index];
     u.horizontal_wrapped(|u| {
         u.strong(&s.actors[i].name);
-        u.label("Когда игрок входит в габариты объекта");
-        u.menu_button("+ Получатель", |u| {
+        u.label(tr("Когда игрок входит в габариты объекта"));
+        u.menu_button(tr("+ Получатель"), |u| {
             e::ScrollArea::vertical().max_height(240.).show(u, |u| {
                 for j in 0..s.actors.len() {
                     if i != j
@@ -324,15 +659,15 @@ fn signals(u: &mut e::Ui, ed: &mut Editor) {
                     u.label(format!("{}   {}", j + 1, name));
                 }
                 for (ef, t) in [
-                    (Effect::Hide, "Скрыть"),
-                    (Effect::Show, "Показать"),
-                    (Effect::Toggle, "Переключить"),
-                    (Effect::Start, "Запустить движение"),
-                    (Effect::Stop, "Остановить"),
+                    (Effect::Hide, tr("Скрыть")),
+                    (Effect::Show, tr("Показать")),
+                    (Effect::Toggle, tr("Переключить")),
+                    (Effect::Start, tr("Запустить движение")),
+                    (Effect::Stop, tr("Остановить")),
                 ] {
                     u.selectable_value(&mut c.effect, ef, t);
                 }
-                if u.button("Отвязать").clicked() {
+                if u.button(tr("Отвязать")).clicked() {
                     remove = Some(k);
                 }
             });
@@ -343,9 +678,13 @@ fn signals(u: &mut e::Ui, ed: &mut Editor) {
     });
 }
 fn input(u: &mut e::Ui, ed: &mut Editor) {
-    u.label("Назначения клавиш проекта. Занятые клавиши меняются местами.");
+    u.label(tr(
+        "Назначения клавиш проекта. Занятые клавиши меняются местами.",
+    ));
     u.horizontal_wrapped(|u| {
-        for (i, label) in ["Вперёд", "Влево", "Назад", "Вправо"].iter().enumerate()
+        for (i, label) in [tr("Вперёд"), tr("Влево"), tr("Назад"), tr("Вправо")]
+            .iter()
+            .enumerate()
         {
             u.label(*label);
             let mut key = ed.p.bindings[i];
@@ -365,18 +704,18 @@ fn input(u: &mut e::Ui, ed: &mut Editor) {
                 }
             }
         }
-        if u.button("Сбросить").clicked() {
+        if u.button(tr("Сбросить")).clicked() {
             ed.p.bindings = defaults()
         }
     });
 }
 fn import(u: &mut e::Ui, ed: &mut Editor) {
     u.label(
-        "Перетащите сцену .tscn или материал .tres или укажите её путь. Оригинал останется без изменений.",
+        tr("Перетащите сцену .tscn или материал .tres или укажите её путь. Оригинал останется без изменений."),
     );
     u.horizontal(|u| {
         u.add(e::TextEdit::singleline(&mut ed.work.import).desired_width(460.));
-        if u.button("Импортировать в новую сцену").clicked() {
+        if u.button(tr("Импортировать в новую сцену")).clicked() {
             match rill::godot::read(std::path::Path::new(ed.work.import.trim())) {
                 Ok((s, report)) => {
                     ed.index = ed.p.scenes.len();
@@ -397,7 +736,7 @@ fn import(u: &mut e::Ui, ed: &mut Editor) {
     });
 }
 fn diagnose(u: &mut e::Ui, ed: &mut Editor) {
-    if u.button("Проверить все сцены и файлы").clicked() {
+    if u.button(tr("Проверить все сцены и файлы")).clicked() {
         ed.work.report = ed.p.diagnostics(&ed.dir);
     }
     e::ScrollArea::vertical().max_height(120.).show(u, |u| {
@@ -405,4 +744,99 @@ fn diagnose(u: &mut e::Ui, ed: &mut Editor) {
             u.label(RichText::new(msg).monospace());
         }
     });
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn workspace_layouts_are_independent() {
+        let mut work = Workbench::default();
+        work.hide_tree = true;
+        work.swap_docks = true;
+        work.select_workspace(Workspace::Modeling);
+        assert!(work.files_pane);
+        assert_eq!(work.tab, 7);
+        assert!(!work.hide_tree);
+        assert!(!work.swap_docks);
+        work.hide_inspector = true;
+        work.select_workspace(Workspace::Scene);
+        assert!(work.hide_tree);
+        assert!(work.swap_docks);
+        assert!(!work.hide_inspector);
+        work.select_workspace(Workspace::Modeling);
+        assert!(work.hide_inspector);
+        work.reset_layout();
+        assert!(!work.hide_inspector);
+        work.reset_all_layouts();
+        work.select_workspace(Workspace::Scene);
+        assert!(!work.hide_tree);
+        assert!(!work.swap_docks);
+    }
+
+    #[test]
+    fn layout_roundtrip_and_invalid_file() {
+        let dir = std::env::temp_dir().join(format!("rill-layout-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut work = Workbench::default();
+        work.restore_layout(&dir);
+        work.persist_layout(&dir).unwrap();
+        assert!(!dir.join(".rill/layout.json").exists());
+        work.select_workspace(Workspace::Animation);
+        work.hide_inspector = true;
+        work.persist_layout(&dir).unwrap();
+
+        let mut restored = Workbench::default();
+        restored.restore_layout(&dir);
+        assert_eq!(restored.workspace, Workspace::Animation);
+        assert_eq!(restored.tab, 2);
+        assert!(restored.hide_inspector);
+
+        std::fs::write(dir.join(".rill/layout.json"), b"invalid").unwrap();
+        let mut fallback = Workbench::default();
+        fallback.restore_layout(&dir);
+        assert_eq!(fallback.workspace, Workspace::Scene);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tiled_layout_tests {
+    use super::*;
+    #[test]
+    fn pane_types_and_sizes_survive_workspace_switch() {
+        let mut work = Workbench::default();
+        work.select_workspace(Workspace::Scene);
+        assert!(work.stacked());
+        assert_eq!(work.pane_kind(true), PaneKind::Hierarchy);
+        assert_eq!(work.pane_kind(false), PaneKind::Properties);
+        work.set_pane_kind(true, PaneKind::Assets);
+        work.swap_panes();
+        work.set_stacked(false);
+        work.primary_width = 330.;
+        work.set_split_ratio(0.62);
+        work.select_workspace(Workspace::Modeling);
+        work.select_workspace(Workspace::Scene);
+        assert!(!work.stacked());
+        assert_eq!(work.pane_kind(false), PaneKind::Assets);
+        assert_eq!(work.primary_width, 330.);
+        assert!((work.split_ratio() - 0.62).abs() < 0.01);
+        work.reset_layout();
+        assert!(work.stacked());
+        assert_eq!(work.pane_kind(true), PaneKind::Hierarchy);
+    }
+}
+
+#[cfg(test)]
+mod asset_filter_tests {
+    use super::*;
+    #[test]
+    fn supported_asset_types() {
+        assert!(AssetFilter::All.matches("Scout.glb"));
+        assert!(AssetFilter::Model.matches("Scout.glb"));
+        assert!(!AssetFilter::Model.matches("texture.png"));
+        assert!(AssetFilter::Image.matches("texture.png"));
+        assert!(AssetFilter::Audio.matches("music.ogg"));
+    }
 }

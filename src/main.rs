@@ -6,7 +6,12 @@ use bevy::{
 use bevy_egui::{EguiContexts, EguiPlugin, EguiPrimaryContextPass, egui as e};
 use rill::{Node as Actor, Scene, *};
 use std::path::PathBuf;
+mod command_palette;
+mod forma_ui;
 mod launcher;
+mod locale;
+mod theme;
+use locale::tr;
 mod script_ui;
 mod ui;
 mod workbench;
@@ -63,7 +68,7 @@ impl Editor {
             zoom: 1.,
             grid: true,
             snap: true,
-            info: "Готово".into(),
+            info: tr("Готово").into(),
             search: String::new(),
 
             plan,
@@ -72,8 +77,26 @@ impl Editor {
             styled: false,
             editing: None,
         };
+        if !standalone {
+            ed.work.select_workspace(workbench::Workspace::Scene);
+            ed.work.restore_layout(&ed.dir);
+            if ed.work.workspace == workbench::Workspace::Modeling {
+                ed.plan = false;
+            }
+        }
         ed.refresh();
         ed
+    }
+    fn switch_workspace(&mut self, workspace: workbench::Workspace) {
+        if self.work.workspace == workspace {
+            return;
+        }
+        self.work.select_workspace(workspace);
+        if workspace == workbench::Workspace::Modeling {
+            self.plan = false;
+        } else if workspace == workbench::Workspace::Scene {
+            self.plan = self.scene().platform.is_some();
+        }
     }
     fn refresh(&mut self) {
         self.files = std::fs::read_dir(self.dir.join("assets"))
@@ -127,13 +150,14 @@ impl Editor {
         self.info = match self.p.save(&self.dir) {
             Ok(()) => {
                 self.saved = self.p.clone();
-                "Сохранено".into()
+                tr("Сохранено").into()
             }
             Err(s) => s,
         }
     }
 }
 fn main() -> std::result::Result<(), String> {
+    locale::init();
     let exe = std::env::current_exe().map_err(err)?;
     let home = exe.parent().unwrap();
     let mut args = std::env::args().skip(1);
@@ -149,6 +173,15 @@ fn main() -> std::result::Result<(), String> {
     };
     if !packaged {
         match cmd.as_str() {
+            "--forma" => {
+                let script = PathBuf::from(args.next().ok_or("Missing Forma script")?);
+                let name = args.next().ok_or("Missing output GLB name")?;
+                let program = args.next().unwrap_or_else(|| "forma".into());
+                Project::load(&dir)?;
+                let code = std::fs::read_to_string(script).map_err(err)?;
+                println!("{}", forma::generate(&dir, &program, &name, &code)?);
+                return Ok(());
+            }
             "--import-godot" => {
                 let out = PathBuf::from(args.next().ok_or("Missing destination")?);
                 let (s, notes) = rill::godot::read(&dir)?;
@@ -192,7 +225,7 @@ fn main() -> std::result::Result<(), String> {
             "--edit" | "--play" | "--check" | "--simulate" => {}
             _ => {
                 return Err(
-                    "rill [--new|--platform|--demo|--delay|--gate|--import-godot|--edit|--play|--check|--simulate|--export] PROJECT [OUTPUT]".into(),
+                    "rill [--new|--platform|--demo|--delay|--gate|--import-godot|--edit|--play|--check|--simulate|--export|--forma] PROJECT [OUTPUT]".into(),
                 );
             }
         }
@@ -253,7 +286,7 @@ fn main() -> std::result::Result<(), String> {
     let title = if standalone {
         p.title.clone()
     } else {
-        format!("Rill  /  {}    ·    Bevy", p.title)
+        format!("Bevy Editor · {} · Unofficial Rill edition", p.title)
     };
     App::new()
         .add_plugins((
@@ -336,7 +369,7 @@ fn maintenance(
             match ed.p.save(&ed.dir.join(".recovery")) {
                 Ok(()) => {
                     *snapshot = Some(ed.p.clone());
-                    ed.info = "Резервная копия   /   .recovery".into()
+                    ed.info = tr("Резервная копия   /   .recovery").into()
                 }
                 Err(e) => ed.info = e,
             }
@@ -393,6 +426,7 @@ fn render(
     mut old: Query<(Entity, &Item, &StableNode, &mut Transform, &mut Visibility)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
+    mut graphs: ResMut<Assets<AnimationGraph>>,
     assets: Res<AssetServer>,
     mut clear: ResMut<ClearColor>,
     music: Query<Entity, With<Music>>,
@@ -443,6 +477,21 @@ fn render(
                 entity.insert(WorldAssetRoot(
                     assets.load(GltfAssetLabel::Scene(0).from_asset(a.file.clone())),
                 ));
+                if let Some(clip) = a.model_animation
+                    && forma::animation_names(&ed.dir.join("assets").join(&a.file))
+                        .is_ok_and(|names| clip < names.len())
+                {
+                    let (graph, index) = AnimationGraph::from_clip(
+                        assets.load(GltfAssetLabel::Animation(clip).from_asset(a.file.clone())),
+                    );
+                    entity
+                        .insert(ModelAnimation {
+                            graph: graphs.add(graph),
+                            index,
+                            repeat: a.model_animation_loop,
+                        })
+                        .observe(start_model_animation);
+                }
             }
             Shape::Light => {
                 entity.insert(PointLight {
@@ -485,6 +534,33 @@ fn render(
                     ..default()
                 });
                 entity.insert((Mesh3d(mesh), MeshMaterial3d(mat)));
+            }
+        }
+    }
+}
+#[derive(Component)]
+struct ModelAnimation {
+    graph: Handle<AnimationGraph>,
+    index: AnimationNodeIndex,
+    repeat: bool,
+}
+fn start_model_animation(
+    ready: On<bevy::world_serialization::WorldInstanceReady>,
+    mut commands: Commands,
+    children: Query<&Children>,
+    animations: Query<&ModelAnimation>,
+    mut players: Query<&mut AnimationPlayer>,
+) {
+    if let Ok(animation) = animations.get(ready.entity) {
+        for child in children.iter_descendants(ready.entity) {
+            if let Ok(mut player) = players.get_mut(child) {
+                let active = player.play(animation.index);
+                if animation.repeat {
+                    active.repeat();
+                }
+                commands
+                    .entity(child)
+                    .insert(AnimationGraphHandle(animation.graph.clone()));
             }
         }
     }
@@ -539,6 +615,7 @@ fn camera(
     };
     if play
         || ed.work.add.is_some()
+        || ed.work.palette.open
         || ed.work.code
         || ed.plan
         || ed.manager
@@ -549,7 +626,11 @@ fn camera(
     if ed.grid {
         for j in -40..=40 {
             let n = j as f32;
-            let col = Color::srgba(0.56, 0.64, 0.72, if j % 5 == 0 { 0.38 } else { 0.12 });
+            let col = if j % 5 == 0 {
+                Color::srgba(0.42, 0.42, 0.43, 0.55)
+            } else {
+                Color::srgba(0.28, 0.28, 0.29, 0.32)
+            };
             g.line(Vec3::new(n, 0., -40.), Vec3::new(n, 0., 40.), col);
             g.line(Vec3::new(-40., 0., n), Vec3::new(40., 0., n), col);
         }
@@ -816,4 +897,119 @@ fn transform_modes() {
     let last = n.size;
     workbench::Mode::Scale.drag(&mut n, &original, 100., false);
     assert_eq!(n.size, last);
+}
+
+#[test]
+fn forma_panel_preview() {
+    let mut ed = Editor::new(
+        Project::template("Forma Studio", false),
+        PathBuf::new(),
+        false,
+    );
+    ed.plan = true;
+    ed.work.tab = 7;
+    preview_test::capture("Forma", |ctx| {
+        ui::draw(ctx, &mut ed);
+    });
+    assert_eq!(ed.saved, ed.p);
+}
+
+#[test]
+fn localized_editor_previews() {
+    for (code, snapshot) in [("en", "English"), ("de", "German"), ("ja", "Japanese")] {
+        locale::preview_language(code);
+        let mut ed = Editor::new(gate_example("Rill Studio"), PathBuf::new(), false);
+        ed.sel = Some(2);
+        ed.plan = true;
+        ed.work.add = Some(default());
+        preview_test::capture(snapshot, |ctx| {
+            ui::draw(ctx, &mut ed);
+        });
+    }
+    locale::preview_language("ru");
+}
+
+#[test]
+fn workspace_switches_preserve_project() {
+    use workbench::Workspace;
+    let mut ed = Editor::new(gate_example("Workspace"), PathBuf::new(), false);
+    let original = ed.p.clone();
+    for (workspace, tab) in [
+        (Workspace::Modeling, 7),
+        (Workspace::Animation, 2),
+        (Workspace::Debug, 6),
+        (Workspace::Scene, 8),
+    ] {
+        ed.work.select_workspace(workspace);
+        assert_eq!(ed.work.tab, tab);
+        assert_eq!(ed.p, original);
+    }
+    ed.work.select_workspace(Workspace::Scripting);
+    assert!(ed.work.code);
+}
+
+#[test]
+fn bevy_style_previews() {
+    use workbench::Workspace;
+    locale::preview_language("en");
+    let dir = std::env::temp_dir().join(format!("rill-preview-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    for (name, bytes) in [
+        (
+            "Folder.png",
+            include_bytes!("../icons/BevyDirectory.png").as_slice(),
+        ),
+        (
+            "File.png",
+            include_bytes!("../icons/BevyFile.png").as_slice(),
+        ),
+        (
+            "Source.png",
+            include_bytes!("../icons/BevySource.png").as_slice(),
+        ),
+    ] {
+        std::fs::write(dir.join("assets").join(name), bytes).unwrap();
+    }
+    let mut ed = Editor::new(gate_example("Bevy workspace"), dir.clone(), false);
+    ed.sel = Some(2);
+    ed.plan = true;
+    for (workspace, name) in [
+        (Workspace::Scene, "BevyScene"),
+        (Workspace::Modeling, "BevyForma"),
+        (Workspace::Animation, "BevyAnimation"),
+        (Workspace::Scripting, "BevyScript"),
+    ] {
+        ed.work.select_workspace(workspace);
+        preview_test::capture(name, |ctx| {
+            ui::draw(ctx, &mut ed);
+        });
+    }
+    assert_eq!(ed.p, ed.saved);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn command_palette_preview() {
+    locale::preview_language("en");
+    let mut ed = Editor::new(gate_example("Commands"), PathBuf::new(), false);
+    ed.plan = true;
+    ed.work.palette.toggle();
+    preview_test::capture("BevyCommands", |ctx| {
+        ui::draw(ctx, &mut ed);
+    });
+    assert_eq!(ed.p, ed.saved);
+}
+
+#[test]
+fn bevy_split_preview() {
+    locale::preview_language("en");
+    let mut ed = Editor::new(gate_example("Tiled workspace"), PathBuf::new(), false);
+    ed.sel = Some(2);
+    ed.plan = true;
+    ed.work.set_stacked(false);
+    ed.work.set_pane_kind(true, workbench::PaneKind::Assets);
+    preview_test::capture("BevySplit", |ctx| {
+        ui::draw(ctx, &mut ed);
+    });
+    assert_eq!(ed.p, ed.saved);
 }

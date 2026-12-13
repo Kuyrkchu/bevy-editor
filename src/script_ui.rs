@@ -14,22 +14,22 @@ pub fn edit(u: &mut e::Ui, ed: &mut Editor) {
         .show(u, |u| {
             u.set_min_size(u.available_size());
             let Some(i) = ed.sel else {
-                u.heading("Выберите узел в дереве сцены");
+                u.heading(tr("Выберите узел в дереве сцены"));
                 return;
             };
             let a = &mut ed.p.scenes[ed.index].actors[i];
             u.horizontal_wrapped(|u| {
                 u.strong(format!("{}  /  Rhai", a.name));
-                if u.button("Проверить").clicked() {
+                if u.button(tr("Проверить")).clicked() {
                     ed.info = scripts::check(&a.script)
                         .err()
-                        .unwrap_or_else(|| "Синтаксис проверен".into());
+                        .unwrap_or_else(|| tr("Синтаксис проверен").into());
                 }
                 if a.script.is_empty() {
                     for (title, src) in [
-                        ("Плита", scripts::PLATE),
-                        ("Пробел", scripts::INTERACT),
-                        ("Таймер", scripts::CLOCK),
+                        (tr("Плита"), scripts::PLATE),
+                        (tr("Пробел"), scripts::INTERACT),
+                        (tr("Таймер"), scripts::CLOCK),
                     ] {
                         if u.button(title).clicked() {
                             a.script = src.into();
@@ -51,9 +51,9 @@ pub fn edit(u: &mut e::Ui, ed: &mut Editor) {
                             .id_salt(a.id)
                             .desired_width(width - 32.)
                             .desired_rows((height / 16.) as usize)
-                            .hint_text(
+                            .hint_text(tr(
                                 "Выберите пример или напишите код. Пустое поле снимает скрипт.",
-                            ),
+                            )),
                     );
                 });
             u.separator();
@@ -106,14 +106,14 @@ pub fn debug(u: &mut e::Ui, r: &mut Run, p: &mut Panel) {
             });
         if u.add_enabled(
             !p.draft.trim().is_empty(),
-            e::Button::new("Применить до перезапуска"),
+            e::Button::new(tr("Применить до перезапуска")),
         )
         .clicked()
         {
             p.status = r
                 .reload_script(i, &p.draft)
                 .err()
-                .unwrap_or_else(|| "Код заменён, значения сохранены".into());
+                .unwrap_or_else(|| tr("Код заменён, значения сохранены").into());
         }
         u.label(&p.status);
     } else {
