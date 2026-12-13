@@ -1,6 +1,6 @@
 [package]
 name = "rill"
-version = "0.8.4"
+version = "0.8.5"
 edition = "2024"
 description = "Bevy Editor: independent game creation tools, scene editor and runtime powered by Bevy"
 repository = "https://github.com/Kuyrkchu/bevy-editor"

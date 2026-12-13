@@ -277,5 +277,8 @@
   "Список": "List",
   "Путь к файлу": "File path",
   "Использований": "References",
-  "Импортировано": "Imported"
+  "Импортировано": "Imported",
+  "Привязка перемещения к сетке": "Movement snapping",
+  "Свободно": "Free",
+  "Ограничение оси перемещения": "Movement axis constraint"
 }

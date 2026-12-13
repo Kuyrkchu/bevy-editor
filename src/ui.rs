@@ -677,13 +677,13 @@ fn plan(u: &mut e::Ui, ed: &mut Editor) {
                         ed.snap,
                     );
                 } else {
-                    let mut v = world + *delta;
-                    if ed.snap {
-                        v.x = (v.x * 2.).round() * 0.5;
-                        let k = if side { 1 } else { 2 };
-                        v[k] = (v[k] * 2.).round() * 0.5;
-                    }
-                    ed.p.scenes[ed.index].actors[i].pos = v;
+                    ed.p.scenes[ed.index].actors[i].pos = workbench::move_position(
+                        initial.scenes[ed.index].actors[i].pos,
+                        world + *delta,
+                        side,
+                        ed.work.move_axis,
+                        ed.snap.then_some(ed.work.snap_step),
+                    );
                 }
             }
         }
@@ -1853,12 +1853,38 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     if tool(
                         u,
                         ico!(u, "SnapGrid"),
-                        tr("Привязка к сетке 0,5 м"),
+                        tr("Привязка перемещения к сетке"),
                         ed.snap,
-                        true,
+                        ed.drag.is_none(),
                     ) {
                         ed.snap = !ed.snap;
                     }
+                    u.add_enabled_ui(ed.drag.is_none(), |u| {
+                        e::ComboBox::from_id_salt("move_snap_step")
+                            .selected_text(ed.work.snap_step.label())
+                            .width(48.)
+                            .show_ui(u, |u| {
+                                for step in workbench::SnapStep::ALL {
+                                    u.selectable_value(&mut ed.work.snap_step, step, step.label());
+                                }
+                            });
+                        if ed.work.mode == Mode::Move && !ed.work.brush {
+                            let vertical = if ed.plan && ed.scene().platform.is_some() {
+                                "Y"
+                            } else {
+                                "Z"
+                            };
+                            use workbench::MoveAxis;
+                            for (axis, label) in [
+                                (MoveAxis::Free, tr("Свободно")),
+                                (MoveAxis::Horizontal, "X"),
+                                (MoveAxis::Vertical, vertical),
+                            ] {
+                                u.selectable_value(&mut ed.work.move_axis, axis, label)
+                                    .on_hover_text(tr("Ограничение оси перемещения"));
+                            }
+                        }
+                    });
                     u.separator();
                     focus |= tool(
                         u,
