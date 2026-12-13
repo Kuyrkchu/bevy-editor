@@ -3,6 +3,7 @@ pub mod asset_info;
 mod authoring;
 pub mod forma;
 pub mod godot;
+pub mod graphics_config;
 pub mod logic_graph;
 pub mod particle_config;
 pub mod physics_config;
@@ -463,6 +464,11 @@ impl Project {
         }
         fs::create_dir(out).map_err(err)?;
         self.save(out)?;
+        let graphics = src.join(graphics_config::DEFAULTS_FILE);
+        if graphics.is_file() {
+            let settings = graphics_config::load(&graphics)?;
+            graphics_config::save(&out.join(graphics_config::DEFAULTS_FILE), &settings)?;
+        }
         for file in files {
             fs::copy(src.join("assets").join(file), out.join("assets").join(file)).map_err(err)?;
         }
