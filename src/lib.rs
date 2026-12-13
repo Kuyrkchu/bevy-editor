@@ -273,6 +273,11 @@ pub fn asset(name: &str) -> bool {
             .all(|c| c.is_alphanumeric() || "_.- ".contains(c))
         && matches!(name.rsplit('.').next(), Some("png" | "glb" | "ogg"))
 }
+struct ExportInputs {
+    files: std::collections::BTreeSet<String>,
+    graphics: Option<graphics_config::Settings>,
+}
+
 impl Project {
     pub fn template(title: &str, demo: bool) -> Self {
         let mut s = Scene::blank(if demo { "Courtyard" } else { "Scene" });
@@ -446,7 +451,7 @@ impl Project {
             })
             .map_err(err)
     }
-    pub fn export(&self, src: &Path, out: &Path, exe: &Path) -> Result<PathBuf> {
+    fn export_inputs(&self, src: &Path) -> Result<ExportInputs> {
         self.validate()?;
         self.check_scripts()?;
         let mut files = std::collections::BTreeSet::new();
@@ -466,18 +471,39 @@ impl Project {
                 {
                     return Err(format!("Missing asset {file}"));
                 }
-                files.insert(file);
+                files.insert(file.clone());
             }
         }
+        let graphics_path = src.join(graphics_config::DEFAULTS_FILE);
+        let graphics = if graphics_path.is_file() {
+            Some(
+                graphics_config::load(&graphics_path)
+                    .map_err(|why| format!("Invalid {}: {why}", graphics_config::DEFAULTS_FILE))?,
+            )
+        } else {
+            None
+        };
+        Ok(ExportInputs { files, graphics })
+    }
+
+    /// Check the same project dependencies required by standalone export.
+    pub fn check_export_inputs(&self, src: &Path) -> Result<()> {
+        self.export_inputs(src).map(|_| ())
+    }
+
+    pub fn export(&self, src: &Path, out: &Path, exe: &Path) -> Result<PathBuf> {
+        let inputs = self.export_inputs(src)?;
         fs::create_dir(out).map_err(err)?;
         self.save(out)?;
-        let graphics = src.join(graphics_config::DEFAULTS_FILE);
-        if graphics.is_file() {
-            let settings = graphics_config::load(&graphics)?;
+        if let Some(settings) = inputs.graphics {
             graphics_config::save(&out.join(graphics_config::DEFAULTS_FILE), &settings)?;
         }
-        for file in files {
-            fs::copy(src.join("assets").join(file), out.join("assets").join(file)).map_err(err)?;
+        for file in inputs.files {
+            fs::copy(
+                src.join("assets").join(&file),
+                out.join("assets").join(&file),
+            )
+            .map_err(err)?;
         }
         let dest = out.join(format!("Game{}", std::env::consts::EXE_SUFFIX));
         fs::copy(exe, &dest).map_err(err)?;

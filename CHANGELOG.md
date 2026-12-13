@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Report missing assets or invalid graphics defaults during project checks, before standalone export creates an output folder.
+
 ## 0.11.3 desktop preview
 
 - New launcher panorama, navigation rail, recent timestamps and project search shortcut.
