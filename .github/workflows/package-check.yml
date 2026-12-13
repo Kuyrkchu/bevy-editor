@@ -1,0 +1,70 @@
+name: Installed desktop packages
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published desktop tag
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Debian
+            image: debian:13
+            pattern: '*.deb'
+          - system: Fedora
+            image: fedora:latest
+            pattern: '*.rpm'
+          - system: Arch
+            image: archlinux:base
+            pattern: '*.pkg.tar.zst'
+          - system: Nix
+            image: nixos/nix:latest
+            pattern: '*-Nix-x86_64.tar.gz'
+    name: Install on ${{ matrix.system }}
+    steps:
+      - name: Fetch and verify published asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          PATTERN: ${{ matrix.pattern }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$PATTERN" -p SHA256SUMS.txt
+          sha256sum --check --ignore-missing SHA256SUMS.txt
+      - name: Install and exercise the editor without a display
+        env:
+          DIST: ${{ matrix.system }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          docker run --rm -i -v "$PWD:/packages:ro" -e DIST --entrypoint /bin/sh "$IMAGE" -es <<'SH'
+          cd /tmp
+          case "$DIST" in
+            Debian)
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /packages/*.deb
+              ;;
+            Fedora)
+              dnf install -y --setopt=install_weak_deps=False /packages/*.rpm
+              ;;
+            Arch)
+              pacman -Syu --noconfirm
+              pacman -U --noconfirm /packages/*.pkg.tar.zst
+              ;;
+            Nix)
+              tar -xzf /packages/*.tar.gz
+              cd Bevy-Editor-*-Nix-x86_64
+              nix-build -I nixpkgs=https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.xz ./default.nix
+              export PATH="$PWD/result/bin:$PATH"
+              ;;
+          esac
+          bevy-editor --new /tmp/Blank
+          bevy-editor --check /tmp/Blank
+          SH
