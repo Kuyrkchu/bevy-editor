@@ -49,6 +49,7 @@ pub struct Workbench {
     pub animate: bool,
     pub import: String,
     pub report: Vec<String>,
+    pub forma: crate::forma_ui::Panel,
 }
 impl Editor {
     pub fn preview(&self) -> Option<Scene> {
@@ -94,6 +95,7 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
             "Ввод",
             "Импорт Godot",
             "Проверка",
+            "Forma",
         ]
         .iter()
         .enumerate()
@@ -123,6 +125,7 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
         3 => signals(u, ed),
         4 => input(u, ed),
         5 => import(u, ed),
+        7 => crate::forma_ui::draw(u, ed),
         _ => diagnose(u, ed),
     }
 }

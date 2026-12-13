@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+- Add an optional Forma 0.4.6 command-line bridge and editor dock for generating GLB assets from Forma-Pipe.
+- Read embedded GLB animation names and play a selected clip using Bevy animation graphs in editor and game.
+- Add a reproducible Scout robot example and offline import workflow; blank projects remain the default.
+
+
 ## 0.6.0
 
 - Add a searchable node catalog with per-project favorites, history, keyboard navigation and a compact layout.

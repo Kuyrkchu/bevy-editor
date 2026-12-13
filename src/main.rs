@@ -6,6 +6,7 @@ use bevy::{
 use bevy_egui::{EguiContexts, EguiPlugin, EguiPrimaryContextPass, egui as e};
 use rill::{Node as Actor, Scene, *};
 use std::path::PathBuf;
+mod forma_ui;
 mod launcher;
 mod script_ui;
 mod ui;
@@ -149,6 +150,15 @@ fn main() -> std::result::Result<(), String> {
     };
     if !packaged {
         match cmd.as_str() {
+            "--forma" => {
+                let script = PathBuf::from(args.next().ok_or("Missing Forma script")?);
+                let name = args.next().ok_or("Missing output GLB name")?;
+                let program = args.next().unwrap_or_else(|| "forma".into());
+                Project::load(&dir)?;
+                let code = std::fs::read_to_string(script).map_err(err)?;
+                println!("{}", forma::generate(&dir, &program, &name, &code)?);
+                return Ok(());
+            }
             "--import-godot" => {
                 let out = PathBuf::from(args.next().ok_or("Missing destination")?);
                 let (s, notes) = rill::godot::read(&dir)?;
@@ -192,7 +202,7 @@ fn main() -> std::result::Result<(), String> {
             "--edit" | "--play" | "--check" | "--simulate" => {}
             _ => {
                 return Err(
-                    "rill [--new|--platform|--demo|--delay|--gate|--import-godot|--edit|--play|--check|--simulate|--export] PROJECT [OUTPUT]".into(),
+                    "rill [--new|--platform|--demo|--delay|--gate|--import-godot|--edit|--play|--check|--simulate|--export|--forma] PROJECT [OUTPUT]".into(),
                 );
             }
         }
@@ -393,6 +403,7 @@ fn render(
     mut old: Query<(Entity, &Item, &StableNode, &mut Transform, &mut Visibility)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
+    mut graphs: ResMut<Assets<AnimationGraph>>,
     assets: Res<AssetServer>,
     mut clear: ResMut<ClearColor>,
     music: Query<Entity, With<Music>>,
@@ -443,6 +454,21 @@ fn render(
                 entity.insert(WorldAssetRoot(
                     assets.load(GltfAssetLabel::Scene(0).from_asset(a.file.clone())),
                 ));
+                if let Some(clip) = a.model_animation
+                    && forma::animation_names(&ed.dir.join("assets").join(&a.file))
+                        .is_ok_and(|names| clip < names.len())
+                {
+                    let (graph, index) = AnimationGraph::from_clip(
+                        assets.load(GltfAssetLabel::Animation(clip).from_asset(a.file.clone())),
+                    );
+                    entity
+                        .insert(ModelAnimation {
+                            graph: graphs.add(graph),
+                            index,
+                            repeat: a.model_animation_loop,
+                        })
+                        .observe(start_model_animation);
+                }
             }
             Shape::Light => {
                 entity.insert(PointLight {
@@ -485,6 +511,33 @@ fn render(
                     ..default()
                 });
                 entity.insert((Mesh3d(mesh), MeshMaterial3d(mat)));
+            }
+        }
+    }
+}
+#[derive(Component)]
+struct ModelAnimation {
+    graph: Handle<AnimationGraph>,
+    index: AnimationNodeIndex,
+    repeat: bool,
+}
+fn start_model_animation(
+    ready: On<bevy::world_serialization::WorldInstanceReady>,
+    mut commands: Commands,
+    children: Query<&Children>,
+    animations: Query<&ModelAnimation>,
+    mut players: Query<&mut AnimationPlayer>,
+) {
+    if let Ok(animation) = animations.get(ready.entity) {
+        for child in children.iter_descendants(ready.entity) {
+            if let Ok(mut player) = players.get_mut(child) {
+                let active = player.play(animation.index);
+                if animation.repeat {
+                    active.repeat();
+                }
+                commands
+                    .entity(child)
+                    .insert(AnimationGraphHandle(animation.graph.clone()));
             }
         }
     }

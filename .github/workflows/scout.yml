@@ -1,0 +1,52 @@
+name: Scout asset
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - tools/make-scout.py
+      - .github/workflows/scout.yml
+permissions:
+  contents: read
+jobs:
+  scout:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy scipy
+      - name: Fetch pinned Forma 0.4.6
+        run: |
+          curl -fL --retry 3 https://github.com/wrong-nebula/sculta/releases/download/v0.4.6/forma-linux-x86_64-musl.tar.gz -o forma.tar.gz
+          echo '28716daf052b2cbb61773b75af420fb7f5ccf04e3617fb230baa583d2966fcd4  forma.tar.gz' | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/forma"
+          tar -xzf forma.tar.gz -C "${RUNNER_TEMP}/forma"
+          exe="$(find "${RUNNER_TEMP}/forma" -type f -name forma -print -quit)"
+          test -n "$exe"
+          chmod +x "$exe"
+          echo "FORMA_EXE=$exe" >> "$GITHUB_ENV"
+      - name: Generate the sample
+        run: python tools/make-scout.py --forma "$FORMA_EXE" --out Scout_animated.glb
+      - name: Validate GLB structure and animation clips
+        run: |
+          python - <<'PY'
+          import json, struct
+          from pathlib import Path
+          b = Path("Scout_animated.glb").read_bytes()
+          magic, version, length, n, typ = struct.unpack_from("<5I", b)
+          assert (magic, version, length, typ) == (0x46546c67, 2, len(b), 0x4e4f534a)
+          j = json.loads(b[20:20+n])
+          assert len(j["skins"][0]["joints"]) == 16
+          assert [x["name"] for x in j["animations"]] == ["Idle", "Walk", "Run", "Jump", "Wave"]
+          for a in j["animations"]:
+              assert a["channels"]
+              for c in a["channels"]:
+                  assert c["sampler"] < len(a["samplers"])
+                  assert c["target"]["node"] < len(j["nodes"])
+          print("Scout GLB: 16 joints and 5 nonempty clips")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rill-Scout
+          path: Scout_animated.glb

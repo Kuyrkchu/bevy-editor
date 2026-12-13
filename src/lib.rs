@@ -1,5 +1,6 @@
 //! Portable project data and deterministic fixed-step game logic.
 mod authoring;
+pub mod forma;
 pub mod godot;
 pub mod platform;
 pub mod scripts;
@@ -61,6 +62,10 @@ pub struct Node {
     pub yaw: f32,
     pub tint: [u8; 3],
     pub file: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_animation: Option<usize>,
+    #[serde(default = "enabled")]
+    pub model_animation_loop: bool,
     pub speed: f32,
     pub spin: f32,
     pub travel: Vec3,
@@ -95,6 +100,8 @@ impl Node {
             yaw: 0.,
             tint: [160, 182, 214],
             file: String::new(),
+            model_animation: None,
+            model_animation_loop: true,
             speed: 5.,
             spin: 0.,
             travel: Vec3::ZERO,
