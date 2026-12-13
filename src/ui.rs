@@ -1087,8 +1087,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         } else {
             e::Panel::left("tree")
         };
-        pane
-            .default_size(224.)
+        pane.default_size(224.)
             .resizable(true)
             .frame(dock(PANEL))
             .show(&mut root, |u| {
@@ -1097,206 +1096,217 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                         (false, tr("Сцена"), ico!(u, "PackedScene")),
                         (true, tr("Файловая система"), ico!(u, "Filesystem")),
                     ] {
-                        if u.add(e::Button::image_and_text(pic, label).selected(ed.work.files_pane == files)).clicked() {
+                        if u.add(
+                            e::Button::image_and_text(pic, label)
+                                .selected(ed.work.files_pane == files),
+                        )
+                        .clicked()
+                        {
                             ed.work.files_pane = files;
                         }
                     }
                 });
                 u.separator();
                 if !ed.work.files_pane {
-                u.horizontal(|u| {
-                    u.add(ico!(u, "PackedScene"));
-                    u.strong(tr("Сцена"));
-                    if u.add(e::Button::image(ico!(u, "Add")))
-                        .on_hover_text(tr("Добавить дочерний узел   Ctrl+A"))
-                        .clicked()
+                    u.horizontal(|u| {
+                        u.add(ico!(u, "PackedScene"));
+                        u.strong(tr("Сцена"));
+                        if u.add(e::Button::image(ico!(u, "Add")))
+                            .on_hover_text(tr("Добавить дочерний узел   Ctrl+A"))
+                            .clicked()
+                        {
+                            ed.work.add = Some(picker::Picker::open(&ed.dir));
+                        }
+                        if tool(
+                            u,
+                            ico!(u, "Signals"),
+                            tr("Сигналы выбранного узла"),
+                            ed.work.tab == 3 && !ed.work.code,
+                            true,
+                        ) {
+                            ed.work.code = false;
+                            ed.work.tab = 3;
+                            ed.work.hide_bottom = false;
+                        }
+                    });
+                    u.separator();
+                    u.add(e::TextEdit::singleline(&mut ed.search).hint_text(tr("Фильтр по имени")));
+                    if u.add(
+                        e::Button::image_and_text(ico!(u, "Node"), &ed.scene().name)
+                            .selected(ed.sel.is_none()),
+                    )
+                    .clicked()
                     {
-                        ed.work.add = Some(picker::Picker::open(&ed.dir));
+                        ed.sel = None
                     }
-                    if tool(
-                        u,
-                        ico!(u, "Signals"),
-                        tr("Сигналы выбранного узла"),
-                        ed.work.tab == 3 && !ed.work.code,
-                        true,
-                    ) {
-                        ed.work.code = false;
-                        ed.work.tab = 3;
-                        ed.work.hide_bottom = false;
+                    let s = &ed.p.scenes[ed.index];
+                    let mut visibility = None;
+                    let mut order = vec![vec![]; s.actors.len() + 1];
+                    for (i, a) in s.actors.iter().enumerate() {
+                        order[a.parent.map_or(0, |p| p + 1)].push(i)
                     }
-                });
-                u.separator();
-                u.add(e::TextEdit::singleline(&mut ed.search).hint_text(tr("Фильтр по имени")));
-                if u.add(
-                    e::Button::image_and_text(ico!(u, "Node"), &ed.scene().name)
-                        .selected(ed.sel.is_none()),
-                )
-                .clicked()
-                {
-                    ed.sel = None
-                }
-                let s = &ed.p.scenes[ed.index];
-                let mut visibility = None;
-                let mut order = vec![vec![]; s.actors.len() + 1];
-                for (i, a) in s.actors.iter().enumerate() {
-                    order[a.parent.map_or(0, |p| p + 1)].push(i)
-                }
-                let mut stack: Vec<_> = order[0].iter().rev().map(|&i| (i, 0)).collect();
-                e::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .max_height((u.available_height() * 0.57).max(60.))
-                    .id_salt("tree")
-                    .show(u, |u| {
-                        while let Some((i, depth)) = stack.pop() {
-                            let id = s.actors[i].id;
-                            let folded = ed.work.collapsed.contains(&id);
-                            if !folded || !ed.search.is_empty() {
-                                stack.extend(order[i + 1].iter().rev().map(|&j| (j, depth + 1)));
-                            }
-                            let a = &s.actors[i];
-                            if !a.name.to_lowercase().contains(&ed.search.to_lowercase()) {
-                                continue;
-                            }
-                            let mut visible = a.visible;
-                            u.push_id(id, |u| {
-                                u.horizontal(|u| {
-                                    u.add_space((depth.min(6) * 10) as f32);
-                                    if !order[i + 1].is_empty()
-                                        && u.add(
-                                            e::Button::image(if folded {
-                                                ico!(u, "GuiTreeArrowRight")
-                                            } else {
-                                                ico!(u, "GuiTreeArrowDown")
-                                            })
-                                            .frame(false),
-                                        )
-                                        .clicked()
-                                    {
-                                        if folded {
-                                            ed.work.collapsed.remove(&id);
-                                        } else {
-                                            ed.work.collapsed.insert(id);
-                                        }
-                                    }
-                                    let pic =
-                                        picker::picture(u, a.shape, a.role, s.platform.is_some());
-                                    let r = u.add(
-                                        e::Button::image_and_text(pic, &a.name)
-                                            .selected(ed.sel == Some(i))
-                                            .frame_when_inactive(ed.sel == Some(i)),
-                                    );
-                                    if r.clicked() {
-                                        ed.sel = Some(i)
-                                    }
-                                    if r.double_clicked() {
-                                        ed.target = s.world(i)
-                                    }
-                                    u.with_layout(
-                                        e::Layout::right_to_left(e::Align::Center),
-                                        |u| {
-                                            if u.add(
-                                                e::Button::image(if visible {
-                                                    ico!(u, "GuiVisibilityVisible")
+                    let mut stack: Vec<_> = order[0].iter().rev().map(|&i| (i, 0)).collect();
+                    e::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .max_height((u.available_height() * 0.57).max(60.))
+                        .id_salt("tree")
+                        .show(u, |u| {
+                            while let Some((i, depth)) = stack.pop() {
+                                let id = s.actors[i].id;
+                                let folded = ed.work.collapsed.contains(&id);
+                                if !folded || !ed.search.is_empty() {
+                                    stack
+                                        .extend(order[i + 1].iter().rev().map(|&j| (j, depth + 1)));
+                                }
+                                let a = &s.actors[i];
+                                if !a.name.to_lowercase().contains(&ed.search.to_lowercase()) {
+                                    continue;
+                                }
+                                let mut visible = a.visible;
+                                u.push_id(id, |u| {
+                                    u.horizontal(|u| {
+                                        u.add_space((depth.min(6) * 10) as f32);
+                                        if !order[i + 1].is_empty()
+                                            && u.add(
+                                                e::Button::image(if folded {
+                                                    ico!(u, "GuiTreeArrowRight")
                                                 } else {
-                                                    ico!(u, "GuiVisibilityHidden")
+                                                    ico!(u, "GuiTreeArrowDown")
                                                 })
                                                 .frame(false),
                                             )
-                                            .on_hover_text(tr("Активность узла в проекте"))
                                             .clicked()
-                                            {
-                                                visible = !visible;
+                                        {
+                                            if folded {
+                                                ed.work.collapsed.remove(&id);
+                                            } else {
+                                                ed.work.collapsed.insert(id);
                                             }
-                                            if !a.script.is_empty()
-                                                && u.add(
-                                                    e::Button::image(ico!(u, "Script"))
-                                                        .frame(false),
+                                        }
+                                        let pic = picker::picture(
+                                            u,
+                                            a.shape,
+                                            a.role,
+                                            s.platform.is_some(),
+                                        );
+                                        let r = u.add(
+                                            e::Button::image_and_text(pic, &a.name)
+                                                .selected(ed.sel == Some(i))
+                                                .frame_when_inactive(ed.sel == Some(i)),
+                                        );
+                                        if r.clicked() {
+                                            ed.sel = Some(i)
+                                        }
+                                        if r.double_clicked() {
+                                            ed.target = s.world(i)
+                                        }
+                                        u.with_layout(
+                                            e::Layout::right_to_left(e::Align::Center),
+                                            |u| {
+                                                if u.add(
+                                                    e::Button::image(if visible {
+                                                        ico!(u, "GuiVisibilityVisible")
+                                                    } else {
+                                                        ico!(u, "GuiVisibilityHidden")
+                                                    })
+                                                    .frame(false),
                                                 )
+                                                .on_hover_text(tr("Активность узла в проекте"))
                                                 .clicked()
-                                            {
-                                                ed.sel = Some(i);
-                                                ed.work.code = true;
-                                            }
-                                        },
-                                    );
-                                })
-                            });
-                            if visible != a.visible {
-                                visibility = Some((i, visible));
+                                                {
+                                                    visible = !visible;
+                                                }
+                                                if !a.script.is_empty()
+                                                    && u.add(
+                                                        e::Button::image(ico!(u, "Script"))
+                                                            .frame(false),
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    ed.sel = Some(i);
+                                                    ed.work.code = true;
+                                                }
+                                            },
+                                        );
+                                    })
+                                });
+                                if visible != a.visible {
+                                    visibility = Some((i, visible));
+                                }
                             }
+                        });
+                    if let Some((i, v)) = visibility {
+                        ed.p.scenes[ed.index].actors[i].visible = v;
+                    }
+                } else {
+                    u.horizontal(|u| {
+                        u.add(ico!(u, "Filesystem"));
+                        u.strong(tr("Файловая система"));
+                        if tool(
+                            u,
+                            ico!(u, "Reload"),
+                            tr("Обновить список файлов"),
+                            false,
+                            true,
+                        ) {
+                            ed.refresh();
                         }
                     });
-                if let Some((i, v)) = visibility {
-                    ed.p.scenes[ed.index].actors[i].visible = v;
-                }
-                } else {
-                u.horizontal(|u| {
-                    u.add(ico!(u, "Filesystem"));
-                    u.strong(tr("Файловая система"));
-                    if tool(
-                        u,
-                        ico!(u, "Reload"),
-                        tr("Обновить список файлов"),
-                        false,
-                        true,
-                    ) {
-                        ed.refresh();
-                    }
-                });
-                u.add(
-                    e::TextEdit::singleline(&mut ed.work.file_filter).hint_text(tr("Поиск файлов")),
-                );
-                u.horizontal(|u| {
-                    u.add(ico!(u, "Folder"));
-                    u.label("res://assets/");
-                });
-                e::ScrollArea::vertical().id_salt("files").show(u, |u| {
-                    let query = ed.work.file_filter.to_lowercase();
-                    for f in ed
-                        .files
-                        .iter()
-                        .filter(|f| f.to_lowercase().contains(&query))
-                    {
-                        if u.add(
-                            e::Button::image_and_text(
-                                if f.ends_with(".png") {
-                                    ico!(u, "Sprite2D")
-                                } else if f.ends_with(".glb") {
-                                    ico!(u, "MeshInstance3D")
-                                } else {
-                                    ico!(u, "File")
-                                },
-                                f,
-                            )
-                            .frame(false),
-                        )
-                        .on_hover_text(tr("Добавить на сцену или выбрать музыку"))
-                        .clicked()
+                    u.add(
+                        e::TextEdit::singleline(&mut ed.work.file_filter)
+                            .hint_text(tr("Поиск файлов")),
+                    );
+                    u.horizontal(|u| {
+                        u.add(ico!(u, "Folder"));
+                        u.label("res://assets/");
+                    });
+                    e::ScrollArea::vertical().id_salt("files").show(u, |u| {
+                        let query = ed.work.file_filter.to_lowercase();
+                        for f in ed
+                            .files
+                            .iter()
+                            .filter(|f| f.to_lowercase().contains(&query))
                         {
-                            let scene = &mut ed.p.scenes[ed.index];
-                            if f.ends_with(".ogg") {
-                                scene.music = f.clone();
-                            } else if scene.actors.len() < 4096
-                                && (f.ends_with(".glb") || f.ends_with(".png"))
+                            if u.add(
+                                e::Button::image_and_text(
+                                    if f.ends_with(".png") {
+                                        ico!(u, "Sprite2D")
+                                    } else if f.ends_with(".glb") {
+                                        ico!(u, "MeshInstance3D")
+                                    } else {
+                                        ico!(u, "File")
+                                    },
+                                    f,
+                                )
+                                .frame(false),
+                            )
+                            .on_hover_text(tr("Добавить на сцену или выбрать музыку"))
+                            .clicked()
                             {
-                                let mut n = Actor::new(if f.ends_with(".glb") {
-                                    Shape::Model
-                                } else {
-                                    Shape::Sprite
-                                });
-                                n.name = f.clone();
-                                n.file = f.clone();
-                                n.pos += ed.target;
-                                n.tint = [255; 3];
-                                ed.sel = Some(scene.actors.len());
-                                scene.actors.push(n);
+                                let scene = &mut ed.p.scenes[ed.index];
+                                if f.ends_with(".ogg") {
+                                    scene.music = f.clone();
+                                } else if scene.actors.len() < 4096
+                                    && (f.ends_with(".glb") || f.ends_with(".png"))
+                                {
+                                    let mut n = Actor::new(if f.ends_with(".glb") {
+                                        Shape::Model
+                                    } else {
+                                        Shape::Sprite
+                                    });
+                                    n.name = f.clone();
+                                    n.file = f.clone();
+                                    n.pos += ed.target;
+                                    n.tint = [255; 3];
+                                    ed.sel = Some(scene.actors.len());
+                                    scene.actors.push(n);
+                                }
                             }
                         }
-                    }
-                    if ed.files.is_empty() {
-                        u.colored_label(DIM, tr("Папка ресурсов пуста"));
-                    }
-                });
+                        if ed.files.is_empty() {
+                            u.colored_label(DIM, tr("Папка ресурсов пуста"));
+                        }
+                    });
                 }
             });
     }
@@ -1309,8 +1319,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         } else {
             e::Panel::right("inspect")
         };
-        pane
-            .default_size(290.)
+        pane.default_size(290.)
             .size_range(275.0..=425.)
             .resizable(true)
             .frame(dock(PANEL))

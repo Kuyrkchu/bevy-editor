@@ -462,7 +462,8 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
                 };
                 if u.add_sized(
                     [194., 42.],
-                    e::Button::new(R::new(label).strong().color(theme::TEXT).size(16.)).fill(ACCENT),
+                    e::Button::new(R::new(label).strong().color(theme::TEXT).size(16.))
+                        .fill(ACCENT),
                 )
                 .clicked()
                 {

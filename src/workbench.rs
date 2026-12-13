@@ -131,8 +131,12 @@ pub fn workspaces(u: &mut e::Ui, ed: &mut Editor) {
             (Workspace::Scripting, tr("Скрипт"), 3),
             (Workspace::Debug, tr("Отладка"), 6),
         ] {
-            if u.add(e::Button::image_and_text(ui::tab_icon(u, icon), label)
-                .selected(ed.work.workspace == workspace)).clicked() {
+            if u.add(
+                e::Button::image_and_text(ui::tab_icon(u, icon), label)
+                    .selected(ed.work.workspace == workspace),
+            )
+            .clicked()
+            {
                 ed.work.select_workspace(workspace);
                 if workspace == Workspace::Modeling {
                     ed.plan = false;
