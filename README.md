@@ -1,4 +1,4 @@
-# Bevy Editor 0.10.0 — Independent edition
+# Bevy Editor 0.10.1 — Independent edition
 
 ![Bevy engine attribution](icons/Bevy.png) **Independent game creation tools powered by Bevy.** This community project was formerly named Rill Engine. It is not the official Bevy Editor or an endorsed Bevy Foundation product.
 
@@ -10,6 +10,12 @@
 ## Unified project
 
 Rill Engine and the earlier Rill Bevy Engine development track share this repository, executable and project format. The scene hierarchy duplication changes from PR #1 are included in this branch, alongside the 0.7 Forma and GLB animation features, localization and the 0.8 Bevy-inspired editor. Bevy 0.20.1 remains the engine dependency; this is not a separate Bevy fork. See [architecture and integration](docs/Architecture.md).
+
+## What's new in 0.10.1
+
+- Hanabi 0.20 GPU particle emitters, three presets, editable rate, lifetime, color, size, speed, radius and acceleration.
+- Particle settings are saved with nodes, with a bounded per-effect capacity and a 64-emitter runtime limit.
+- Dependency resolution and locked Windows/Linux CI must pass before release.
 
 ## What's new in 0.10.0
 

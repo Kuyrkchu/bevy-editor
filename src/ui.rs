@@ -68,6 +68,7 @@ pub(crate) fn tab_icon(u: &e::Ui, i: usize) -> e::Image<'static> {
         12 => ico!(u, "Script"),
         13 => ico!(u, "AnimationPlayer"),
         14 => ico!(u, "BoxMesh"),
+        15 => ico!(u, "AnimationPlayer"),
         _ => ico!(u, "StatusSuccess"),
     }
 }

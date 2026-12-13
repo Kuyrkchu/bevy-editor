@@ -381,7 +381,7 @@ impl Workbench {
             swap_docks: self.swap_docks,
             files_pane: self.files_pane,
             hide_bottom: self.hide_bottom,
-            tab: self.tab.min(14),
+            tab: self.tab.min(15),
         }
     }
 
@@ -400,7 +400,7 @@ impl Workbench {
         self.swap_docks = layout.swap_docks;
         self.files_pane = layout.files_pane;
         self.hide_bottom = layout.hide_bottom;
-        self.tab = layout.tab.min(14);
+        self.tab = layout.tab.min(15);
     }
 
     fn snapshot(&self) -> LayoutFile {
@@ -518,6 +518,7 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
             tr("Граф логики"),
             tr("Граф анимаций"),
             tr("Физика 3D"),
+            tr("Частицы"),
         ]
         .iter()
         .enumerate()
@@ -555,6 +556,7 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
         12 => crate::graph_ui::logic(u, ed),
         13 => crate::graph_ui::animation(u, ed),
         14 => crate::physics_ui::draw(u, ed),
+        15 => crate::particle_ui::draw(u, ed),
         _ => diagnose(u, ed),
     }
 }

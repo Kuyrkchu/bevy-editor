@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1
+
+- Add optional Hanabi GPU particle emitters, editable settings and presets, and simulation clock control.
+- Add physics/particle UI capture tests and persistent settings tests.
+
 ## 0.10.0
 
 - Add optional Avian 3D rigid bodies, primitive colliders, physical surface settings and a physics tool panel.

@@ -324,5 +324,12 @@
   "Упругость": "Restitution",
   "Масштаб гравитации": "Gravity scale",
   "Физика доступна для подходящих корневых 3D-примитивов.": "Physics is available for eligible root 3D primitives.",
-  "F5: симуляция. Остановка возвращает исходную сцену.": "F5: simulate. Stop restores the original scene."
+  "F5: симуляция. Остановка возвращает исходную сцену.": "F5: simulate. Stop restores the original scene.",
+  "Частицы": "Particles",
+  "Эмиттер частиц": "Particle emitter",
+  "Частиц в секунду": "Particles / second",
+  "Время жизни": "Lifetime",
+  "Ускорение Y": "Y acceleration",
+  "Ёмкость": "Capacity",
+  "F5: просмотр частиц. До 64 эмиттеров в сцене.": "F5: preview particles. Up to 64 emitters per scene."
 }

@@ -102,6 +102,9 @@ pub fn components(u: &mut e::Ui, ed: &mut Editor) {
     u.strong(format!("{} · {}", tr("Компоненты сцены"), node.name));
     u.monospace(node.id.to_string());
     u.weak(tr("Снимок компонентов только для чтения."));
+    if node.particles.is_some() {
+        u.label("Hanabi · configured particle emitter");
+    }
     if let Some(snapshot) = ed.work.ecs.as_ref().filter(|s| s.id == node.id) {
         u.label(format!("Entity {}", snapshot.entity));
         u.collapsing("Transform", |u| {

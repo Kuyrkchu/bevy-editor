@@ -1,11 +1,12 @@
 [package]
 name = "rill"
-version = "0.10.0"
+version = "0.10.1"
 edition = "2024"
 description = "Bevy Editor: independent game creation tools, scene editor and runtime powered by Bevy"
 repository = "https://github.com/Kuyrkchu/bevy-editor"
 
 [dependencies]
+bevy_hanabi = { version = "=0.20.0", default-features = false, features = ["3d"] }
 avian3d = { version = "=0.8.0", default-features = false, features = ["3d", "parry-f32"] }
 rhai = { version = "=1.27.0", features = ["sync", "no_module", "no_function", "no_time", "no_custom_syntax"] }
 uuid = { version = "=1.29.3", features = ["v4", "serde"] }
