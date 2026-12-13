@@ -97,6 +97,7 @@ pub struct Workbench {
     layouts: [Option<PaneLayout>; 5],
     saved_layout: Option<LayoutFile>,
     pub workspace: Workspace,
+    pub palette: crate::command_palette::Palette,
     pub hide_tree: bool,
     pub hide_inspector: bool,
     pub swap_docks: bool,

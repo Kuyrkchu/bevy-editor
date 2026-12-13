@@ -20,7 +20,8 @@ jobs:
           mkdir -p docs/screenshots
           RILL_PREVIEW="$PWD/docs/screenshots" cargo +stable test --locked --bin rill bevy_style_previews
           RILL_PREVIEW="$PWD/docs/screenshots" cargo +stable test --locked --bin rill launcher
-          for name in BevyScene BevyForma BevyAnimation BevyScript; do
+          RILL_PREVIEW="$PWD/docs/screenshots" cargo +stable test --locked --bin rill command_palette_preview
+          for name in BevyScene BevyForma BevyAnimation BevyScript BevyCommands; do
             test -s "docs/screenshots/$name.png"
           done
       - uses: actions/upload-artifact@v4
@@ -36,7 +37,7 @@ jobs:
           text = p.read_text()
           a = "<!-- RILL_SCREENSHOTS_BEGIN -->"
           b = "<!-- RILL_SCREENSHOTS_END -->"
-          images = "\n\n".join(f"![{name} editor](docs/screenshots/{name}.png)" for name in ("BevyScene", "BevyForma", "BevyAnimation", "BevyScript"))
+          images = "\n\n".join(f"![{name} editor](docs/screenshots/{name}.png)" for name in ("BevyScene", "BevyForma", "BevyAnimation", "BevyScript", "BevyCommands"))
           start = text.index(a) + len(a)
           end = text.index(b)
           p.write_text(text[:start] + "\n" + images + "\n" + text[end:])

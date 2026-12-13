@@ -256,5 +256,8 @@
   "Моделирование": "Modeling",
   "Отладка": "Debug",
   "Скрыть нижнюю панель": "Collapse bottom panel",
-  "Сбросить все рабочие пространства": "Reset all workspaces"
+  "Сбросить все рабочие пространства": "Reset all workspaces",
+  "Команды": "Commands",
+  "Палитра команд": "Command Palette",
+  "Поиск команды": "Search commands"
 }

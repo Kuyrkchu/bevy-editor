@@ -723,7 +723,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             .layer_id(e::LayerId::background())
             .max_rect(ctx.content_rect()),
     );
-    let editing_nodes = ed.work.add.is_some();
+    let editing_nodes = ed.work.add.is_some() || ed.work.palette.open;
     let key =
         |k| !editing_nodes && !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(k));
     use e::Key;
@@ -871,6 +871,23 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         return false;
     }
     let ctrl = ctx.input(|i| i.modifiers.command);
+    use command_palette::Action;
+    if !ed.manager && ed.work.add.is_none() && ctx.input(|i| i.modifiers.command && i.modifiers.shift && i.key_pressed(Key::P)) {
+        ed.work.palette.toggle();
+    }
+    let action = command_palette::draw(ctx, &mut ed.work.palette);
+    if let Some(Action::Workspace(workspace)) = action {
+        ed.switch_workspace(workspace);
+    }
+    if action == Some(Action::ToggleGrid) {
+        ed.grid = !ed.grid;
+    }
+    if action == Some(Action::ToggleSnap) {
+        ed.snap = !ed.snap;
+    }
+    if action == Some(Action::ResetLayout) {
+        ed.work.reset_layout();
+    }
     if ctrl && !ed.manager && !ctx.input(|i| i.modifiers.shift || i.modifiers.alt) {
         for (workspace, shortcut) in workbench::Workspace::ALL.into_iter().zip([
             Key::Num1,
@@ -884,21 +901,23 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             }
         }
     }
-    if ctrl && !ed.manager && key(Key::A) {
+    if action == Some(Action::AddNode) || (ctrl && !ed.manager && key(Key::A)) {
         ed.work.add = Some(picker::Picker::open(&ed.dir));
     }
-    let mut play = ed.work.add.is_none() && ctx.input(|i| i.key_pressed(Key::F5));
-    let mut save = ctrl && ctx.input(|i| i.key_pressed(Key::S));
+    let mut play = action == Some(Action::Play)
+        || (!editing_nodes && ctx.input(|i| i.key_pressed(Key::F5)));
+    let mut save = action == Some(Action::Save)
+        || (!editing_nodes && ctrl && ctx.input(|i| i.key_pressed(Key::S)));
     let mut undo = ctrl && key(Key::Z);
     let mut redo = ctrl && key(Key::Y);
     let shift = ctx.input(|i| i.modifiers.shift);
     let mut copy = ctrl && !shift && key(Key::D);
     let mut copy_subtree = ctrl && shift && key(Key::D);
     let mut remove = key(Key::Delete);
-    if key(Key::F11) {
+    if action == Some(Action::FocusMode) || key(Key::F11) {
         ed.work.focus_mode = !ed.work.focus_mode;
     }
-    let mut focus = key(Key::F);
+    let mut focus = action == Some(Action::FocusSelection) || key(Key::F);
     let mut export = false;
     let narrow = ctx.content_rect().width() < 850.;
     e::Panel::top("top").frame(dock(BG)).show(&mut root, |u| {
@@ -953,6 +972,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     u.close();
                 }
             });
+            if u.button(tr("Команды")).on_hover_text("Ctrl+Shift+P").clicked() {
+                ed.work.palette.toggle();
+            }
             crate::locale::selector(u);
             u.menu_button(tr("Панели"), |u| {
                 u.checkbox(&mut ed.work.hide_tree, tr("Скрыть дерево"));

@@ -2,6 +2,8 @@
 
 ## 0.8.0
 
+- Add a searchable command palette with keyboard navigation, workspace shortcuts and common editor actions.
+
 - Remember independent workspace pane settings across switches and editor restarts, including dock order and active tool. Add Ctrl+1–5 shortcuts, per-workspace and global resets, and layout round-trip tests.
 
 - Adopt a Bevy Editor-inspired charcoal and blue theme, rounded panes, workspace tabs and an independent Powered by Bevy attribution.

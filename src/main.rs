@@ -6,6 +6,7 @@ use bevy::{
 use bevy_egui::{EguiContexts, EguiPlugin, EguiPrimaryContextPass, egui as e};
 use rill::{Node as Actor, Scene, *};
 use std::path::PathBuf;
+mod command_palette;
 mod forma_ui;
 mod launcher;
 mod locale;
@@ -613,6 +614,7 @@ fn camera(
     };
     if play
         || ed.work.add.is_some()
+        || ed.work.palette.open
         || ed.work.code
         || ed.plan
         || ed.manager
@@ -963,5 +965,17 @@ fn bevy_style_previews() {
             ui::draw(ctx, &mut ed);
         });
     }
+    assert_eq!(ed.p, ed.saved);
+}
+
+#[test]
+fn command_palette_preview() {
+    locale::preview_language("en");
+    let mut ed = Editor::new(gate_example("Commands"), PathBuf::new(), false);
+    ed.plan = true;
+    ed.work.palette.toggle();
+    preview_test::capture("BevyCommands", |ctx| {
+        ui::draw(ctx, &mut ed);
+    });
     assert_eq!(ed.p, ed.saved);
 }
