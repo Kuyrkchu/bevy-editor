@@ -62,6 +62,9 @@ pub(crate) fn tab_icon(u: &e::Ui, i: usize) -> e::Image<'static> {
         5 => ico!(u, "ImportCheck"),
         7 => ico!(u, "BoxMesh"),
         8 => ico!(u, "Filesystem"),
+        9 => ico!(u, "MeshLibrary"),
+        10 => ico!(u, "EditorInspector"),
+        11 => ico!(u, "BoxMesh"),
         _ => ico!(u, "StatusSuccess"),
     }
 }

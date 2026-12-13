@@ -11,6 +11,7 @@ mod forma_ui;
 mod launcher;
 mod locale;
 mod theme;
+mod studio_ui;
 use locale::tr;
 mod script_ui;
 mod ui;
@@ -326,7 +327,37 @@ fn panels(
     mut contexts: EguiContexts,
     mut ed: ResMut<Editor>,
     mut exit: MessageWriter<AppExit>,
+    nodes: Query<(
+        Entity,
+        &StableNode,
+        &Transform,
+        &Visibility,
+        Option<&Mesh3d>,
+        Option<&MeshMaterial3d<StandardMaterial>>,
+        Option<&PointLight>,
+        Option<&WorldAssetRoot>,
+        Option<&ModelAnimation>,
+    )>,
 ) -> bevy::prelude::Result {
+    let selected = ed.sel.and_then(|i| ed.scene().actors.get(i)).map(|a| a.id);
+    ed.work.ecs = selected.and_then(|id| {
+        nodes.iter().find(|(_, stable, ..)| stable.0 == id).map(
+            |(entity, _, xf, visible, mesh, material, light, root, animation)| {
+                studio_ui::EcsSnapshot {
+                    id,
+                    entity: format!("{entity:?}"),
+                    translation: xf.translation,
+                    scale: xf.scale,
+                    visibility: format!("{visible:?}"),
+                    mesh: mesh.is_some(),
+                    material: material.is_some(),
+                    light: light.is_some(),
+                    world_root: root.is_some(),
+                    animation: animation.is_some(),
+                }
+            },
+        )
+    });
     if ui::draw(contexts.ctx_mut()?, &mut ed) {
         exit.write(AppExit::Success);
     }

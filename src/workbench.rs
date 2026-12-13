@@ -279,6 +279,8 @@ pub struct Workbench {
     pub import: String,
     pub report: Vec<String>,
     pub forma: crate::forma_ui::Panel,
+    pub studio: crate::studio_ui::Panel,
+    pub ecs: Option<crate::studio_ui::EcsSnapshot>,
 }
 impl Editor {
     pub fn preview(&self) -> Option<Scene> {
@@ -378,7 +380,7 @@ impl Workbench {
             swap_docks: self.swap_docks,
             files_pane: self.files_pane,
             hide_bottom: self.hide_bottom,
-            tab: self.tab.min(8),
+            tab: self.tab.min(11),
         }
     }
 
@@ -397,7 +399,7 @@ impl Workbench {
         self.swap_docks = layout.swap_docks;
         self.files_pane = layout.files_pane;
         self.hide_bottom = layout.hide_bottom;
-        self.tab = layout.tab.min(8);
+        self.tab = layout.tab.min(11);
     }
 
     fn snapshot(&self) -> LayoutFile {
@@ -509,6 +511,9 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
             tr("Проверка"),
             "Forma",
             tr("Браузер ресурсов"),
+            tr("Материалы"),
+            "ECS",
+            tr("Ландшафт"),
         ]
         .iter()
         .enumerate()
@@ -540,6 +545,9 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
         5 => import(u, ed),
         7 => crate::forma_ui::draw(u, ed),
         8 => crate::ui::asset_browser(u, ed),
+        9 => crate::studio_ui::materials(u, ed),
+        10 => crate::studio_ui::components(u, ed),
+        11 => crate::studio_ui::terrain(u, ed),
         _ => diagnose(u, ed),
     }
 }

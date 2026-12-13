@@ -10,6 +10,7 @@ pub struct Panel {
     source_glb: String,
     ready: Option<String>,
     job: Option<Job>,
+    recipe: studio::GeometryRecipe,
 }
 impl Default for Panel {
     fn default() -> Self {
@@ -20,6 +21,7 @@ impl Default for Panel {
             source_glb: String::new(),
             ready: None,
             job: None,
+            recipe: studio::GeometryRecipe::default(),
         }
     }
 }
@@ -76,6 +78,44 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
         u.text_edit_singleline(&mut p.program);
         u.label(tr("Имя GLB"));
         u.text_edit_singleline(&mut p.name);
+    });
+    u.collapsing(tr("Конструктор CSG"), |u| {
+        use studio::{Boolean, Primitive};
+        e::ComboBox::from_id_salt("csg_operation")
+            .selected_text(p.recipe.operation.label())
+            .show_ui(u, |u| {
+                for op in Boolean::ALL {
+                    u.selectable_value(&mut p.recipe.operation, op, op.label());
+                }
+            });
+        e::ComboBox::from_id_salt("csg_operand")
+            .selected_text(p.recipe.operand.label())
+            .show_ui(u, |u| {
+                for operand in Primitive::ALL {
+                    u.selectable_value(&mut p.recipe.operand, operand, operand.label());
+                }
+            });
+        u.horizontal_wrapped(|u| {
+            u.label(tr("Размер основы"));
+            for value in &mut p.recipe.size {
+                u.add(e::DragValue::new(value).speed(0.1).range(0.1..=100.));
+            }
+        });
+        u.add(e::Slider::new(&mut p.recipe.radius, 0.05..=10.).text(tr("Радиус")));
+        u.add(e::Slider::new(&mut p.recipe.depth, 0.1..=100.).text(tr("Глубина")));
+        u.horizontal_wrapped(|u| {
+            u.label(tr("Смещение резака"));
+            for value in &mut p.recipe.offset {
+                u.add(e::DragValue::new(value).speed(0.1).range(-100.0..=100.));
+            }
+        });
+        if u.add_enabled(p.job.is_none(), e::Button::new(tr("Создать рецепт"))).clicked() {
+            match p.recipe.script() {
+                Ok(script) => p.script = script,
+                Err(message) => ed.info = message,
+            }
+        }
+        u.weak(tr("Рецепт можно изменить перед генерацией GLB."));
     });
     u.add(
         e::TextEdit::multiline(&mut p.script)
