@@ -14,7 +14,9 @@ fn err(e: impl std::fmt::Display) -> String {
 
 fn source_path(root: &Path, relative: &Path) -> Result<PathBuf> {
     if relative.as_os_str().is_empty()
-        || !relative.components().all(|c| matches!(c, Component::Normal(_)))
+        || !relative
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
         || relative.extension().and_then(|s| s.to_str()) != Some("rs")
     {
         return Err("Choose a relative .rs file".into());
@@ -22,7 +24,11 @@ fn source_path(root: &Path, relative: &Path) -> Result<PathBuf> {
     let mut path = root.to_path_buf();
     for component in relative.components() {
         path.push(component.as_os_str());
-        if fs::symlink_metadata(&path).map_err(err)?.file_type().is_symlink() {
+        if fs::symlink_metadata(&path)
+            .map_err(err)?
+            .file_type()
+            .is_symlink()
+        {
             return Err("Symbolic links are not editable".into());
         }
     }
@@ -142,7 +148,10 @@ impl Workspace {
 
     pub fn save(&mut self) -> Result<()> {
         let root = self.root.as_ref().ok_or("Open a workspace first")?;
-        let tab = self.tabs.get_mut(self.active).ok_or("No active source file")?;
+        let tab = self
+            .tabs
+            .get_mut(self.active)
+            .ok_or("No active source file")?;
         if tab.text.len() > MAX_SOURCE {
             return Err("Rust file exceeds 256 KiB".into());
         }
@@ -210,11 +219,17 @@ mod tests {
         assert!(w.close(false).is_err());
         assert!(w.load(root.clone()).is_err());
         w.save().unwrap();
-        assert_eq!(fs::read_to_string(root.join("src/lib.rs")).unwrap(), "fn b() {}\n");
+        assert_eq!(
+            fs::read_to_string(root.join("src/lib.rs")).unwrap(),
+            "fn b() {}\n"
+        );
         w.tabs[0].text = "fn c() {}\n".into();
         fs::write(root.join("src/lib.rs"), "// external\n").unwrap();
         assert!(w.save().is_err());
-        assert_eq!(fs::read_to_string(root.join("src/lib.rs")).unwrap(), "// external\n");
+        assert_eq!(
+            fs::read_to_string(root.join("src/lib.rs")).unwrap(),
+            "// external\n"
+        );
         w.close(true).unwrap();
         fs::remove_dir_all(root).unwrap();
     }
