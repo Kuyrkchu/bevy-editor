@@ -952,7 +952,16 @@ fn workspace_switches_preserve_project() {
 fn bevy_style_previews() {
     use workbench::Workspace;
     locale::preview_language("en");
-    let mut ed = Editor::new(gate_example("Bevy workspace"), PathBuf::new(), false);
+    let dir = std::env::temp_dir().join(format!("rill-preview-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    for (name, bytes) in [
+        ("Folder.png", include_bytes!("../icons/BevyDirectory.png").as_slice()),
+        ("File.png", include_bytes!("../icons/BevyFile.png").as_slice()),
+        ("Source.png", include_bytes!("../icons/BevySource.png").as_slice()),
+    ] {
+        std::fs::write(dir.join("assets").join(name), bytes).unwrap();
+    }
+    let mut ed = Editor::new(gate_example("Bevy workspace"), dir.clone(), false);
     ed.sel = Some(2);
     ed.plan = true;
     for (workspace, name) in [
@@ -967,6 +976,7 @@ fn bevy_style_previews() {
         });
     }
     assert_eq!(ed.p, ed.saved);
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

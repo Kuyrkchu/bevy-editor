@@ -270,5 +270,7 @@
   "Вертикальная раскладка": "Stacked panels",
   "Разделить по вертикали": "Split – Vertical",
   "Разделить по горизонтали": "Split – Horizontal",
-  "Закрыть панель": "Close Pane"
+  "Закрыть панель": "Close Pane",
+  "Вид 2D": "Viewport 2D",
+  "Вид 3D": "Viewport 3D"
 }

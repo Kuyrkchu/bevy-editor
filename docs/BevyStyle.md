@@ -12,4 +12,6 @@ The design is based on [Rin Oxide's editor article](https://rinoxide.substack.co
 
 This is an egui implementation, not a native Bevy UI/Feathers or BSN editor. Arbitrary pane dragging/splitting, arbitrary recursive pane geometry, and per-workspace simultaneous scene editing are future work. The upstream design is non-overlapping, non-blocking and non-modal; existing node picker dialogs are retained in this iteration.
 
+The asset browser uses the upstream prototype's unmodified directory, file and source icons. See [prototype MIT notice](BevyPrototype-LICENSE.txt).
+
 Palette reference: [EditorColors](https://github.com/bevyengine/bevy_editor_prototypes/blob/main/crates/bevy_editor_styles/src/colors.rs), Bevy contributors (MIT/Apache-2.0). The Bevy logo is used only for attribution, under the [Bevy Foundation logo policy](https://bevy.org/foundation/logo-policy/).

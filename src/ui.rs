@@ -981,8 +981,10 @@ fn side_content(u: &mut e::Ui, ed: &mut Editor, primary: bool) {
 
 pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
     u.horizontal_wrapped(|u| {
-        u.add(ico!(u, "Folder"));
-        u.label("assets/");
+        u.add(ico!(u, "BevySource"));
+        u.label("assets");
+        u.add(ico!(u, "BevyDirectory"));
+        u.label("/");
         if tool(
             u,
             ico!(u, "Reload"),
@@ -1012,13 +1014,7 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
                 {
                     u.vertical(|u| {
                         u.set_width(104.);
-                        let pic = if file.ends_with(".png") {
-                            ico!(u, "Sprite2D")
-                        } else if file.ends_with(".glb") {
-                            ico!(u, "MeshInstance3D")
-                        } else {
-                            ico!(u, "File")
-                        };
+                        let pic = ico!(u, "BevyFile");
                         let selected = ed.work.selected_asset.as_deref() == Some(file.as_str());
                         let response = u.add(
                             e::Button::image(pic.fit_to_exact_size(e::vec2(38., 38.)))
@@ -1562,6 +1558,17 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     e::Panel::top("scenes_bar")
         .frame(dock(PANEL))
         .show(&mut root, |u| {
+            u.horizontal(|u| {
+                let (pic, name) = if ed.work.code {
+                    (ico!(u, "Script"), tr("Скрипт"))
+                } else if ed.plan {
+                    (ico!(u, "2D"), tr("Вид 2D"))
+                } else {
+                    (ico!(u, "3D"), tr("Вид 3D"))
+                };
+                u.add(pic);
+                u.strong(name);
+            });
             e::ScrollArea::horizontal()
                 .id_salt("scenes")
                 .auto_shrink([false, true])
