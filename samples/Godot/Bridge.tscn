@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_c6d33"]
+albedo_color = Color(0.25, 0.6, 0.8, 1)
+metallic = 0.2
+roughness = 0.35
+
+[sub_resource type="BoxMesh" id="BoxMesh_fpqf5"]
+material = SubResource("StandardMaterial3D_c6d33")
+size = Vector3(2, 3, 1)
+
+[node name="Bridge" type="Node3D" unique_id=1862988376]
+
+[node name="Pier" type="Node3D" parent="." unique_id=17798053]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 2)
+
+[node name="Column" type="MeshInstance3D" parent="Pier" unique_id=1518709186]
+transform = Transform3D(0.70710677, 0, 0.70710677, 0, 1, 0, -0.70710677, 0, 0.70710677, 0, 1.5, -1)
+mesh = SubResource("BoxMesh_fpqf5")
+
+[node name="Lamp" type="OmniLight3D" parent="." unique_id=218911917]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 4, 0)

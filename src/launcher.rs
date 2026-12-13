@@ -12,8 +12,10 @@ enum Kind {
     FirstLight,
     Gallery,
     Relay,
+    Gate,
 }
-const TEMPLATES: [(Kind, &str, &str); 3] = [
+const TEMPLATES: [(Kind, &str, &str); 4] = [
+    (Kind::Gate, "Шлюз", "Сигнал от плиты и анимация двери"),
     (
         Kind::FirstLight,
         "First Light",
@@ -28,6 +30,9 @@ const TEMPLATES: [(Kind, &str, &str); 3] = [
 ];
 impl Kind {
     fn build(self, name: &str) -> Project {
+        if self == Kind::Gate {
+            return gate_example(name);
+        }
         let mut p = Project::template(name, self == Self::FirstLight);
         if self == Self::FirstLight {
             return p;
@@ -78,6 +83,7 @@ impl Kind {
                 s.actors.push(a);
             }
             let mut next = s.clone();
+            renew(&mut next.actors, false);
             next.name = "Arrival".into();
             next.background = [45, 31, 59];
             for a in &mut next.actors {
@@ -319,7 +325,7 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
         .show(&mut root, |u| {
             u.add_space(12.);
             u.label(R::new("R I L L").strong().size(32.).color(ACCENT));
-            u.label(R::new("BEVY    /    0.2").monospace().color(MUTED));
+            u.label(R::new("BEVY    /    0.3").monospace().color(MUTED));
             u.add_space(40.);
             for (i, label) in ["Создать", "Открыть", "Шаблоны"].iter().enumerate()
             {

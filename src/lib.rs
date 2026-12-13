@@ -1,12 +1,16 @@
 //! Portable project data and deterministic fixed-step game logic.
+mod authoring;
+pub mod godot;
+pub use authoring::*;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 pub type Result<T> = std::result::Result<T, String>;
 const MAX_SCENE_ACTORS: usize = 4096;
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(bevy::prelude::Reflect, Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Shape {
+    Sprite,
     Box,
     Sphere,
     Cylinder,
@@ -14,7 +18,7 @@ pub enum Shape {
     Light,
     Group,
 }
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(bevy::prelude::Reflect, Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Role {
     Decoration,
     Solid,
@@ -23,8 +27,25 @@ pub enum Role {
     Reset,
     Exit,
 }
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(bevy::prelude::Reflect, Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Node {
+    #[serde(default = "first_layer")]
+    pub layer: u8,
+    #[serde(default = "all_layers")]
+    pub mask: u8,
+    #[serde(default = "uuid::Uuid::new_v4")]
+    #[reflect(ignore)]
+    pub id: uuid::Uuid,
+    #[serde(default)]
+    #[reflect(ignore)]
+    pub links: Vec<Connection>,
+    #[serde(default)]
+    #[reflect(ignore)]
+    pub keys: Vec<Keyframe>,
+    #[serde(default = "enabled")]
+    pub playing: bool,
+    #[serde(default = "enabled")]
+    pub looping: bool,
     pub name: String,
     pub shape: Shape,
     pub role: Role,
@@ -42,9 +63,22 @@ pub struct Node {
     pub roughness: f32,
     pub metallic: f32,
 }
+fn first_layer() -> u8 {
+    1
+}
+fn all_layers() -> u8 {
+    255
+}
 impl Node {
     pub fn new(shape: Shape) -> Self {
         Self {
+            id: uuid::Uuid::new_v4(),
+            layer: first_layer(),
+            mask: all_layers(),
+            links: vec![],
+            keys: vec![],
+            playing: true,
+            looping: true,
             name: format!("{shape:?}"),
             shape,
             role: Role::Decoration,
@@ -75,6 +109,10 @@ pub struct Scene {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Project {
+    #[serde(default)]
+    pub prefabs: Vec<Scene>,
+    #[serde(default = "defaults")]
+    pub bindings: [Button; 4],
     pub version: u32,
     pub title: String,
     pub start: usize,
@@ -110,7 +148,12 @@ impl Scene {
             }
             cur = self.actors[p].parent
         }
-        self.actors[i].pos = self.world(i) - parent.map_or(Vec3::ZERO, |p| self.world(p));
+        let local = self.world(i) - parent.map_or(Vec3::ZERO, |p| self.world(p));
+        let delta = local - self.actors[i].pos;
+        for k in &mut self.actors[i].keys {
+            k.pos += delta;
+        }
+        self.actors[i].pos = local;
         self.actors[i].parent = parent;
         Ok(())
     }
@@ -157,6 +200,7 @@ impl Scene {
             }
             nodes.push(actor);
         }
+        renew(&mut nodes, true);
         self.actors.extend(nodes);
         Ok(start)
     }
@@ -167,7 +211,10 @@ impl Scene {
                 self.reparent(k, parent).unwrap();
             }
         }
-        self.actors.remove(i);
+        let removed = self.actors.remove(i);
+        for n in &mut self.actors {
+            n.links.retain(|l| l.target != removed.id);
+        }
         for a in &mut self.actors {
             if let Some(p) = &mut a.parent
                 && *p > i
@@ -187,7 +234,7 @@ pub fn asset(name: &str) -> bool {
 }
 impl Project {
     pub fn template(title: &str, demo: bool) -> Self {
-        let mut s = Scene::blank("Courtyard");
+        let mut s = Scene::blank(if demo { "Courtyard" } else { "Scene" });
         let mut add = |name: &str, shape, role, x, y, z, w, h, d, color| {
             let mut a = Node::new(shape);
             a.role = role;
@@ -276,6 +323,8 @@ impl Project {
         }
         Self {
             version: 1,
+            prefabs: vec![],
+            bindings: defaults(),
             title: title.into(),
             scenes: vec![s],
             start: 0,
@@ -285,7 +334,8 @@ impl Project {
         if self.version != 1 || self.start >= self.scenes.len() || self.title.trim().is_empty() {
             return Err("Invalid project header".into());
         }
-        for s in &self.scenes {
+        for s in self.scenes.iter().chain(&self.prefabs) {
+            s.validate_links()?;
             let n = s.actors.len();
             if n > MAX_SCENE_ACTORS
                 || !(2.0..=200.).contains(&s.distance)
@@ -337,7 +387,7 @@ impl Project {
     pub fn save(&self, dir: &Path) -> Result<()> {
         self.validate()?;
         fs::create_dir_all(dir.join("assets")).map_err(err)?;
-        let tmp = dir.join("project.tmp");
+        let tmp = dir.join(format!(".rill-{}.tmp", uuid::Uuid::new_v4()));
         let bytes = serde_json::to_vec_pretty(self).map_err(err)?;
         fs::File::create_new(&tmp)
             .and_then(|mut f| {
@@ -346,12 +396,16 @@ impl Project {
                 f.sync_all()
             })
             .map_err(err)?;
-        fs::rename(tmp, dir.join("project.json")).map_err(err)
+        fs::rename(&tmp, dir.join("project.json"))
+            .inspect_err(|_| {
+                let _ = fs::remove_file(&tmp);
+            })
+            .map_err(err)
     }
     pub fn export(&self, src: &Path, out: &Path, exe: &Path) -> Result<PathBuf> {
         self.validate()?;
         let mut files = std::collections::BTreeSet::new();
-        for s in &self.scenes {
+        for s in self.scenes.iter().chain(&self.prefabs) {
             for file in s
                 .actors
                 .iter()
@@ -386,6 +440,9 @@ pub fn err(e: impl std::fmt::Display) -> String {
 }
 #[derive(Clone)]
 pub struct Run {
+    pub events: usize,
+    inside: std::collections::HashSet<usize>,
+    clocks: Vec<f32>,
     pub scene: Scene,
     pub original: Scene,
     pub index: usize,
@@ -398,6 +455,9 @@ impl Run {
     pub fn start(p: &Project, index: usize) -> Self {
         let original = p.scenes[index].clone();
         Self {
+            events: 0,
+            inside: Default::default(),
+            clocks: vec![0.; original.actors.len()],
             scene: original.clone(),
             original,
             index,
@@ -413,10 +473,16 @@ impl Run {
         }
         let dt = 1. / 60.;
         self.time += dt;
-        for (a, start) in self.scene.actors.iter_mut().zip(&self.original.actors) {
-            a.yaw = start.yaw + self.time * a.spin;
-            if a.role != Role::Player {
-                a.pos = start.pos + a.travel * (std::f32::consts::TAU * self.time / a.period).sin();
+        for (i, (a, start)) in self
+            .scene
+            .actors
+            .iter_mut()
+            .zip(&self.original.actors)
+            .enumerate()
+        {
+            if a.playing {
+                self.clocks[i] += dt;
+                a.play_at(start, self.clocks[i]);
             }
         }
         for i in 0..self.scene.actors.len() {
@@ -437,6 +503,12 @@ impl Run {
                 {
                     self.scene.actors[i].pos[k] = old
                 }
+            }
+        }
+        self.contacts();
+        for i in 0..self.scene.actors.len() {
+            if self.scene.actors[i].role != Role::Player || !self.scene.actors[i].visible {
+                continue;
             }
             for j in 0..self.scene.actors.len() {
                 if !self.hit(i, j) {
@@ -474,6 +546,8 @@ impl Run {
         let a = &self.scene.actors[i];
         let b = &self.scene.actors[j];
         b.visible
+            && a.mask & b.layer != 0
+            && b.mask & a.layer != 0
             && (self.scene.world(i) - self.scene.world(j))
                 .abs()
                 .cmplt((a.size + b.size) * 0.5)
@@ -501,4 +575,123 @@ pub fn import_asset(src: &Path, project: &Path) -> Result<String> {
         return Err(err(e));
     }
     Ok(file.into())
+}
+
+/// Optional tutorial scene. Nothing is instantiated by the launcher until requested.
+pub fn gate_example(title: &str) -> Project {
+    let mut p = Project::template(title, false);
+    let s = &mut p.scenes[0];
+    s.name = "Switchyard".into();
+    s.flat = true;
+    s.distance = 16.;
+    let mut add = |name: &str, role, shape, x, z, w, d, tint| {
+        let mut a = Node::new(shape);
+        a.name = name.into();
+        a.pos = Vec3::new(x, 0.5, z);
+        a.size = Vec3::new(w, 1., d);
+        a.tint = tint;
+        a.role = role;
+        s.actors.push(a);
+    };
+    add(
+        "Pilot",
+        Role::Player,
+        Shape::Sphere,
+        -6.,
+        0.,
+        0.9,
+        0.9,
+        [84, 230, 187],
+    );
+    add(
+        "Switch",
+        Role::Decoration,
+        Shape::Cylinder,
+        -3.,
+        0.,
+        1.4,
+        1.4,
+        [247, 177, 73],
+    );
+    add(
+        "Gate",
+        Role::Solid,
+        Shape::Box,
+        0.,
+        0.,
+        0.55,
+        3.8,
+        [237, 105, 90],
+    );
+    add(
+        "Exit",
+        Role::Exit,
+        Shape::Cylinder,
+        6.,
+        0.,
+        1.5,
+        1.5,
+        [135, 122, 246],
+    );
+    for z in [3.4, -3.4] {
+        add(
+            "Wall",
+            Role::Solid,
+            Shape::Box,
+            0.,
+            z,
+            0.55,
+            3.,
+            [100, 130, 162],
+        );
+    }
+    for x in [-8., 8.] {
+        add(
+            "Wall",
+            Role::Solid,
+            Shape::Box,
+            x,
+            0.,
+            0.3,
+            10.,
+            [100, 130, 162],
+        );
+    }
+    for z in [-5., 5.] {
+        add(
+            "Wall",
+            Role::Solid,
+            Shape::Box,
+            0.,
+            z,
+            16.,
+            0.3,
+            [100, 130, 162],
+        );
+    }
+    for x in [-4.6, 3.8] {
+        add(
+            "Star",
+            Role::Pickup,
+            Shape::Box,
+            x,
+            0.,
+            0.52,
+            0.52,
+            [255, 212, 87],
+        );
+    }
+    s.actors[1].size.y = 0.16;
+    s.actors[1].pos.y = 0.1;
+    let gate = &mut s.actors[2];
+    gate.playing = false;
+    gate.looping = false;
+    gate.key(0.);
+    gate.pos.z = -2.;
+    gate.key(0.5);
+    gate.pos.z = -3.9;
+    gate.key(1.);
+    gate.pos.z = 0.;
+    s.connect(1, 2, Effect::Start).unwrap();
+    p
 }

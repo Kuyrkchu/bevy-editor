@@ -8,8 +8,10 @@ use rill::{Node as Actor, Scene, *};
 use std::path::PathBuf;
 mod launcher;
 mod ui;
+mod workbench;
 #[derive(Resource)]
 struct Editor {
+    work: workbench::Workbench,
     p: Project,
     dir: PathBuf,
     index: usize,
@@ -41,6 +43,7 @@ impl Editor {
         let index = p.start;
         let run = standalone.then(|| Run::start(&p, index));
         let mut ed = Self {
+            work: default(),
             saved: p.clone(),
             p,
             dir,
@@ -143,14 +146,31 @@ fn main() -> std::result::Result<(), String> {
     };
     if !packaged {
         match cmd.as_str() {
-            "--new" | "--demo" => {
+            "--import-godot" => {
+                let out = PathBuf::from(args.next().ok_or("Missing destination")?);
+                let (s, notes) = rill::godot::read(&dir)?;
+                let mut p = Project::template(&s.name, false);
+                p.scenes[0] = s;
+                std::fs::create_dir(&out).map_err(err)?;
+                p.save(&out)?;
+                let report = notes.join("\n");
+                std::fs::write(out.join("import-report.txt"), &report).map_err(err)?;
+                println!("{report}");
+                return Ok(());
+            }
+            "--new" | "--demo" | "--gate" => {
                 let name = dir
                     .file_name()
                     .ok_or("Missing directory name")?
                     .to_string_lossy();
                 std::fs::create_dir_all(dir.parent().ok_or("Missing parent")?).map_err(err)?;
                 std::fs::create_dir(&dir).map_err(err)?;
-                return Project::template(&name, cmd == "--demo").save(&dir);
+                return if cmd == "--gate" {
+                    gate_example(&name)
+                } else {
+                    Project::template(&name, cmd == "--demo")
+                }
+                .save(&dir);
             }
             "--export" => {
                 return Project::load(&dir)?
@@ -165,7 +185,7 @@ fn main() -> std::result::Result<(), String> {
             "--edit" | "--play" | "--check" => {}
             _ => {
                 return Err(
-                    "rill [--new|--demo|--edit|--play|--check|--export] PROJECT [OUTPUT]".into(),
+                    "rill [--new|--demo|--gate|--import-godot|--edit|--play|--check|--export] PROJECT [OUTPUT]".into(),
                 );
             }
         }
@@ -199,6 +219,7 @@ fn main() -> std::result::Result<(), String> {
                 }),
             EguiPlugin::default(),
         ))
+        .register_type::<Actor>()
         .insert_resource(Editor::new(p, dir, standalone))
         .insert_resource(Time::<Fixed>::from_hz(60.))
         .insert_resource(GlobalAmbientLight {
@@ -235,6 +256,15 @@ fn maintenance(
     }
     for event in events.read() {
         if let FileDragAndDrop::DroppedFile { path_buf, .. } = event {
+            if path_buf
+                .extension()
+                .is_some_and(|x| x == "tscn" || x == "tres")
+            {
+                ed.work.tab = 5;
+                ed.work.import = path_buf.display().to_string();
+                ed.work.report.clear();
+                continue;
+            }
             ed.info = match rill::import_asset(path_buf, &ed.dir) {
                 Ok(name) => {
                     ed.refresh();
@@ -260,16 +290,8 @@ fn maintenance(
 fn simulate(mut ed: ResMut<Editor>, keys: Res<ButtonInput<KeyCode>>) {
     let ed = &mut *ed;
     if let Some(r) = &mut ed.run {
-        let held = |k| keys.pressed(k) as i32 as f32;
         let i = r.index;
-        r.tick(
-            &ed.p,
-            Vec3::new(
-                held(KeyCode::KeyD) - held(KeyCode::KeyA),
-                0.,
-                held(KeyCode::KeyS) - held(KeyCode::KeyW),
-            ),
-        );
+        r.tick(&ed.p, workbench::movement(&ed.p.bindings, &keys));
         if r.index != i {
             ed.revision += 1
         }
@@ -290,6 +312,8 @@ fn setup(mut c: Commands) {
 struct Item(usize);
 #[derive(Component)]
 struct Music;
+#[derive(Component)]
+struct StableNode(uuid::Uuid);
 fn pose(a: &Actor, pos: Vec3) -> Transform {
     Transform::from_translation(pos)
         .with_scale(a.size)
@@ -302,17 +326,18 @@ fn render(
     mut c: Commands,
     ed: Res<Editor>,
     mut rev: Local<u64>,
-    mut old: Query<(Entity, &Item, &mut Transform, &mut Visibility)>,
+    mut old: Query<(Entity, &Item, &StableNode, &mut Transform, &mut Visibility)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     assets: Res<AssetServer>,
     mut clear: ResMut<ClearColor>,
     music: Query<Entity, With<Music>>,
 ) {
-    let s = ed.scene();
+    let preview = ed.preview();
+    let s = preview.as_ref().unwrap_or_else(|| ed.scene());
     if *rev == ed.revision {
-        for (_, id, mut xf, mut visible) in &mut old {
-            if let Some(a) = s.actors.get(id.0) {
+        for (_, id, stable, mut xf, mut visible) in &mut old {
+            if let Some(a) = s.actors.get(id.0).filter(|a| a.id == stable.0) {
                 *xf = pose(a, s.world(id.0));
                 *visible = if a.visible {
                     Visibility::Inherited
@@ -341,6 +366,7 @@ fn render(
     for (i, a) in s.actors.iter().enumerate() {
         let mut entity = c.spawn((
             Item(i),
+            StableNode(a.id),
             pose(a, s.world(i)),
             if a.visible {
                 Visibility::Inherited
@@ -361,6 +387,20 @@ fn render(
                     range: 24.,
                     ..default()
                 });
+            }
+            Shape::Sprite => {
+                let mat = mats.add(StandardMaterial {
+                    base_color: rgb(a.tint),
+                    unlit: true,
+                    alpha_mode: AlphaMode::Blend,
+                    cull_mode: None,
+                    base_color_texture: (!a.file.is_empty()).then(|| assets.load(a.file.clone())),
+                    ..default()
+                });
+                entity.insert((
+                    Mesh3d(meshes.add(Plane3d::default().mesh().size(1., 1.))),
+                    MeshMaterial3d(mat),
+                ));
             }
             Shape::Group => {}
             _ => {
@@ -414,7 +454,7 @@ fn camera(
     } else {
         Projection::Perspective(default())
     };
-    if play || ed.plan || ed.manager {
+    if play || ed.plan || ed.manager || (ed.work.tab == 2 && ed.work.scrub) {
         return;
     }
     if ed.grid {
@@ -516,4 +556,50 @@ fn isolated_play() {
     assert_ne!(ed.scene().actors, ed.p.scenes[0].actors);
     ed.run = None;
     assert_eq!(ed.p, ed.saved)
+}
+#[test]
+fn editor_panels_and_undo() {
+    let mut ed = Editor::new(gate_example("Switchyard"), PathBuf::new(), false);
+    ed.sel = Some(2);
+    ed.plan = true;
+    for tab in [2, 3, 1, 4, 5, 6] {
+        ed.work.tab = tab;
+        if tab == 2 {
+            ed.work.scrub = true;
+            ed.work.time = 0.5;
+            assert_eq!(ed.preview().unwrap().actors[2].pos.z, -2.);
+        }
+        preview_test::capture(
+            [
+                "Rill",
+                "Prefabs",
+                "Timeline",
+                "Signals",
+                "Input",
+                "Import",
+                "Diagnostics",
+            ][tab],
+            |ctx| {
+                ui::draw(ctx, &mut ed);
+            },
+        );
+        assert_eq!(ed.saved, ed.p);
+    }
+    let original = ed.p.clone();
+    ed.p.scenes[0].duplicate_subtree(2).unwrap();
+    ed.remember(original.clone(), 0);
+    let copied = ed.p.clone();
+    ed.history(true);
+    assert_eq!(ed.p, original);
+    ed.history(false);
+    assert_eq!(ed.p, copied)
+}
+#[test]
+fn rebind_controls() {
+    let mut keys = ButtonInput::default();
+    keys.press(KeyCode::ArrowRight);
+    assert_eq!(workbench::movement(&defaults(), &keys), Vec3::ZERO);
+    let mut map = defaults();
+    map[3] = rill::Button::Right;
+    assert_eq!(workbench::movement(&map, &keys), Vec3::X)
 }
