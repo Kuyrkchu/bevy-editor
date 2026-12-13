@@ -322,12 +322,13 @@ fn main() -> std::result::Result<(), String> {
         );
         return Ok(());
     }
-    if cmd == "--check" || cmd == "--play" || packaged {
-        p.check_scripts()?;
-    }
     if cmd == "--check" {
+        p.check_export_inputs(&dir)?;
         println!("OK {} • {} scenes", p.title, p.scenes.len());
         return Ok(());
+    }
+    if cmd == "--play" || packaged {
+        p.check_scripts()?;
     }
     let standalone = packaged || cmd == "--play";
     build_app(p, dir, standalone).run();
