@@ -10,6 +10,9 @@ enum Tool {
     Analyzer,
     Cargo,
     Format,
+    Lock,
+    Build,
+    NativeRun,
 }
 
 impl Tool {
@@ -18,6 +21,9 @@ impl Tool {
             Self::Version => ("rust-analyzer", &["--version"]),
             Self::Analyzer => ("rust-analyzer", &["diagnostics", "."]),
             Self::Format => ("cargo", &["fmt", "--all", "--", "--check"]),
+            Self::Lock => ("cargo", &["generate-lockfile"]),
+            Self::Build => ("cargo", &["build", "--release", "--locked"]),
+            Self::NativeRun => ("cargo", &["run", "--release", "--locked", "--"]),
             Self::Cargo => (
                 "cargo",
                 &[
@@ -44,6 +50,7 @@ pub struct Panel {
     symbol: String,
     source_editor: rust_source_ui::Panel,
     ecs_editor: ecs_authoring_ui::Panel,
+    engine_checkout: String,
 }
 
 fn workspace(path: &Path) -> std::result::Result<PathBuf, String> {
@@ -65,8 +72,22 @@ fn tail(bytes: &[u8]) -> String {
     }
 }
 
-fn run(dir: PathBuf, tool: Tool) -> String {
+fn run(dir: PathBuf, tool: Tool, project: PathBuf) -> String {
     let (program, args) = tool.command();
+    if tool == Tool::NativeRun {
+        return match Command::new(program)
+            .args(args)
+            .arg(project)
+            .current_dir(dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+        {
+            Ok(status) => format!("Native game exited: {status}"),
+            Err(error) => format!("Could not run native game: {error}"),
+        };
+    }
     match Command::new(program)
         .args(args)
         .current_dir(dir)
@@ -110,6 +131,32 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
             e::Checkbox::new(&mut panel.trusted, "I trust this Rust workspace"),
         );
         let mut action = None;
+        u.collapsing("Native Rust Game (experimental)", |u| {
+            u.weak("Create an optional native game workspace; existing scenes are preserved.");
+            u.add_enabled(!busy, e::TextEdit::singleline(&mut panel.engine_checkout)
+                .hint_text("Compatible engine source checkout"));
+            if u.add_enabled(!busy && !panel.engine_checkout.trim().is_empty(), e::Button::new("Create native workspace")).clicked() {
+                match native_workspace::create(project_dir, Path::new(&panel.engine_checkout)) {
+                    Ok(root) => {
+                        panel.directory = root.to_string_lossy().into_owned();
+                        panel.trusted = false;
+                        panel.output = "Native workspace created; verify and trust it before building.".into();
+                    }
+                    Err(error) => panel.output = error,
+                }
+            }
+            let native = project_dir.join("native").canonicalize().ok();
+            let selected = workspace(Path::new(&panel.directory)).ok();
+            let enabled = !busy && panel.trusted && native.is_some() && native == selected;
+            u.horizontal_wrapped(|u| {
+                for (tool, label) in [(Tool::Lock, "Generate lockfile"), (Tool::Build, "Build release"), (Tool::NativeRun, "Run native game")] {
+                    if u.add_enabled(enabled, e::Button::new(label)).clicked() {
+                        action = Some(tool);
+                    }
+                }
+            });
+            u.weak("Build first to see diagnostics. Run uses saved project data and waits for the game to exit. Export with the built executable --export PROJECT OUTPUT.");
+        });
         u.horizontal_wrapped(|u| {
             for (tool, label) in [
                 (Tool::Version, "Analyzer version"),
@@ -128,7 +175,8 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
             match workspace(Path::new(&panel.directory)) {
                 Ok(dir) => {
                     panel.output = "Running diagnostics…".into();
-                    panel.job = Some(thread::spawn(move || run(dir, tool)));
+                    let project = project_dir.to_owned();
+                    panel.job = Some(thread::spawn(move || run(dir, tool, project)));
                 }
                 Err(error) => panel.output = error,
             }
