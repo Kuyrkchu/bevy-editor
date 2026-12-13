@@ -254,5 +254,7 @@
   "Сбросить панели": "Reset panels",
   "Рабочие пространства": "Workspaces",
   "Моделирование": "Modeling",
-  "Отладка": "Debug"
+  "Отладка": "Debug",
+  "Скрыть нижнюю панель": "Collapse bottom panel",
+  "Сбросить все рабочие пространства": "Reset all workspaces"
 }

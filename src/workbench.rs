@@ -29,7 +29,7 @@ impl Mode {
         }
     }
 }
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum Workspace {
     #[default]
     Scene,
@@ -39,8 +39,63 @@ pub enum Workspace {
     Debug,
 }
 
+impl Workspace {
+    pub const ALL: [Self; 5] = [
+        Self::Scene,
+        Self::Modeling,
+        Self::Animation,
+        Self::Scripting,
+        Self::Debug,
+    ];
+
+    fn index(self) -> usize {
+        match self {
+            Self::Scene => 0,
+            Self::Modeling => 1,
+            Self::Animation => 2,
+            Self::Scripting => 3,
+            Self::Debug => 4,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct PaneLayout {
+    hide_tree: bool,
+    hide_inspector: bool,
+    swap_docks: bool,
+    files_pane: bool,
+    hide_bottom: bool,
+    tab: usize,
+}
+
+impl PaneLayout {
+    fn preset(workspace: Workspace) -> Self {
+        Self {
+            files_pane: workspace == Workspace::Modeling,
+            tab: match workspace {
+                Workspace::Scene | Workspace::Scripting => 0,
+                Workspace::Modeling => 7,
+                Workspace::Animation => 2,
+                Workspace::Debug => 6,
+            },
+            ..Self::default()
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct LayoutFile {
+    active: Workspace,
+    presets: [Option<PaneLayout>; 5],
+}
+
 #[derive(Default)]
 pub struct Workbench {
+    layouts: [Option<PaneLayout>; 5],
+    saved_layout: Option<LayoutFile>,
     pub workspace: Workspace,
     pub hide_tree: bool,
     pub hide_inspector: bool,
@@ -100,24 +155,96 @@ pub fn movement(bindings: &[Bind; 4], keys: &ButtonInput<KeyCode>) -> Vec3 {
     Vec3::new(right - left, 0., down - up)
 }
 impl Workbench {
+    fn pane_layout(&self) -> PaneLayout {
+        PaneLayout {
+            hide_tree: self.hide_tree,
+            hide_inspector: self.hide_inspector,
+            swap_docks: self.swap_docks,
+            files_pane: self.files_pane,
+            hide_bottom: self.hide_bottom,
+            tab: self.tab.min(7),
+        }
+    }
+
+    fn apply_layout(&mut self, layout: PaneLayout) {
+        self.hide_tree = layout.hide_tree;
+        self.hide_inspector = layout.hide_inspector;
+        self.swap_docks = layout.swap_docks;
+        self.files_pane = layout.files_pane;
+        self.hide_bottom = layout.hide_bottom;
+        self.tab = layout.tab.min(7);
+    }
+
+    fn snapshot(&self) -> LayoutFile {
+        let mut presets = self.layouts;
+        presets[self.workspace.index()] = Some(self.pane_layout());
+        LayoutFile {
+            active: self.workspace,
+            presets,
+        }
+    }
+
     pub fn select_workspace(&mut self, workspace: Workspace) {
-        self.workspace = workspace;
+        if self.workspace != workspace {
+            self.layouts[self.workspace.index()] = Some(self.pane_layout());
+            self.workspace = workspace;
+        }
+        let layout = self.layouts[workspace.index()]
+            .unwrap_or_else(|| PaneLayout::preset(workspace));
+        self.apply_layout(layout);
         self.focus_mode = false;
         self.compact_panel = 0;
-        self.hide_tree = false;
-        self.hide_inspector = false;
         self.code = workspace == Workspace::Scripting;
         self.animate = false;
         self.scrub = false;
         self.brush = false;
-        self.hide_bottom = false;
-        self.files_pane = workspace == Workspace::Modeling;
-        self.tab = match workspace {
-            Workspace::Scene | Workspace::Scripting => 0,
-            Workspace::Modeling => 7,
-            Workspace::Animation => 2,
-            Workspace::Debug => 6,
-        };
+    }
+
+    pub fn reset_layout(&mut self) {
+        self.layouts[self.workspace.index()] = None;
+        self.apply_layout(PaneLayout::preset(self.workspace));
+    }
+
+    pub fn reset_all_layouts(&mut self) {
+        self.layouts = [None; 5];
+        self.apply_layout(PaneLayout::preset(self.workspace));
+    }
+
+    pub fn restore_layout(&mut self, project: &std::path::Path) {
+        if project.as_os_str().is_empty() {
+            return;
+        }
+        let saved: Option<LayoutFile> = std::fs::read(project.join(".rill/layout.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        if let Some(saved) = saved {
+            self.workspace = saved.active;
+            self.layouts = saved.presets;
+            self.select_workspace(saved.active);
+        }
+        self.saved_layout = Some(self.snapshot());
+    }
+
+    pub fn persist_layout(&mut self, project: &std::path::Path) -> rill::Result<()> {
+        if project.as_os_str().is_empty() {
+            return Ok(());
+        }
+        let snapshot = self.snapshot();
+        if self.saved_layout.as_ref() == Some(&snapshot) {
+            return Ok(());
+        }
+        let directory = project.join(".rill");
+        std::fs::create_dir_all(&directory).map_err(err)?;
+        let tmp = directory.join(format!("layout-{}.tmp", uuid::Uuid::new_v4()));
+        let bytes = serde_json::to_vec_pretty(&snapshot).map_err(err)?;
+        if let Err(error) = std::fs::write(&tmp, bytes)
+            .and_then(|_| std::fs::rename(&tmp, directory.join("layout.json")))
+        {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(err(error));
+        }
+        self.saved_layout = Some(snapshot);
+        Ok(())
     }
 }
 
@@ -135,12 +262,10 @@ pub fn workspaces(u: &mut e::Ui, ed: &mut Editor) {
                 e::Button::image_and_text(ui::tab_icon(u, icon), label)
                     .selected(ed.work.workspace == workspace),
             )
+            .on_hover_text(format!("Ctrl+{}", workspace.index() + 1))
             .clicked()
             {
-                ed.work.select_workspace(workspace);
-                if workspace == Workspace::Modeling {
-                    ed.plan = false;
-                }
+                ed.switch_workspace(workspace);
             }
         }
     });
@@ -476,4 +601,59 @@ fn diagnose(u: &mut e::Ui, ed: &mut Editor) {
             u.label(RichText::new(msg).monospace());
         }
     });
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn workspace_layouts_are_independent() {
+        let mut work = Workbench::default();
+        work.hide_tree = true;
+        work.swap_docks = true;
+        work.select_workspace(Workspace::Modeling);
+        assert!(work.files_pane);
+        assert_eq!(work.tab, 7);
+        assert!(!work.hide_tree);
+        assert!(!work.swap_docks);
+        work.hide_inspector = true;
+        work.select_workspace(Workspace::Scene);
+        assert!(work.hide_tree);
+        assert!(work.swap_docks);
+        assert!(!work.hide_inspector);
+        work.select_workspace(Workspace::Modeling);
+        assert!(work.hide_inspector);
+        work.reset_layout();
+        assert!(!work.hide_inspector);
+        work.reset_all_layouts();
+        work.select_workspace(Workspace::Scene);
+        assert!(!work.hide_tree);
+        assert!(!work.swap_docks);
+    }
+
+    #[test]
+    fn layout_roundtrip_and_invalid_file() {
+        let dir = std::env::temp_dir().join(format!("rill-layout-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut work = Workbench::default();
+        work.restore_layout(&dir);
+        work.persist_layout(&dir).unwrap();
+        assert!(!dir.join(".rill/layout.json").exists());
+        work.select_workspace(Workspace::Animation);
+        work.hide_inspector = true;
+        work.persist_layout(&dir).unwrap();
+
+        let mut restored = Workbench::default();
+        restored.restore_layout(&dir);
+        assert_eq!(restored.workspace, Workspace::Animation);
+        assert_eq!(restored.tab, 2);
+        assert!(restored.hide_inspector);
+
+        std::fs::write(dir.join(".rill/layout.json"), b"invalid").unwrap();
+        let mut fallback = Workbench::default();
+        fallback.restore_layout(&dir);
+        assert_eq!(fallback.workspace, Workspace::Scene);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

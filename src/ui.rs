@@ -871,6 +871,19 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         return false;
     }
     let ctrl = ctx.input(|i| i.modifiers.command);
+    if ctrl && !ed.manager && !ctx.input(|i| i.modifiers.shift || i.modifiers.alt) {
+        for (workspace, shortcut) in workbench::Workspace::ALL.into_iter().zip([
+            Key::Num1,
+            Key::Num2,
+            Key::Num3,
+            Key::Num4,
+            Key::Num5,
+        ]) {
+            if key(shortcut) {
+                ed.switch_workspace(workspace);
+            }
+        }
+    }
     if ctrl && !ed.manager && key(Key::A) {
         ed.work.add = Some(picker::Picker::open(&ed.dir));
     }
@@ -945,11 +958,13 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 u.checkbox(&mut ed.work.hide_tree, tr("Скрыть дерево"));
                 u.checkbox(&mut ed.work.hide_inspector, tr("Скрыть инспектор"));
                 u.checkbox(&mut ed.work.swap_docks, tr("Поменять панели местами"));
+                u.checkbox(&mut ed.work.hide_bottom, tr("Скрыть нижнюю панель"));
                 if u.button(tr("Сбросить панели")).clicked() {
-                    ed.work.hide_tree = false;
-                    ed.work.hide_inspector = false;
-                    ed.work.swap_docks = false;
-                    ed.work.files_pane = false;
+                    ed.work.reset_layout();
+                    u.close();
+                }
+                if u.button(tr("Сбросить все рабочие пространства")).clicked() {
+                    ed.work.reset_all_layouts();
                     u.close();
                 }
             });
@@ -1598,6 +1613,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             Ok(path) => format!("Готово   {}", path.display()),
             Err(msg) => msg,
         };
+    }
+    if let Err(message) = ed.work.persist_layout(&ed.dir) {
+        ed.info = message;
     }
     if ed.manager {
         manager(ctx, ed)

@@ -2,6 +2,8 @@
 
 ## 0.8.0
 
+- Remember independent workspace pane settings across switches and editor restarts, including dock order and active tool. Add Ctrl+1–5 shortcuts, per-workspace and global resets, and layout round-trip tests.
+
 - Adopt a Bevy Editor-inspired charcoal and blue theme, rounded panes, workspace tabs and an independent Powered by Bevy attribution.
 - Switch between hierarchy and assets panes; hide or swap side docks without changing project contents.
 - Preserve Forma generation, GLB animation and localization from 0.7; add layout snapshot tests.

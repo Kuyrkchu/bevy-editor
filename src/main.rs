@@ -76,8 +76,25 @@ impl Editor {
             styled: false,
             editing: None,
         };
+        if !standalone {
+            ed.work.restore_layout(&ed.dir);
+            if ed.work.workspace == workbench::Workspace::Modeling {
+                ed.plan = false;
+            }
+        }
         ed.refresh();
         ed
+    }
+    fn switch_workspace(&mut self, workspace: workbench::Workspace) {
+        if self.work.workspace == workspace {
+            return;
+        }
+        self.work.select_workspace(workspace);
+        if workspace == workbench::Workspace::Modeling {
+            self.plan = false;
+        } else if workspace == workbench::Workspace::Scene {
+            self.plan = self.scene().platform.is_some();
+        }
     }
     fn refresh(&mut self) {
         self.files = std::fs::read_dir(self.dir.join("assets"))
