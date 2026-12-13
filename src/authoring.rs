@@ -244,11 +244,12 @@ impl Run {
             }
         }
     }
-    pub(super) fn contacts(&mut self) {
+    pub(super) fn contacts(&mut self, held: bool) {
+        self.scripts.begin();
         let mut current = HashSet::new();
         for i in 0..self.scene.actors.len() {
             let actor = &self.scene.actors[i];
-            if !actor.visible || actor.links.is_empty() {
+            if !actor.visible || (actor.links.is_empty() && actor.script.trim().is_empty()) {
                 continue;
             }
             if self
@@ -262,16 +263,35 @@ impl Run {
             }
         }
         for i in 0..self.scene.actors.len() {
-            if current.contains(&i) && !self.inside.contains(&i) {
+            let inside = current.contains(&i);
+            let previous = self.inside.contains(&i);
+            let emit = if self.scene.actors[i].script.trim().is_empty() {
+                inside && !previous
+            } else {
+                let input = crate::scripts::Inputs {
+                    inside,
+                    previous,
+                    score: self.score,
+                    pressed: held && !self.scripts.held,
+                    frame: self.scripts.frame,
+                    held,
+                };
+                self.scripts.step(i, &mut self.scene.actors[i], input)
+            };
+            if emit {
                 self.emit(i)
             }
         }
         self.inside = current;
+        self.scripts.held = held;
     }
 }
 impl Project {
     pub fn diagnostics(&self, dir: &std::path::Path) -> Vec<String> {
         let mut d = vec![];
+        if let Err(m) = self.check_scripts() {
+            d.push(m)
+        }
         if let Err(m) = self.validate() {
             d.push(m)
         }

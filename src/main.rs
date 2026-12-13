@@ -7,6 +7,7 @@ use bevy_egui::{EguiContexts, EguiPlugin, EguiPrimaryContextPass, egui as e};
 use rill::{Node as Actor, Scene, *};
 use std::path::PathBuf;
 mod launcher;
+mod script_ui;
 mod ui;
 mod workbench;
 #[derive(Resource)]
@@ -112,8 +113,9 @@ impl Editor {
             .map_or(&self.p.scenes[self.index], |r| &r.scene)
     }
     fn play(&mut self) {
-        match self.p.validate() {
+        match self.p.validate().and_then(|_| self.p.check_scripts()) {
             Ok(()) => {
+                self.work.debug = default();
                 self.run = Some(Run::start(&self.p, self.index));
                 self.revision += 1
             }
@@ -158,14 +160,16 @@ fn main() -> std::result::Result<(), String> {
                 println!("{report}");
                 return Ok(());
             }
-            "--new" | "--demo" | "--gate" => {
+            "--new" | "--demo" | "--gate" | "--delay" => {
                 let name = dir
                     .file_name()
                     .ok_or("Missing directory name")?
                     .to_string_lossy();
                 std::fs::create_dir_all(dir.parent().ok_or("Missing parent")?).map_err(err)?;
                 std::fs::create_dir(&dir).map_err(err)?;
-                return if cmd == "--gate" {
+                return if cmd == "--delay" {
+                    scripts::example(&name)
+                } else if cmd == "--gate" {
                     gate_example(&name)
                 } else {
                     Project::template(&name, cmd == "--demo")
@@ -182,16 +186,59 @@ fn main() -> std::result::Result<(), String> {
                     .map(|_| ());
             }
 
-            "--edit" | "--play" | "--check" => {}
+            "--edit" | "--play" | "--check" | "--simulate" => {}
             _ => {
                 return Err(
-                    "rill [--new|--demo|--gate|--import-godot|--edit|--play|--check|--export] PROJECT [OUTPUT]".into(),
+                    "rill [--new|--demo|--delay|--gate|--import-godot|--edit|--play|--check|--simulate|--export] PROJECT [OUTPUT]".into(),
                 );
             }
         }
     }
     let dir = dir.canonicalize().map_err(err)?;
     let p = Project::load(&dir)?;
+    if cmd == "--simulate" {
+        p.check_scripts()?;
+        let mut r = Run::start(&p, p.start);
+        let mut total = 0;
+        for part in args.next().unwrap_or_else(|| "idle=60".into()).split(',') {
+            let (action, duration) = part
+                .split_once('=')
+                .ok_or("Expected right=36,idle=125,right=180")?;
+            let ticks = duration.parse::<u32>().map_err(err)?;
+            if ticks == 0 || ticks > 36000 - total {
+                return Err("Expected 1..36000 ticks total".into());
+            }
+            let movement = match action {
+                "left" => Vec3::NEG_X,
+                "right" => Vec3::X,
+                "up" => Vec3::NEG_Z,
+                "down" => Vec3::Z,
+                "idle" | "space" => Vec3::ZERO,
+                _ => return Err(format!("Unknown action {action}")),
+            };
+            for _ in 0..ticks {
+                if r.won {
+                    break;
+                }
+                r.tick_action(&p, movement, action == "space");
+                total += 1;
+                if r.scripts.errors > 0 {
+                    return Err(r.scripts.console.back().cloned().unwrap_or_default());
+                }
+            }
+        }
+        for line in &r.scripts.console {
+            println!("{line}");
+        }
+        println!(
+            "ticks={total} score={} events={} won={}",
+            r.score, r.events, r.won
+        );
+        return Ok(());
+    }
+    if cmd == "--check" || cmd == "--play" || packaged {
+        p.check_scripts()?;
+    }
     if cmd == "--check" {
         println!("OK {} • {} scenes", p.title, p.scenes.len());
         return Ok(());
@@ -291,7 +338,11 @@ fn simulate(mut ed: ResMut<Editor>, keys: Res<ButtonInput<KeyCode>>) {
     let ed = &mut *ed;
     if let Some(r) = &mut ed.run {
         let i = r.index;
-        r.tick(&ed.p, workbench::movement(&ed.p.bindings, &keys));
+        r.tick_action(
+            &ed.p,
+            workbench::movement(&ed.p.bindings, &keys),
+            keys.pressed(KeyCode::Space),
+        );
         if r.index != i {
             ed.revision += 1
         }
@@ -454,7 +505,13 @@ fn camera(
     } else {
         Projection::Perspective(default())
     };
-    if play || ed.plan || ed.manager || (ed.work.tab == 2 && ed.work.scrub) {
+    if play
+        || ed.work.add.is_some()
+        || ed.work.code
+        || ed.plan
+        || ed.manager
+        || (ed.work.tab == 2 && ed.work.scrub)
+    {
         return;
     }
     if ed.grid {
@@ -602,4 +659,34 @@ fn rebind_controls() {
     let mut map = defaults();
     map[3] = rill::Button::Right;
     assert_eq!(workbench::movement(&map, &keys), Vec3::X)
+}
+#[test]
+fn script_layout() {
+    let mut ed = Editor::new(scripts::example("Delay"), PathBuf::new(), false);
+    ed.plan = true;
+    ed.sel = Some(1);
+    ed.work.code = true;
+    preview_test::capture("Scripts", |ctx| {
+        ui::draw(ctx, &mut ed);
+    });
+    assert!(ed.viewport.width() > 700. && ed.viewport.height() > 420.);
+    ed.play();
+    ed.run.as_mut().unwrap().paused = true;
+    preview_test::capture("Console", |ctx| {
+        ui::draw(ctx, &mut ed);
+    });
+    assert_eq!(ed.saved, ed.p);
+}
+#[test]
+fn node_picker() {
+    let mut ed = Editor::new(Project::template("Test", false), PathBuf::new(), false);
+    ed.work.add = Some("Игрок".into());
+    preview_test::capture("Nodes", |ctx| {
+        ui::draw(ctx, &mut ed);
+    });
+    assert!(ed.scene().actors.is_empty());
+    ui::create_node(&mut ed, Shape::Group, Role::Decoration, "Root");
+    ui::create_node(&mut ed, Shape::Sphere, Role::Player, "Player");
+    assert_eq!(ed.scene().actors[1].parent, Some(0));
+    ed.p.validate().unwrap();
 }

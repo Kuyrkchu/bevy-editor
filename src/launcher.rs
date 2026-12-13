@@ -2,9 +2,9 @@
 use super::*;
 use e::{Color32 as C, RichText as R};
 use std::path::Path;
-const ACCENT: C = C::from_rgb(99, 224, 190);
+const ACCENT: C = C::from_rgb(133, 198, 255);
 const MUTED: C = C::from_rgb(167, 178, 192);
-const DARK: C = C::from_rgb(20, 23, 29);
+const DARK: C = C::from_rgb(29, 34, 43);
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
 enum Kind {
     #[default]
@@ -13,8 +13,10 @@ enum Kind {
     Gallery,
     Relay,
     Gate,
+    Delay,
 }
-const TEMPLATES: [(Kind, &str, &str); 4] = [
+const TEMPLATES: [(Kind, &str, &str); 5] = [
+    (Kind::Delay, "Таймер", "Скрипт на Rhai и дверь с задержкой"),
     (Kind::Gate, "Шлюз", "Сигнал от плиты и анимация двери"),
     (
         Kind::FirstLight,
@@ -30,6 +32,9 @@ const TEMPLATES: [(Kind, &str, &str); 4] = [
 ];
 impl Kind {
     fn build(self, name: &str) -> Project {
+        if self == Kind::Delay {
+            return scripts::example(name);
+        }
         if self == Kind::Gate {
             return gate_example(name);
         }
@@ -325,7 +330,7 @@ fn draw(ctx: &e::Context, h: &mut Hub) -> Option<rill::Result<PathBuf>> {
         .show(&mut root, |u| {
             u.add_space(12.);
             u.label(R::new("R I L L").strong().size(32.).color(ACCENT));
-            u.label(R::new("BEVY    /    0.3").monospace().color(MUTED));
+            u.label(R::new("BEVY    /    0.4").monospace().color(MUTED));
             u.add_space(40.);
             for (i, label) in ["Создать", "Открыть", "Шаблоны"].iter().enumerate()
             {

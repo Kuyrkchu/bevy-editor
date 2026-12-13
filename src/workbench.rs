@@ -3,6 +3,11 @@ use e::{Color32 as C, RichText};
 use rill::Button as Bind;
 #[derive(Default)]
 pub struct Workbench {
+    pub add: Option<String>,
+    pub code: bool,
+    pub debug: crate::script_ui::Panel,
+    pub file_filter: String,
+    pub collapsed: std::collections::HashSet<uuid::Uuid>,
     pub tab: usize,
     pub time: f32,
     pub scrub: bool,
