@@ -280,6 +280,7 @@ pub struct Workbench {
     pub report: Vec<String>,
     pub forma: crate::forma_ui::Panel,
     pub studio: crate::studio_ui::Panel,
+    pub graph: crate::graph_ui::Panel,
     pub ecs: Option<crate::studio_ui::EcsSnapshot>,
 }
 impl Editor {
@@ -380,7 +381,7 @@ impl Workbench {
             swap_docks: self.swap_docks,
             files_pane: self.files_pane,
             hide_bottom: self.hide_bottom,
-            tab: self.tab.min(11),
+            tab: self.tab.min(13),
         }
     }
 
@@ -399,7 +400,7 @@ impl Workbench {
         self.swap_docks = layout.swap_docks;
         self.files_pane = layout.files_pane;
         self.hide_bottom = layout.hide_bottom;
-        self.tab = layout.tab.min(11);
+        self.tab = layout.tab.min(13);
     }
 
     fn snapshot(&self) -> LayoutFile {
@@ -514,6 +515,8 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
             tr("Материалы"),
             "ECS",
             tr("Ландшафт"),
+            tr("Граф логики"),
+            tr("Граф анимаций"),
         ]
         .iter()
         .enumerate()
@@ -548,6 +551,8 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
         9 => crate::studio_ui::materials(u, ed),
         10 => crate::studio_ui::components(u, ed),
         11 => crate::studio_ui::terrain(u, ed),
+        12 => crate::graph_ui::logic(u, ed),
+        13 => crate::graph_ui::animation(u, ed),
         _ => diagnose(u, ed),
     }
 }

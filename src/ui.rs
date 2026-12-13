@@ -65,6 +65,8 @@ pub(crate) fn tab_icon(u: &e::Ui, i: usize) -> e::Image<'static> {
         9 => ico!(u, "MeshLibrary"),
         10 => ico!(u, "EditorInspector"),
         11 => ico!(u, "BoxMesh"),
+        12 => ico!(u, "Script"),
+        13 => ico!(u, "AnimationPlayer"),
         _ => ico!(u, "StatusSuccess"),
     }
 }
@@ -229,6 +231,7 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
             files(u, &ed.files, &mut a.file, ".glb");
             if old_file != a.file {
                 a.model_animation = None;
+                a.model_move_animation = None;
             }
             crate::forma_ui::animation_picker(u, &ed.dir, a);
         } else if !matches!(a.shape, Shape::Group | Shape::Light) {

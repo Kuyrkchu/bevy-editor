@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- Introduce bounded visual event/action chains with validated Rhai generation and round-trip editing.
+- Add optional GLB locomotion clips and blended idle/move transitions during play.
+- Retain all Studio tools from 0.8.9 and existing project compatibility.
+
 ## 0.8.9
 
 - Deliver initial 0.8.6 geometry, 0.8.7 materials, 0.8.8 ECS and 0.8.9 terrain tools in one update.
