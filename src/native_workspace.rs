@@ -16,7 +16,7 @@ impl Plugin for GamePlugin {
     }
 }
 
-fn main() -> Result<(), String> {
+fn main() -> std::result::Result<(), String> {
     rill::native::run(GamePlugin)
 }
 "#;
