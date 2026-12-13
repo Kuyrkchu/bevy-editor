@@ -1078,3 +1078,18 @@ fn bevy_asset_preview() {
     assert_eq!(ed.p, ed.saved);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn studio_previews() {
+    locale::preview_language("en");
+    let mut ed = Editor::new(gate_example("Studio tools"), PathBuf::new(), false);
+    ed.sel = Some(2);
+    ed.plan = true;
+    for (tab, name) in [(9, "Materials"), (10, "ECS"), (11, "Terrain")] {
+        ed.work.tab = tab;
+        preview_test::capture(name, |ctx| {
+            ui::draw(ctx, &mut ed);
+        });
+    }
+    assert_eq!(ed.p, ed.saved);
+}

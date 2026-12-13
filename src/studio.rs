@@ -83,9 +83,9 @@ impl GeometryRecipe {
             Boolean::Add => "add",
             Boolean::Intersect => "intersect",
         };
-        // Name the cutter separately; the final assignment is the boolean result.
+        // Underscore-prefixed mesh variables are local and excluded from scene exports.
         Ok(format!(
-            "cutter = {tool} | move({x},{y},{z})\npart = box({w},{h},{d}) | {op}(cutter)"
+            "_cutter = {tool} | move({x},{y},{z})\npart = box({w},{h},{d}) | {op}(_cutter)"
         ))
     }
 }
@@ -302,11 +302,11 @@ mod tests {
     #[test]
     fn recipes_validate_and_materials_apply() {
         let mut recipe = GeometryRecipe::default();
-        assert!(recipe.script().unwrap().contains("cut(cutter)"));
+        assert!(recipe.script().unwrap().contains("cut(_cutter)"));
         recipe.operation = Boolean::Add;
-        assert!(recipe.script().unwrap().contains("add(cutter)"));
+        assert!(recipe.script().unwrap().contains("add(_cutter)"));
         recipe.operation = Boolean::Intersect;
-        assert!(recipe.script().unwrap().contains("intersect(cutter)"));
+        assert!(recipe.script().unwrap().contains("intersect(_cutter)"));
         recipe.radius = f32::NAN;
         assert!(recipe.script().is_err());
         let mut node = Node::new(Shape::Box);

@@ -7,6 +7,7 @@ on:
       - feature/bevy-editor-083
       - feature/bevy-editor-084
       - feature/bevy-editor-085
+      - feature/bevy-editor-089
       - main
   workflow_dispatch:
 concurrency:
@@ -32,7 +33,8 @@ jobs:
           RILL_PREVIEW="$PWD/docs/screenshots" cargo +stable test --locked --bin rill bevy_split_preview
           RILL_PREVIEW="$PWD/docs/screenshots" cargo +stable test --locked --bin rill bevy_asset_preview
           RILL_PREVIEW="$PWD/docs/screenshots" cargo +stable test --locked --bin rill node_picker
-          for name in BevyScene BevyForma BevyAnimation BevyScript BevyCommands BevySplit BevyAssets Nodes; do
+          RILL_PREVIEW="$PWD/docs/screenshots" cargo +stable test --locked --bin rill studio_previews
+          for name in BevyScene BevyForma BevyAnimation BevyScript BevyCommands BevySplit BevyAssets Nodes Materials ECS Terrain; do
             test -s "docs/screenshots/$name.png"
           done
       - uses: actions/upload-artifact@v4
@@ -48,7 +50,7 @@ jobs:
           text = p.read_text()
           a = "<!-- RILL_SCREENSHOTS_BEGIN -->"
           b = "<!-- RILL_SCREENSHOTS_END -->"
-          images = "\n\n".join(f"![{name} editor](docs/screenshots/{name}.png)" for name in ("BevyScene", "BevyForma", "BevyAnimation", "BevyScript", "BevyCommands", "BevySplit", "BevyAssets", "Nodes"))
+          images = "\n\n".join(f"![{name} editor](docs/screenshots/{name}.png)" for name in ("BevyScene", "BevyForma", "BevyAnimation", "BevyScript", "BevyCommands", "BevySplit", "BevyAssets", "Nodes", "Materials", "ECS", "Terrain"))
           start = text.index(a) + len(a)
           end = text.index(b)
           p.write_text(text[:start] + "\n" + images + "\n" + text[end:])
