@@ -6,25 +6,44 @@ use bevy::{
 use bevy_egui::{EguiContexts, EguiPlugin, EguiPrimaryContextPass, egui as e};
 use rill::{Node as Actor, Scene, *};
 use std::path::PathBuf;
+#[path = "command_palette.rs"]
 mod command_palette;
+#[path = "forma_ui.rs"]
 mod forma_ui;
+#[path = "graph_ui.rs"]
 mod graph_ui;
+#[path = "launcher.rs"]
 mod launcher;
+#[path = "locale.rs"]
 mod locale;
+#[path = "particle_ui.rs"]
 mod particle_ui;
+#[path = "physics_ui.rs"]
 mod physics_ui;
+#[path = "studio_ui.rs"]
 mod studio_ui;
+#[path = "theme.rs"]
 mod theme;
 use locale::tr;
+#[path = "ecs_authoring.rs"]
 mod ecs_authoring;
+#[path = "ecs_authoring_ui.rs"]
 mod ecs_authoring_ui;
+#[path = "rust_lsp.rs"]
 mod rust_lsp;
+#[path = "rust_queries.rs"]
 mod rust_queries;
+#[path = "rust_source.rs"]
 mod rust_source;
+#[path = "rust_source_ui.rs"]
 mod rust_source_ui;
+#[path = "rust_tools.rs"]
 mod rust_tools;
+#[path = "script_ui.rs"]
 mod script_ui;
+#[path = "ui.rs"]
 mod ui;
+#[path = "workbench.rs"]
 mod workbench;
 #[derive(Resource)]
 struct Editor {
@@ -299,12 +318,19 @@ fn main() -> std::result::Result<(), String> {
         return Ok(());
     }
     let standalone = packaged || cmd == "--play";
+    build_app(p, dir, standalone).run();
+    Ok(())
+}
+
+pub(super) fn build_app(p: Project, dir: PathBuf, standalone: bool) -> App {
+    locale::init();
     let title = if standalone {
         p.title.clone()
     } else {
         format!("Bevy Editor · {} · Unofficial edition", p.title)
     };
-    App::new()
+    let mut app = App::new();
+    app
         .add_plugins((
             DefaultPlugins
                 .set(AssetPlugin {
@@ -337,9 +363,8 @@ fn main() -> std::result::Result<(), String> {
             Update,
             (maintenance, camera, render, animate_locomotion).chain(),
         )
-        .add_systems(EguiPrimaryContextPass, panels)
-        .run();
-    Ok(())
+        .add_systems(EguiPrimaryContextPass, panels);
+    app
 }
 fn panels(
     mut contexts: EguiContexts,
@@ -469,7 +494,7 @@ struct Item(usize);
 #[derive(Component)]
 struct Music;
 #[derive(Component)]
-struct StableNode(uuid::Uuid);
+pub struct StableNode(pub uuid::Uuid);
 fn pose(a: &Actor, pos: Vec3, side: bool) -> Transform {
     Transform::from_translation(pos)
         .with_scale(a.size)
@@ -866,6 +891,7 @@ fn camera(
     }
 }
 #[cfg(test)]
+#[path = "preview_test.rs"]
 mod preview_test;
 #[test]
 fn layout() {
