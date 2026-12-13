@@ -146,7 +146,9 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
                     Err(error) => panel.output = error,
                 }
             }
-            if u.add_enabled(connected, e::Button::new("Stop LSP")).clicked() {
+            if u.add_enabled(connected, e::Button::new("Stop LSP"))
+                .clicked()
+            {
                 if let Some(session) = &panel.session {
                     session.stop();
                 }
