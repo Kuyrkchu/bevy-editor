@@ -401,8 +401,8 @@ def main():
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
             # First scene, then crossfade each following scene over the previous one.
-            first = camera_frame(scenes[0], 0, 0)
-            for frame in range(FRAMES_PER_SCENE):
+            # Keep each shot's final frames for its transition; do not duplicate them.
+            for frame in range(FRAMES_PER_SCENE-TRANSITION_FRAMES):
                 proc.stdin.write(camera_frame(scenes[0], frame, 0).tobytes())
             for scene_index in range(1, len(scenes)):
                 current = scenes[scene_index]
@@ -419,7 +419,9 @@ def main():
                         overlay = Image.new("RGB", (W,H), (96, 213, 255))
                         mixed = Image.blend(mixed, overlay, flash_alpha/255)
                     proc.stdin.write(mixed.tobytes())
-                for frame in range(TRANSITION_FRAMES, FRAMES_PER_SCENE):
+                # Intermediate shots stop before their transition tail; the final shot plays fully.
+                end_frame = FRAMES_PER_SCENE if scene_index == len(scenes)-1 else FRAMES_PER_SCENE-TRANSITION_FRAMES
+                for frame in range(TRANSITION_FRAMES, end_frame):
                     proc.stdin.write(camera_frame(current, frame, scene_index).tobytes())
             proc.stdin.close()
             stderr = proc.stderr.read().decode("utf-8", "replace")
