@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Bevy Editor
+Comment=Independent game editor powered by Bevy
+Comment[ru]=Редактор игр на базе Bevy
+Exec=bevy-editor
+Icon=bevy-editor
+Terminal=false
+Categories=Development;IDE;
+StartupNotify=true

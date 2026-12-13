@@ -2,6 +2,9 @@
 
 ## 0.11.2 desktop preview
 
+- Publish Windows x64, Debian, Fedora, Arch Linux and NixOS packages alongside the portable Linux executable.
+- Keep the tree and filesystem together on the left, the inspector on the right and the bottom strip collapsed by default in Scene.
+
 - Start in a project list, star folders, search by title or path and choose an empty 2D or 3D scene.
 - Open project settings with searchable categories and a separate draft. Keep recovery in the Project menu.
 - Replace the overflow menu with a two-level tool strip. Preserve tool IDs and per-workspace layouts.

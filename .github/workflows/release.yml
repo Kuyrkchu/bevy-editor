@@ -45,7 +45,12 @@ jobs:
           pattern: desktop-*
           merge-multiple: true
           path: packages
-      - name: Publish both archives together
+      - name: Build Linux distribution packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm zstd libasound2t64 libwayland-client0 libudev1 libxkbcommon0
+          bash tools/linux-packages.sh "${GITHUB_REF_NAME#v}" packages
+      - name: Publish all desktop packages together
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -63,8 +68,12 @@ jobs:
           tar -xOzf "$linux" "$linux_bin/THIRD_PARTY.txt" > Linux-THIRD_PARTY.txt
           tar -xOzf "$linux" "$linux_bin/docs/Godot-LICENSE.txt" > Godot-LICENSE.txt
           unzip -p "$windows" "${windows%.zip}/THIRD_PARTY.txt" > Windows-THIRD_PARTY.txt
-          sha256sum "$linux_bin" "$win_bin" "$linux" "$windows" > SHA256SUMS.txt
+          assets=("$linux_bin" "$win_bin" "$linux" "$windows"
+                  "bevy-editor_${version}-1_amd64.deb" "bevy-editor-$version-1.x86_64.rpm"
+                  "bevy-editor-$version-1-x86_64.pkg.tar.zst" "Bevy-Editor-$version-Nix-x86_64.tar.gz"
+                  Linux-THIRD_PARTY.txt Windows-THIRD_PARTY.txt Godot-LICENSE.txt)
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
-            --title "Bevy Editor $version · Linux & Windows" \
+            --title "Bevy Editor $version · Windows, Fedora, Debian, Arch & NixOS" \
             --notes-file "../docs/releases/$GITHUB_REF_NAME.md" \
-            "$linux_bin" "$win_bin" "$linux" "$windows" *.txt
+            "${assets[@]}" SHA256SUMS.txt

@@ -986,6 +986,7 @@ fn editor_panels_and_undo() {
     ed.sel = Some(2);
     ed.plan = true;
     for tab in [2, 3, 1, 4, 5, 6] {
+        ed.work.hide_bottom = false;
         ed.work.tab = tab;
         if tab == 2 {
             ed.work.scrub = true;
@@ -1136,6 +1137,7 @@ fn forma_panel_preview() {
         false,
     );
     ed.plan = true;
+    ed.work.hide_bottom = false;
     ed.work.tab = 7;
     preview_test::capture("Forma", |ctx| {
         ui::draw(ctx, &mut ed);
@@ -1256,6 +1258,7 @@ fn bevy_asset_preview() {
         dir.clone(),
         false,
     );
+    ed.work.hide_bottom = false;
     ed.work.selected_asset = Some("Texture.png".into());
     ed.plan = true;
     preview_test::capture("BevyAssets", |ctx| {
@@ -1273,6 +1276,7 @@ fn studio_previews() {
     ed.sel = Some(2);
     ed.plan = true;
     for (tab, name) in [(9, "Materials"), (10, "ECS"), (11, "Terrain")] {
+        ed.work.hide_bottom = false;
         ed.work.tab = tab;
         preview_test::capture(name, |ctx| {
             ui::draw(ctx, &mut ed);
@@ -1287,6 +1291,7 @@ fn graph_preview() {
     let mut ed = Editor::new(gate_example("Visual logic"), PathBuf::new(), false);
     ed.sel = Some(2);
     ed.plan = true;
+    ed.work.hide_bottom = false;
     ed.work.tab = 12;
     preview_test::capture("LogicGraph", |ctx| {
         ui::draw(ctx, &mut ed);
@@ -1306,6 +1311,7 @@ fn physics_effect_previews() {
     let mut ed = Editor::new(project, PathBuf::new(), false);
     ed.sel = Some(0);
     for (tab, name) in [(14, "Physics"), (15, "Particles")] {
+        ed.work.hide_bottom = false;
         ed.work.tab = tab;
         preview_test::capture(name, |ctx| {
             ui::draw(ctx, &mut ed);

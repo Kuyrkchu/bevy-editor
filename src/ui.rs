@@ -1693,6 +1693,23 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                         ed.work
                             .set_split_ratio(1. - child.response.rect.height() / height);
                     }
+                    if !stacked
+                        && !narrow
+                        && ed.work.workspace == workbench::Workspace::Scene
+                        && ed.work.pane_kind(true) == workbench::PaneKind::Hierarchy
+                        && ed.work.pane_kind(false) != workbench::PaneKind::Assets
+                        && u.available_height() > 370.
+                    {
+                        let height = u.available_height();
+                        let files = e::Panel::bottom("scene_files")
+                            .default_size(height * (1. - ed.work.split_ratio()))
+                            .size_range(125.0..=(height - 175.))
+                            .resizable(true)
+                            .frame(dock(BG))
+                            .show(u, |u| asset_list(u, ed));
+                        ed.work
+                            .set_split_ratio(1. - files.response.rect.height() / height);
+                    }
                     side_content(u, ed, true);
                 });
             if !narrow {

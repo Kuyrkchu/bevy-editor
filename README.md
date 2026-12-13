@@ -13,7 +13,11 @@
 
 ![Scene viewport and orientation widget](docs/screenshots/Navigation.png)
 
+[Download 0.11.2 for Windows, Fedora, Debian, Arch or NixOS](https://github.com/Kuyrkchu/bevy-editor/releases/tag/v0.11.2) · [Installation](docs/releases/v0.11.2.md)
+
 ### Desktop UI preview
+
+The Scene workspace puts the node tree above a resizable file browser, with the inspector on the right and a collapsed tool strip below. Existing custom layouts are preserved. In the Scene workspace use Window → Reset panels to adopt the new layout.
 
 [Projects](docs/screenshots/ProjectList.png) · [New project](docs/screenshots/NewProject.png) · [Project settings](docs/screenshots/ProjectSettings.png)
 

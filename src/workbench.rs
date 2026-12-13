@@ -195,6 +195,18 @@ impl PaneLayout {
     fn preset(workspace: Workspace) -> Self {
         Self {
             files_pane: workspace == Workspace::Modeling,
+            stacked: (workspace == Workspace::Scene).then_some(false),
+            hide_bottom: workspace == Workspace::Scene,
+            split_percent: if workspace == Workspace::Scene {
+                60
+            } else {
+                40
+            },
+            primary_width: if workspace == Workspace::Scene {
+                246
+            } else {
+                288
+            },
             tab: match workspace {
                 Workspace::Scene => 8,
                 Workspace::Scripting => 0,
@@ -963,22 +975,24 @@ mod tiled_layout_tests {
     fn pane_types_and_sizes_survive_workspace_switch() {
         let mut work = Workbench::default();
         work.select_workspace(Workspace::Scene);
-        assert!(work.stacked());
+        assert!(!work.stacked());
+        assert!(work.hide_bottom);
         assert_eq!(work.pane_kind(true), PaneKind::Hierarchy);
         assert_eq!(work.pane_kind(false), PaneKind::Properties);
         work.set_pane_kind(true, PaneKind::Assets);
         work.swap_panes();
-        work.set_stacked(false);
+        work.set_stacked(true);
         work.primary_width = 330.;
         work.set_split_ratio(0.62);
         work.select_workspace(Workspace::Modeling);
         work.select_workspace(Workspace::Scene);
-        assert!(!work.stacked());
+        assert!(work.stacked());
         assert_eq!(work.pane_kind(false), PaneKind::Assets);
         assert_eq!(work.primary_width, 330.);
         assert!((work.split_ratio() - 0.62).abs() < 0.01);
         work.reset_layout();
-        assert!(work.stacked());
+        assert!(!work.stacked());
+        assert!(work.hide_bottom);
         assert_eq!(work.pane_kind(true), PaneKind::Hierarchy);
     }
 }
