@@ -13,7 +13,10 @@ fn icon(u: &e::Ui, name: &'static str, bytes: &[u8]) -> e::Image<'static> {
             let im = image::load_from_memory(bytes).unwrap().to_rgba8();
             let tex = u.ctx().load_texture(
                 name,
-                e::ColorImage::from_rgba_unmultiplied([32, 32], &im),
+                e::ColorImage::from_rgba_unmultiplied(
+                    [im.width() as usize, im.height() as usize],
+                    &im,
+                ),
                 Default::default(),
             );
             u.ctx().data_mut(|d| d.insert_temp(id, tex.clone()));
