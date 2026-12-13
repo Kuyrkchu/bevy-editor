@@ -1,4 +1,11 @@
 //! Portable project data and deterministic fixed-step game logic.
+#[cfg(feature = "native-runtime")]
+extern crate self as rill;
+#[cfg(feature = "native-runtime")]
+#[path = "main.rs"]
+mod desktop;
+#[cfg(feature = "native-runtime")]
+pub mod native;
 pub mod asset_info;
 mod authoring;
 pub mod forma;
