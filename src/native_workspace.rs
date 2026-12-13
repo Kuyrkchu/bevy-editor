@@ -27,7 +27,8 @@ fn new_file(path: &Path, contents: &str) -> Result<()> {
         .create_new(true)
         .open(path)
         .map_err(|e| format!("{}: {e}", path.display()))?;
-    file.write_all(contents.as_bytes()).map_err(|e| e.to_string())?;
+    file.write_all(contents.as_bytes())
+        .map_err(|e| e.to_string())?;
     file.sync_all().map_err(|e| e.to_string())
 }
 
@@ -52,12 +53,15 @@ pub fn create(project: &Path, engine: &Path) -> Result<PathBuf> {
         || !engine_manifest.contains("native-runtime = []")
         || !engine.join("src/native.rs").is_file()
     {
-        return Err("Select a compatible Bevy Editor source checkout containing native-runtime".into());
+        return Err(
+            "Select a compatible Bevy Editor source checkout containing native-runtime".into(),
+        );
     }
     let contents = manifest(&engine)?;
     let root = project.join("native");
-    fs::create_dir(&root)
-        .map_err(|e| format!("Cannot create native workspace (existing directory preserved): {e}"))?;
+    fs::create_dir(&root).map_err(|e| {
+        format!("Cannot create native workspace (existing directory preserved): {e}")
+    })?;
     fs::create_dir(root.join("src")).map_err(|e| e.to_string())?;
     new_file(&root.join("Cargo.toml"), &contents)?;
     new_file(&root.join("src/main.rs"), MAIN)?;
