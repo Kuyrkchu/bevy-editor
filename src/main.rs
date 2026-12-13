@@ -16,12 +16,14 @@ mod physics_ui;
 mod studio_ui;
 mod theme;
 use locale::tr;
+mod rust_tools;
 mod script_ui;
 mod ui;
 mod workbench;
 #[derive(Resource)]
 struct Editor {
     work: workbench::Workbench,
+    rust_tools: rust_tools::Panel,
     p: Project,
     dir: PathBuf,
     index: usize,
@@ -55,6 +57,7 @@ impl Editor {
         let plan = p.scenes[index].platform.is_some();
         let mut ed = Self {
             work: default(),
+            rust_tools: default(),
             saved: p.clone(),
             p,
             dir,

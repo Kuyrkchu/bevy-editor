@@ -1,5 +1,7 @@
 # Bevy Editor 0.10.1 — Independent edition
 
+> Development candidate: Rust Tools adds opt-in workspace diagnostics through an installed rust-analyzer and Cargo. See [Rust tooling](docs/RustTools.md).
+
 ![Bevy engine attribution](icons/Bevy.png) **Independent game creation tools powered by Bevy.** This community project was formerly named Rill Engine. It is not the official Bevy Editor or an endorsed Bevy Foundation product.
 
 [![Editor CI](https://github.com/Kuyrkchu/bevy-editor/actions/workflows/build.yml/badge.svg)](https://github.com/Kuyrkchu/bevy-editor/actions/workflows/build.yml)
@@ -17,7 +19,7 @@ Rill Engine and the earlier Rill Bevy Engine development track share this reposi
 
 - Hanabi 0.20 GPU particle emitters, three presets, editable rate, lifetime, color, size, speed, radius and acceleration.
 - Particle settings are saved with nodes, with a bounded per-effect capacity and a 64-emitter runtime limit.
-- Dependency resolution and locked Windows/Linux CI must pass before release.
+- Locked Windows/Linux CI passed before the main-branch merge. Interactive GPU validation remains outstanding.
 
 ## What's new in 0.10.0
 
@@ -146,7 +148,7 @@ python -m pip install numpy scipy
 python tools/make-scout.py --forma /path/to/forma --out Scout_animated.glb
 ```
 
-The [Scout asset workflow](https://github.com/Kuyrkchu/bevy-editor/actions/workflows/scout.yml) builds and validates the example GLB. Import it into a project and select an animation in the model inspector. Animation state machines and automatic locomotion transitions are not implemented yet.
+The [Scout asset workflow](https://github.com/Kuyrkchu/bevy-editor/actions/workflows/scout.yml) builds and validates the example GLB. Import it into a project and select an animation in the model inspector. Idle/Move transitions are available; arbitrary animation state machines are not implemented yet.
 
 ## Build and CLI
 
