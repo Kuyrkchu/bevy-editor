@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 pub type Result<T> = std::result::Result<T, String>;
+const MAX_SCENE_ACTORS: usize = 4096;
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Shape {
     Box,
@@ -112,6 +113,52 @@ impl Scene {
         self.actors[i].pos = self.world(i) - parent.map_or(Vec3::ZERO, |p| self.world(p));
         self.actors[i].parent = parent;
         Ok(())
+    }
+    /// Copy a node and its descendants, shifting the whole copy one unit on X.
+    /// The new root keeps its original parent; children point to copied parents.
+    pub fn duplicate_subtree(&mut self, root: usize) -> Result<usize> {
+        let start = self.actors.len();
+        if root >= start {
+            return Err("Unknown node".into());
+        }
+        let mut children = vec![Vec::new(); start];
+        for (i, actor) in self.actors.iter().enumerate() {
+            if let Some(parent) = actor.parent {
+                children.get_mut(parent).ok_or("Invalid parent")?.push(i);
+            }
+        }
+
+        let mut queue = vec![root];
+        let mut copies = vec![None; start];
+        copies[root] = Some(start);
+        let mut cursor = 0;
+        while cursor < queue.len() {
+            for &child in &children[queue[cursor]] {
+                if copies[child].is_some() {
+                    return Err("Hierarchy cycle".into());
+                }
+                copies[child] = Some(start + queue.len());
+                queue.push(child);
+            }
+            cursor += 1;
+        }
+        if start + queue.len() > MAX_SCENE_ACTORS {
+            return Err("Scene node limit exceeded".into());
+        }
+
+        let mut nodes = Vec::with_capacity(queue.len());
+        for i in queue {
+            let mut actor = self.actors[i].clone();
+            if i == root {
+                actor.name.push_str(" copy");
+                actor.pos += Vec3::X;
+            } else {
+                actor.parent = actor.parent.and_then(|parent| copies[parent]);
+            }
+            nodes.push(actor);
+        }
+        self.actors.extend(nodes);
+        Ok(start)
     }
     pub fn remove(&mut self, i: usize) {
         let parent = self.actors[i].parent;
@@ -240,7 +287,7 @@ impl Project {
         }
         for s in &self.scenes {
             let n = s.actors.len();
-            if n > 4096
+            if n > MAX_SCENE_ACTORS
                 || !(2.0..=200.).contains(&s.distance)
                 || (!s.music.is_empty() && (!asset(&s.music) || !s.music.ends_with(".ogg")))
             {
