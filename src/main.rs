@@ -16,6 +16,7 @@ mod physics_ui;
 mod studio_ui;
 mod theme;
 use locale::tr;
+mod rust_lsp;
 mod rust_tools;
 mod script_ui;
 mod ui;
