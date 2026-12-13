@@ -16,7 +16,10 @@ impl Tool {
         match self {
             Self::Version => ("rust-analyzer", &["--version"]),
             Self::Analyzer => ("rust-analyzer", &["diagnostics", "."]),
-            Self::Cargo => ("cargo", &["check", "--locked", "--message-format=short", "--color=never"]),
+            Self::Cargo => (
+                "cargo",
+                &["check", "--locked", "--message-format=short", "--color=never"],
+            ),
         }
     }
 }
@@ -29,7 +32,7 @@ pub struct Panel {
     output: String,
 }
 
-fn workspace(path: &Path) -> Result<PathBuf, String> {
+fn workspace(path: &Path) -> std::result::Result<PathBuf, String> {
     let dir = path.canonicalize().map_err(|e| e.to_string())?;
     if !dir.is_dir() || !dir.join("Cargo.toml").is_file() {
         return Err("Select a directory containing Cargo.toml.".into());
@@ -73,12 +76,15 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
         }
         if panel.job.as_ref().is_some_and(|job| job.is_finished()) {
             if let Some(job) = panel.job.take() {
-                panel.output = job.join().unwrap_or_else(|_| "Diagnostic worker failed.".into());
+                panel.output = job
+                    .join()
+                    .unwrap_or_else(|_| "Diagnostic worker failed.".into());
             }
         }
         let busy = panel.job.is_some();
         u.label("Cargo workspace directory (not Rhai scripts)");
-        if u.add_enabled(!busy, e::TextEdit::singleline(&mut panel.directory))
+        if u
+            .add_enabled(!busy, e::TextEdit::singleline(&mut panel.directory))
             .changed()
         {
             panel.trusted = false;
@@ -96,7 +102,10 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
                 (Tool::Analyzer, "Rust diagnostics"),
                 (Tool::Cargo, "Cargo check"),
             ] {
-                if u.add_enabled(!busy && panel.trusted, e::Button::new(label)).clicked() {
+                if u
+                    .add_enabled(!busy && panel.trusted, e::Button::new(label))
+                    .clicked()
+                {
                     action = Some(tool);
                 }
             }
@@ -140,7 +149,10 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(tail(b"hello"), "hello");
         assert!(tail(&vec![b'x'; 40_000]).starts_with("[Earlier output truncated]"));
-        assert_eq!(Tool::Analyzer.command(), ("rust-analyzer", &["diagnostics", "."][..]));
+        assert_eq!(
+            Tool::Analyzer.command(),
+            ("rust-analyzer", &["diagnostics", "."][..])
+        );
         assert!(Tool::Cargo.command().1.contains(&"--locked"));
     }
 }
