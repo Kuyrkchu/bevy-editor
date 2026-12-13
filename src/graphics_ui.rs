@@ -90,7 +90,11 @@ pub fn apply(
 }
 
 pub fn draw(mut contexts: EguiContexts, mut graphics: ResMut<Graphics>) -> bevy::prelude::Result {
-    let ctx = contexts.ctx_mut()?;
+    draw_menu(contexts.ctx_mut()?, &mut graphics);
+    Ok(())
+}
+
+fn draw_menu(ctx: &e::Context, graphics: &mut Graphics) {
     if ctx.input(|i| i.key_pressed(e::Key::F10)) {
         graphics.open = !graphics.open;
     }
@@ -104,7 +108,7 @@ pub fn draw(mut contexts: EguiContexts, mut graphics: ResMut<Graphics>) -> bevy:
             });
     }
     if !graphics.open {
-        return Ok(());
+        return;
     }
     let mut open = graphics.open;
     let title = if graphics.standalone {
@@ -185,5 +189,18 @@ pub fn draw(mut contexts: EguiContexts, mut graphics: ResMut<Graphics>) -> bevy:
             }
         });
     graphics.open = open;
-    Ok(())
+}
+
+#[test]
+fn graphics_settings_preview() {
+    let root = std::env::temp_dir().join(format!("rill-graphics-preview-{}", uuid::Uuid::new_v4()));
+    let mut graphics = Graphics::new(&root, true);
+    graphics.open = true;
+    graphics.draft.upscaler = Upscaler::Dlss;
+    graphics.draft.render_scale = 75;
+    super::preview_test::sized("GraphicsSettings", 960, 640, |ctx| {
+        ctx.set_visuals(theme::visuals());
+        draw_menu(ctx, &mut graphics);
+    });
+    assert_eq!(graphics.active.active_upscaler(), Upscaler::Native);
 }
