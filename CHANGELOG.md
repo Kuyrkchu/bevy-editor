@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Add scene tabs, a searchable child node picker, tree folding, resource browsing and editor icons from Godot 4.8.
+- Attach Rhai programs to nodes, inspect state, replace programs while paused and test exported games with --simulate.
+- Include the optional Delay project. Existing projects open with empty scripts.
+
 ## 0.3.0
 
 - Add stable node identities, hierarchy templates, contact signals, collision layers and input rebinding.

@@ -1,0 +1,568 @@
+{
+  "prefabs": [],
+  "bindings": [
+    "W",
+    "A",
+    "S",
+    "D"
+  ],
+  "version": 1,
+  "title": "Delay",
+  "start": 0,
+  "scenes": [
+    {
+      "name": "Delay",
+      "background": [
+        32,
+        37,
+        46
+      ],
+      "flat": true,
+      "distance": 16.0,
+      "actors": [
+        {
+          "layer": 1,
+          "mask": 255,
+          "id": "b1219a1c-e379-4681-a8dd-d594a1234d83",
+          "links": [],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Pilot",
+          "shape": "Sphere",
+          "role": "Player",
+          "parent": null,
+          "pos": [
+            -6.0,
+            0.5,
+            0.0
+          ],
+          "size": [
+            0.9,
+            1.0,
+            0.9
+          ],
+          "yaw": 0.0,
+          "tint": [
+            84,
+            230,
+            187
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "script": "// Hold the switch for two seconds\nif inside && state == 0 {\n    timer += dt;\n    hint = \"Оставайтесь на плите\";\n    if timer + 0.000001 >= 2.0 {\n        state = 1;\n        emit = true;\n        hint = \"Проход открыт\";\n        log = \"Дверь запущена\";\n    }\n}\nif left { timer = 0.0; }\n",
+          "layer": 1,
+          "mask": 255,
+          "id": "f08c0dbf-f78e-4e58-ae45-f9348f4e912d",
+          "links": [
+            {
+              "target": "a8a6d8ef-29e1-473b-a22e-2a522a0bb4e8",
+              "effect": "Start"
+            }
+          ],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Switch",
+          "shape": "Cylinder",
+          "role": "Decoration",
+          "parent": null,
+          "pos": [
+            -3.0,
+            0.1,
+            0.0
+          ],
+          "size": [
+            1.4,
+            0.16,
+            1.4
+          ],
+          "yaw": 0.0,
+          "tint": [
+            247,
+            177,
+            73
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "layer": 1,
+          "mask": 255,
+          "id": "a8a6d8ef-29e1-473b-a22e-2a522a0bb4e8",
+          "links": [],
+          "keys": [
+            {
+              "time": 0.0,
+              "pos": [
+                0.0,
+                0.5,
+                0.0
+              ],
+              "yaw": 0.0,
+              "size": [
+                0.55,
+                1.0,
+                3.8
+              ]
+            },
+            {
+              "time": 0.5,
+              "pos": [
+                0.0,
+                0.5,
+                -2.0
+              ],
+              "yaw": 0.0,
+              "size": [
+                0.55,
+                1.0,
+                3.8
+              ]
+            },
+            {
+              "time": 1.0,
+              "pos": [
+                0.0,
+                0.5,
+                -3.9
+              ],
+              "yaw": 0.0,
+              "size": [
+                0.55,
+                1.0,
+                3.8
+              ]
+            }
+          ],
+          "playing": false,
+          "looping": false,
+          "name": "Gate",
+          "shape": "Box",
+          "role": "Solid",
+          "parent": null,
+          "pos": [
+            0.0,
+            0.5,
+            0.0
+          ],
+          "size": [
+            0.55,
+            1.0,
+            3.8
+          ],
+          "yaw": 0.0,
+          "tint": [
+            237,
+            105,
+            90
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "layer": 1,
+          "mask": 255,
+          "id": "c59885f2-b1f4-4c45-aec3-9e0b3e93d473",
+          "links": [],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Exit",
+          "shape": "Cylinder",
+          "role": "Exit",
+          "parent": null,
+          "pos": [
+            6.0,
+            0.5,
+            0.0
+          ],
+          "size": [
+            1.5,
+            1.0,
+            1.5
+          ],
+          "yaw": 0.0,
+          "tint": [
+            135,
+            122,
+            246
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "layer": 1,
+          "mask": 255,
+          "id": "fb3f82a4-e7dd-4a7d-a41b-b3546ba80f23",
+          "links": [],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Wall",
+          "shape": "Box",
+          "role": "Solid",
+          "parent": null,
+          "pos": [
+            0.0,
+            0.5,
+            3.4
+          ],
+          "size": [
+            0.55,
+            1.0,
+            3.0
+          ],
+          "yaw": 0.0,
+          "tint": [
+            100,
+            130,
+            162
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "layer": 1,
+          "mask": 255,
+          "id": "661e183f-07c7-4461-ac2a-ac64063a770a",
+          "links": [],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Wall",
+          "shape": "Box",
+          "role": "Solid",
+          "parent": null,
+          "pos": [
+            0.0,
+            0.5,
+            -3.4
+          ],
+          "size": [
+            0.55,
+            1.0,
+            3.0
+          ],
+          "yaw": 0.0,
+          "tint": [
+            100,
+            130,
+            162
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "layer": 1,
+          "mask": 255,
+          "id": "f4aa83b2-dccb-414a-8892-08ff1e1e8156",
+          "links": [],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Wall",
+          "shape": "Box",
+          "role": "Solid",
+          "parent": null,
+          "pos": [
+            -8.0,
+            0.5,
+            0.0
+          ],
+          "size": [
+            0.3,
+            1.0,
+            10.0
+          ],
+          "yaw": 0.0,
+          "tint": [
+            100,
+            130,
+            162
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "layer": 1,
+          "mask": 255,
+          "id": "bd42e586-5468-4780-9fdc-16e330932180",
+          "links": [],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Wall",
+          "shape": "Box",
+          "role": "Solid",
+          "parent": null,
+          "pos": [
+            8.0,
+            0.5,
+            0.0
+          ],
+          "size": [
+            0.3,
+            1.0,
+            10.0
+          ],
+          "yaw": 0.0,
+          "tint": [
+            100,
+            130,
+            162
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "layer": 1,
+          "mask": 255,
+          "id": "a3357e0e-8614-4eb8-8210-6232c09a8a1e",
+          "links": [],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Wall",
+          "shape": "Box",
+          "role": "Solid",
+          "parent": null,
+          "pos": [
+            0.0,
+            0.5,
+            -5.0
+          ],
+          "size": [
+            16.0,
+            1.0,
+            0.3
+          ],
+          "yaw": 0.0,
+          "tint": [
+            100,
+            130,
+            162
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "layer": 1,
+          "mask": 255,
+          "id": "6824dc2b-41c2-4bae-b006-522fb03b0352",
+          "links": [],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Wall",
+          "shape": "Box",
+          "role": "Solid",
+          "parent": null,
+          "pos": [
+            0.0,
+            0.5,
+            5.0
+          ],
+          "size": [
+            16.0,
+            1.0,
+            0.3
+          ],
+          "yaw": 0.0,
+          "tint": [
+            100,
+            130,
+            162
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "layer": 1,
+          "mask": 255,
+          "id": "dacae0d1-66a7-4516-9f8f-d9219e518fec",
+          "links": [],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Star",
+          "shape": "Box",
+          "role": "Pickup",
+          "parent": null,
+          "pos": [
+            -4.6,
+            0.5,
+            0.0
+          ],
+          "size": [
+            0.52,
+            1.0,
+            0.52
+          ],
+          "yaw": 0.0,
+          "tint": [
+            255,
+            212,
+            87
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        },
+        {
+          "layer": 1,
+          "mask": 255,
+          "id": "64e9ae0b-4a99-4895-8acb-0f69f42f5e23",
+          "links": [],
+          "keys": [],
+          "playing": true,
+          "looping": true,
+          "name": "Star",
+          "shape": "Box",
+          "role": "Pickup",
+          "parent": null,
+          "pos": [
+            3.8,
+            0.5,
+            0.0
+          ],
+          "size": [
+            0.52,
+            1.0,
+            0.52
+          ],
+          "yaw": 0.0,
+          "tint": [
+            255,
+            212,
+            87
+          ],
+          "file": "",
+          "speed": 5.0,
+          "spin": 0.0,
+          "travel": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0,
+          "visible": true,
+          "roughness": 0.68,
+          "metallic": 0.0
+        }
+      ],
+      "music": ""
+    }
+  ]
+}

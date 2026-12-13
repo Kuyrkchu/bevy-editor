@@ -59,3 +59,36 @@ fn import_then_export_game() {
     );
     fs::remove_dir_all(&temp).unwrap();
 }
+#[test]
+fn scripted_export_wins() {
+    let temp = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let game = temp.join("Delay");
+    let build = temp.join("Game");
+    let bin = env!("CARGO_BIN_EXE_rill");
+    assert!(
+        Command::new(bin)
+            .arg("--delay")
+            .arg(&game)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(
+        Command::new(bin)
+            .arg("--export")
+            .arg(&game)
+            .arg(&build)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(build.join("Godot-LICENSE.txt").is_file());
+    let exe = build.join(format!("Game{}", std::env::consts::EXE_SUFFIX));
+    let out = Command::new(exe)
+        .args(["--simulate", "right=36,idle=125,right=180"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("score=2 events=1 won=true"));
+    fs::remove_dir_all(&temp).unwrap();
+}

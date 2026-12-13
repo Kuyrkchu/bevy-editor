@@ -1,6 +1,7 @@
 //! Portable project data and deterministic fixed-step game logic.
 mod authoring;
 pub mod godot;
+pub mod scripts;
 pub use authoring::*;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
@@ -29,6 +30,8 @@ pub enum Role {
 }
 #[derive(bevy::prelude::Reflect, Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Node {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub script: String,
     #[serde(default = "first_layer")]
     pub layer: u8,
     #[serde(default = "all_layers")]
@@ -73,6 +76,7 @@ impl Node {
     pub fn new(shape: Shape) -> Self {
         Self {
             id: uuid::Uuid::new_v4(),
+            script: String::new(),
             layer: first_layer(),
             mask: all_layers(),
             links: vec![],
@@ -404,6 +408,7 @@ impl Project {
     }
     pub fn export(&self, src: &Path, out: &Path, exe: &Path) -> Result<PathBuf> {
         self.validate()?;
+        self.check_scripts()?;
         let mut files = std::collections::BTreeSet::new();
         for s in self.scenes.iter().chain(&self.prefabs) {
             for file in s
@@ -431,6 +436,11 @@ impl Project {
         }
         let dest = out.join(format!("Game{}", std::env::consts::EXE_SUFFIX));
         fs::copy(exe, &dest).map_err(err)?;
+        fs::write(
+            out.join("Godot-LICENSE.txt"),
+            include_str!("../docs/Godot-LICENSE.txt"),
+        )
+        .map_err(err)?;
         fs::write(out.join("run.rill"), b"1").map_err(err)?;
         Ok(dest)
     }
@@ -440,6 +450,7 @@ pub fn err(e: impl std::fmt::Display) -> String {
 }
 #[derive(Clone)]
 pub struct Run {
+    pub scripts: scripts::Runtime,
     pub events: usize,
     inside: std::collections::HashSet<usize>,
     clocks: Vec<f32>,
@@ -455,6 +466,7 @@ impl Run {
     pub fn start(p: &Project, index: usize) -> Self {
         let original = p.scenes[index].clone();
         Self {
+            scripts: scripts::Runtime::new(&original),
             events: 0,
             inside: Default::default(),
             clocks: vec![0.; original.actors.len()],
@@ -468,6 +480,9 @@ impl Run {
         }
     }
     pub fn tick(&mut self, p: &Project, input: Vec3) {
+        self.tick_action(p, input, false)
+    }
+    pub fn tick_action(&mut self, p: &Project, input: Vec3, held: bool) {
         if self.won || self.paused {
             return;
         }
@@ -505,7 +520,7 @@ impl Run {
                 }
             }
         }
-        self.contacts();
+        self.contacts(held);
         for i in 0..self.scene.actors.len() {
             if self.scene.actors[i].role != Role::Player || !self.scene.actors[i].visible {
                 continue;

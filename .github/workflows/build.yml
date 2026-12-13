@@ -26,3 +26,5 @@ jobs:
             target/debug/rill.exe
             README.md
             samples/FirstLight/project.json
+            samples/Delay/project.json
+            docs/

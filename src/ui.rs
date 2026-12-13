@@ -1,13 +1,39 @@
 use super::*;
 use e::{Color32 as C, RichText as R};
-const PANEL: C = C::from_rgb(35, 38, 44);
-const BG: C = C::from_rgb(21, 23, 27);
-const MINT: C = C::from_rgb(97, 219, 182);
+const PANEL: C = C::from_rgb(42, 48, 61);
+const BG: C = C::from_rgb(29, 34, 43);
+const MINT: C = C::from_rgb(133, 198, 255);
 const DIM: C = C::from_rgb(162, 171, 186);
+fn icon(u: &e::Ui, name: &'static str, bytes: &[u8]) -> e::Image<'static> {
+    let id = e::Id::new(("godot", name));
+    let tex = u
+        .ctx()
+        .data(|d| d.get_temp::<e::TextureHandle>(id))
+        .unwrap_or_else(|| {
+            let im = image::load_from_memory(bytes).unwrap().to_rgba8();
+            let tex = u.ctx().load_texture(
+                name,
+                e::ColorImage::from_rgba_unmultiplied([32, 32], &im),
+                Default::default(),
+            );
+            u.ctx().data_mut(|d| d.insert_temp(id, tex.clone()));
+            tex
+        });
+    e::Image::new((tex.id(), e::vec2(16., 16.)))
+}
+macro_rules! ico {
+    ($u:expr,$name:literal) => {
+        icon(
+            $u,
+            $name,
+            include_bytes!(concat!("../icons/", $name, ".png")),
+        )
+    };
+}
 fn dock(c: C) -> e::Frame {
     e::Frame::new()
         .fill(c)
-        .inner_margin(10)
+        .inner_margin(7)
         .stroke((1., C::from_gray(15)))
 }
 fn title(u: &mut e::Ui, t: &str) {
@@ -84,7 +110,19 @@ fn manager(ctx: &e::Context, ed: &mut Editor) {
         });
 }
 fn inspector(u: &mut e::Ui, ed: &mut Editor) {
-    title(u, "ИНСПЕКТОР");
+    u.horizontal(|u| {
+        u.strong("Инспектор");
+        u.separator();
+        if u.add_enabled(
+            ed.sel.is_some(),
+            e::Button::image_and_text(ico!(u, "Script"), "Скрипт"),
+        )
+        .clicked()
+        {
+            ed.work.code = true;
+        }
+    });
+    u.separator();
     let s = &mut ed.p.scenes[ed.index];
     if let Some(i) = ed.sel {
         let mut parent = s.actors[i].parent;
@@ -458,8 +496,8 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         v.panel_fill = PANEL;
         v.window_fill = PANEL;
         v.extreme_bg_color = BG;
-        v.selection.bg_fill = C::from_rgb(41, 105, 125);
-        v.widgets.inactive.weak_bg_fill = C::from_rgb(51, 55, 64);
+        v.selection.bg_fill = C::from_rgb(54, 91, 131);
+        v.widgets.inactive.weak_bg_fill = C::from_rgb(55, 63, 79);
         ctx.set_visuals(v);
         ed.styled = true;
     }
@@ -495,6 +533,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                             ),
                         );
                         if !ed.standalone {
+                            if r.scripts.errors > 0 {
+                                u.colored_label(C::LIGHT_RED, "Ошибка кода • Пауза");
+                            }
                             u.label(format!("{:.2} с    •    {} событий", r.time, r.events));
                             if r.paused && u.button("Шаг").clicked() {
                                 r.paused = false;
@@ -526,11 +567,23 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     });
                 });
             });
+        if !r.scripts.hint.is_empty() {
+            e::Area::new("hint".into())
+                .anchor(e::Align2::CENTER_BOTTOM, [0., -38.])
+                .show(ctx, |u| {
+                    dock(BG).show(u, |u| {
+                        u.heading(&r.scripts.hint);
+                    });
+                });
+        }
         if r.paused && !ed.standalone {
             e::Window::new("Состояние симуляции")
                 .default_width(430.)
                 .show(ctx, |u| {
-                    e::ScrollArea::vertical().max_height(330.).show(u, |u| {
+                    if r.scene.actors.iter().any(|a| !a.script.is_empty()) || r.scripts.errors > 0 {
+                        script_ui::debug(u, r, &mut ed.work.debug);
+                    }
+                    e::ScrollArea::vertical().max_height(160.).show(u, |u| {
                         for (id, a) in r.scene.actors.iter().enumerate() {
                             let v = r.scene.world(id);
                             u.monospace(format!(
@@ -558,8 +611,11 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         return false;
     }
     let ctrl = ctx.input(|i| i.modifiers.command);
-    let mut play = key(Key::F5);
-    let mut save = ctrl && key(Key::S);
+    if ctrl && key(Key::A) {
+        ed.work.add = Some(String::new());
+    }
+    let mut play = ed.work.add.is_none() && ctx.input(|i| i.key_pressed(Key::F5));
+    let mut save = ctrl && ctx.input(|i| i.key_pressed(Key::S));
     let mut undo = ctrl && key(Key::Z);
     let mut redo = ctrl && key(Key::Y);
     let shift = ctx.input(|i| i.modifiers.shift);
@@ -570,31 +626,91 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     let mut export = false;
     e::Panel::top("top").frame(dock(BG)).show(&mut root, |u| {
         u.horizontal_wrapped(|u| {
-            u.label(R::new(" R I L L ").strong().size(19.).color(MINT));
-            u.label(R::new("BEVY  /  0.3").monospace().color(DIM));
-            u.separator();
-            if u.button("Проекты").clicked() {
-                ed.manager = true;
+            u.label(R::new("RILL").strong().size(17.).color(MINT));
+            u.menu_button("Сцена", |u| {
+                if u.button("Сохранить    Ctrl+S").clicked() {
+                    save = true;
+                    u.close();
+                }
+                if u.button("Запустить    F5").clicked() {
+                    play = true;
+                    u.close();
+                }
+                if u.button("Свойства мира").clicked() {
+                    ed.sel = None;
+                    ed.work.code = false;
+                    u.close();
+                }
+            });
+            u.menu_button("Проект", |u| {
+                if u.button("Менеджер проектов").clicked() {
+                    ed.manager = true;
+                    u.close();
+                }
+                if u.button("Импорт Godot").clicked() {
+                    ed.work.code = false;
+                    ed.work.tab = 5;
+                    u.close();
+                }
+                if u.button("Экспорт игры").clicked() {
+                    export = true;
+                    u.close();
+                }
+            });
+            u.menu_button("Правка", |u| {
+                if u.add_enabled(!ed.undo.is_empty(), e::Button::new("Отмена    Ctrl+Z"))
+                    .clicked()
+                {
+                    undo = true;
+                    u.close();
+                }
+                if u.add_enabled(!ed.redo.is_empty(), e::Button::new("Повтор    Ctrl+Y"))
+                    .clicked()
+                {
+                    redo = true;
+                    u.close();
+                }
+            });
+            u.add_space(((u.available_width() - 490.) * 0.5).max(0.));
+            for (pic, label, mode) in [
+                (ico!(u, "2D"), "2D · План", 0),
+                (ico!(u, "3D"), "3D", 1),
+                (ico!(u, "Script"), "Скрипт", 2),
+            ] {
+                let active = if ed.work.code {
+                    2
+                } else if ed.plan {
+                    0
+                } else {
+                    1
+                };
+                if u.add(e::Button::image_and_text(pic, label).selected(active == mode))
+                    .clicked()
+                {
+                    ed.work.code = mode == 2;
+                    if mode != 2 {
+                        ed.plan = mode == 0;
+                    }
+                    ed.work.animate = false;
+                    ed.work.scrub = false;
+                }
             }
-            save |= u.button("Сохранить").clicked();
-            export |= u.button("Экспорт").clicked();
-            u.separator();
-            undo |= u
-                .add_enabled(!ed.undo.is_empty(), e::Button::new("Отмена"))
-                .clicked();
-            redo |= u
-                .add_enabled(!ed.redo.is_empty(), e::Button::new("Повтор"))
-                .clicked();
-            u.separator();
-            u.strong(format!(
-                "{}  {}",
-                ed.p.title,
-                if ed.p != ed.saved { "*" } else { "" }
-            ));
             u.with_layout(e::Layout::right_to_left(e::Align::Center), |u| {
                 play |= u
-                    .button(R::new("  ▶   Запуск    F5  ").strong().color(MINT))
+                    .add(e::Button::image_and_text(ico!(u, "Play"), "F5"))
                     .clicked();
+                save |= u
+                    .add(e::Button::image(ico!(u, "Save")))
+                    .on_hover_text("Сохранить проект")
+                    .clicked();
+                u.label(
+                    R::new(format!(
+                        "{}{}",
+                        ed.p.title,
+                        if ed.p != ed.saved { " *" } else { "" }
+                    ))
+                    .color(DIM),
+                );
             });
         });
     });
@@ -608,26 +724,81 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         ed.manager = false;
     }
 
-    e::Panel::top("tools")
+    e::Panel::top("scenes_bar")
         .frame(dock(PANEL))
         .show(&mut root, |u| {
-            u.horizontal_wrapped(|u| {
-                u.selectable_value(&mut ed.plan, false, "3D");
-                u.selectable_value(&mut ed.plan, true, "План");
-                u.separator();
-                u.checkbox(&mut ed.grid, "Сетка");
-                u.checkbox(&mut ed.snap, "Шаг 0,5 м");
-                focus |= u.button("Фокус   F").clicked();
-                copy |= u.button("Дубликат").clicked();
-                copy_subtree |= u
-                    .add_enabled(ed.sel.is_some(), e::Button::new("Копировать с детьми"))
-                    .on_hover_text("Ctrl+Shift+D")
-                    .clicked();
-                remove |= u.button("Удалить").clicked();
-                u.separator();
-                u.label(&ed.p.scenes[ed.index].name);
-            });
+            e::ScrollArea::horizontal()
+                .id_salt("scenes")
+                .auto_shrink([false, true])
+                .show(u, |u| {
+                    u.horizontal(|u| {
+                        for (i, s) in ed.p.scenes.iter().enumerate() {
+                            if u.selectable_label(
+                                i == ed.index,
+                                format!(
+                                    "{}   {}  {}",
+                                    i + 1,
+                                    s.name,
+                                    if i == ed.p.start { " •" } else { "" }
+                                ),
+                            )
+                            .clicked()
+                            {
+                                ed.index = i;
+                                ed.sel = None;
+                                ed.revision += 1;
+                                ed.target = Vec3::ZERO;
+                                ed.zoom = 1.;
+                            }
+                        }
+
+                        if u.button("+ Сцена").clicked() {
+                            ed.index = ed.p.scenes.len();
+                            ed.p.scenes.push(Scene::blank("Scene"));
+                            ed.sel = None;
+                        }
+                        if u.button("Копия").clicked() {
+                            let mut s = ed.scene().clone();
+                            renew(&mut s.actors, false);
+                            s.name.push_str(" copy");
+                            ed.index = ed.p.scenes.len();
+                            ed.p.scenes.push(s);
+                            ed.sel = None;
+                        }
+                        if ed.p.scenes.len() > 1 && u.button("Убрать").clicked() {
+                            ed.p.scenes.remove(ed.index);
+                            if ed.p.start >= ed.index {
+                                ed.p.start = ed.p.start.saturating_sub(1)
+                            }
+                            ed.index = ed.p.start;
+                            ed.sel = None;
+                        }
+                    });
+                });
+            if idx != ed.index {
+                ed.work.scrub = false;
+                ed.work.animate = false;
+            }
         });
+    if !ed.work.code {
+        e::Panel::top("tools")
+            .frame(dock(PANEL))
+            .show(&mut root, |u| {
+                u.horizontal_wrapped(|u| {
+                    u.separator();
+                    u.checkbox(&mut ed.grid, "Сетка");
+                    u.checkbox(&mut ed.snap, "Шаг 0,5 м");
+                    focus |= u.button("Фокус   F").clicked();
+                    copy |= u.button("Дубликат").clicked();
+                    copy_subtree |= u
+                        .add_enabled(ed.sel.is_some(), e::Button::new("Копировать с детьми"))
+                        .on_hover_text("Ctrl+Shift+D")
+                        .clicked();
+                    remove |= u.button("Удалить").clicked();
+                    u.separator();
+                });
+            });
+    }
     if focus {
         ed.target = ed.sel.map_or(Vec3::ZERO, |i| ed.scene().world(i));
         ed.zoom = if ed.sel.is_some() { 0.55 } else { 1. }
@@ -658,96 +829,173 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         .frame(dock(BG))
         .show(&mut root, |u| {
             u.horizontal(|u| {
-                u.colored_label(MINT, "RILL");
+                u.colored_label(MINT, "Rill 0.4 · Bevy");
                 u.separator();
                 u.label(&ed.info);
             });
         });
-    e::Panel::bottom("assets")
-        .frame(dock(BG))
-        .show(&mut root, |u| workbench::tools(u, ed));
+    if !ed.work.code {
+        e::Panel::bottom("assets")
+            .frame(dock(BG))
+            .show(&mut root, |u| workbench::tools(u, ed));
+    }
     e::Panel::left("tree")
         .default_size(224.)
         .resizable(true)
         .frame(dock(PANEL))
         .show(&mut root, |u| {
-            title(u, "СЦЕНЫ");
-            e::ScrollArea::vertical()
-                .id_salt("scenes")
-                .max_height(122.)
-                .show(u, |u| {
-                    for (i, s) in ed.p.scenes.iter().enumerate() {
-                        if u.selectable_label(
-                            i == ed.index,
-                            format!(
-                                "{}   {}  {}",
-                                i + 1,
-                                s.name,
-                                if i == ed.p.start { " •" } else { "" }
-                            ),
-                        )
-                        .clicked()
-                        {
-                            ed.index = i;
-                            ed.sel = None;
-                            ed.revision += 1;
-                            ed.target = Vec3::ZERO;
-                            ed.zoom = 1.;
-                        }
-                    }
-                });
-            u.horizontal_wrapped(|u| {
-                if u.button("+ Сцена").clicked() {
-                    ed.index = ed.p.scenes.len();
-                    ed.p.scenes.push(Scene::blank("Scene"));
-                    ed.sel = None;
+            u.horizontal(|u| {
+                u.strong("Сцена");
+                if u.add(e::Button::image(ico!(u, "Add")))
+                    .on_hover_text("Добавить дочерний узел   Ctrl+A")
+                    .clicked()
+                {
+                    ed.work.add = Some(String::new());
                 }
-                if u.button("Копия").clicked() {
-                    let mut s = ed.scene().clone();
-                    renew(&mut s.actors, false);
-                    s.name.push_str(" copy");
-                    ed.index = ed.p.scenes.len();
-                    ed.p.scenes.push(s);
-                    ed.sel = None;
-                }
-                if ed.p.scenes.len() > 1 && u.button("Убрать").clicked() {
-                    ed.p.scenes.remove(ed.index);
-                    if ed.p.start >= ed.index {
-                        ed.p.start = ed.p.start.saturating_sub(1)
-                    }
-                    ed.index = ed.p.start;
-                    ed.sel = None;
+                if u.button("Сигналы").clicked() {
+                    ed.work.code = false;
+                    ed.work.tab = 3;
                 }
             });
-            title(u, "ДЕРЕВО ОБЪЕКТОВ");
+            u.separator();
             u.add(e::TextEdit::singleline(&mut ed.search).hint_text("Фильтр по имени"));
-            if u.selectable_label(ed.sel.is_none(), "Мир и проект")
-                .clicked()
+            if u.add(
+                e::Button::image_and_text(ico!(u, "Node"), &ed.scene().name)
+                    .selected(ed.sel.is_none()),
+            )
+            .clicked()
             {
                 ed.sel = None
             }
             let s = &ed.p.scenes[ed.index];
+            let mut visibility = None;
             let mut order = vec![vec![]; s.actors.len() + 1];
             for (i, a) in s.actors.iter().enumerate() {
                 order[a.parent.map_or(0, |p| p + 1)].push(i)
             }
             let mut stack: Vec<_> = order[0].iter().rev().map(|&i| (i, 0)).collect();
-            e::ScrollArea::vertical().id_salt("tree").show(u, |u| {
-                while let Some((i, depth)) = stack.pop() {
-                    stack.extend(order[i + 1].iter().rev().map(|&j| (j, depth + 1)));
-                    let a = &s.actors[i];
-                    if !a.name.to_lowercase().contains(&ed.search.to_lowercase()) {
-                        continue;
+            e::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .max_height((u.available_height() * 0.57).max(60.))
+                .id_salt("tree")
+                .show(u, |u| {
+                    while let Some((i, depth)) = stack.pop() {
+                        let id = s.actors[i].id;
+                        let folded = ed.work.collapsed.contains(&id);
+                        if !folded || !ed.search.is_empty() {
+                            stack.extend(order[i + 1].iter().rev().map(|&j| (j, depth + 1)));
+                        }
+                        let a = &s.actors[i];
+                        if !a.name.to_lowercase().contains(&ed.search.to_lowercase()) {
+                            continue;
+                        }
+                        let mut visible = a.visible;
+                        u.push_id(id, |u| {
+                            u.horizontal(|u| {
+                                u.add_space((depth.min(6) * 10) as f32);
+                                if !order[i + 1].is_empty()
+                                    && u.small_button(if folded { "▶" } else { "▼" }).clicked()
+                                {
+                                    if folded {
+                                        ed.work.collapsed.remove(&id);
+                                    } else {
+                                        ed.work.collapsed.insert(id);
+                                    }
+                                }
+                                let pic = match a.shape {
+                                    Shape::Group => ico!(u, "Node3D"),
+                                    Shape::Sprite => ico!(u, "Sprite2D"),
+                                    Shape::Light => ico!(u, "OmniLight3D"),
+                                    _ => ico!(u, "MeshInstance3D"),
+                                };
+                                let r = u.add(
+                                    e::Button::image_and_text(pic, &a.name)
+                                        .selected(ed.sel == Some(i))
+                                        .frame_when_inactive(false),
+                                );
+                                if r.clicked() {
+                                    ed.sel = Some(i)
+                                }
+                                if r.double_clicked() {
+                                    ed.target = s.world(i)
+                                }
+                                u.with_layout(e::Layout::right_to_left(e::Align::Center), |u| {
+                                    if u.add(
+                                        e::Button::image(if visible {
+                                            ico!(u, "GuiVisibilityVisible")
+                                        } else {
+                                            ico!(u, "GuiVisibilityHidden")
+                                        })
+                                        .frame(false),
+                                    )
+                                    .on_hover_text("Активность узла в проекте")
+                                    .clicked()
+                                    {
+                                        visible = !visible;
+                                    }
+                                    if !a.script.is_empty()
+                                        && u.add(e::Button::image(ico!(u, "Script")).frame(false))
+                                            .clicked()
+                                    {
+                                        ed.sel = Some(i);
+                                        ed.work.code = true;
+                                    }
+                                });
+                            })
+                        });
+                        if visible != a.visible {
+                            visibility = Some((i, visible));
+                        }
                     }
-                    let label =
-                        format!("{}{:02}    {}", "   ".repeat(depth.min(10)), i + 1, a.name);
-                    let r = u.selectable_label(ed.sel == Some(i), label);
-                    if r.clicked() {
-                        ed.sel = Some(i)
+                });
+            if let Some((i, v)) = visibility {
+                ed.p.scenes[ed.index].actors[i].visible = v;
+            }
+            u.separator();
+            u.horizontal(|u| {
+                u.strong("Файловая система");
+                if u.small_button("Обновить").clicked() {
+                    ed.refresh();
+                }
+            });
+            u.add(e::TextEdit::singleline(&mut ed.work.file_filter).hint_text("Поиск файлов"));
+            u.horizontal(|u| {
+                u.add(ico!(u, "Folder"));
+                u.label("res://assets/");
+            });
+            e::ScrollArea::vertical().id_salt("files").show(u, |u| {
+                let query = ed.work.file_filter.to_lowercase();
+                for f in ed
+                    .files
+                    .iter()
+                    .filter(|f| f.to_lowercase().contains(&query))
+                {
+                    if u.add(e::Button::image_and_text(ico!(u, "File"), f).frame(false))
+                        .on_hover_text("Добавить на сцену или выбрать музыку")
+                        .clicked()
+                    {
+                        let scene = &mut ed.p.scenes[ed.index];
+                        if f.ends_with(".ogg") {
+                            scene.music = f.clone();
+                        } else if scene.actors.len() < 4096
+                            && (f.ends_with(".glb") || f.ends_with(".png"))
+                        {
+                            let mut n = Actor::new(if f.ends_with(".glb") {
+                                Shape::Model
+                            } else {
+                                Shape::Sprite
+                            });
+                            n.name = f.clone();
+                            n.file = f.clone();
+                            n.pos += ed.target;
+                            n.tint = [255; 3];
+                            ed.sel = Some(scene.actors.len());
+                            scene.actors.push(n);
+                        }
                     }
-                    if r.double_clicked() {
-                        ed.target = s.world(i)
-                    }
+                }
+                if ed.files.is_empty() {
+                    u.colored_label(DIM, "Папка ресурсов пуста");
                 }
             });
         });
@@ -762,9 +1010,12 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 .show(u, |u| inspector(u, ed));
         });
     ed.viewport = root.available_rect_before_wrap();
-    if ed.plan && !ed.manager {
+    if ed.work.code {
+        script_ui::edit(&mut root, ed)
+    } else if ed.plan && !ed.manager && ed.work.add.is_none() {
         plan(&mut root, ed)
     }
+    node_dialog(ctx, ed);
     if ed.p != before && ed.drag.is_none() {
         ed.revision += 1;
         if ed.editing.is_none() {
@@ -801,4 +1052,94 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         ed.play()
     }
     false
+}
+
+pub(super) fn create_node(ed: &mut Editor, shape: Shape, role: Role, name: &str) {
+    let scene = &mut ed.p.scenes[ed.index];
+    if scene.actors.len() >= 4096 {
+        ed.info = "Лимит объектов".into();
+        return;
+    }
+    let mut a = Actor::new(shape);
+    a.parent = ed.sel;
+    if a.parent.is_none() {
+        a.pos += ed.target;
+    }
+    if shape == Shape::Sprite {
+        a.tint = [255; 3];
+        scene.flat = true;
+    }
+    a.role = role;
+    a.name = format!("{} {}", name, scene.actors.len() + 1);
+    ed.sel = Some(scene.actors.len());
+    scene.actors.push(a);
+    ed.search.clear();
+    ed.work.code = false;
+    let mut parent = scene.actors[ed.sel.unwrap()].parent;
+    while let Some(i) = parent {
+        ed.work.collapsed.remove(&scene.actors[i].id);
+        parent = scene.actors[i].parent;
+    }
+}
+fn node_dialog(ctx: &e::Context, ed: &mut Editor) {
+    let Some(mut search) = ed.work.add.take() else {
+        return;
+    };
+    let mut add = None;
+    let mut cancel = false;
+    let result = e::Modal::new("new_node".into()).show(ctx, |u| {
+        u.set_width(410.);
+        u.heading("Создать узел");
+        u.label(format!(
+            "Родитель   /   {}",
+            ed.sel
+                .map_or(&ed.scene().name, |i| &ed.scene().actors[i].name)
+        ));
+        u.add(
+            e::TextEdit::singleline(&mut search)
+                .hint_text("Найти тип узла")
+                .desired_width(400.),
+        )
+        .request_focus();
+        u.separator();
+        let query = search.to_lowercase();
+        let mut first = true;
+        for (name, shape, role, description) in [
+            ("Группа", Shape::Group, Role::Decoration, "Общий родитель"),
+            ("Куб", Shape::Box, Role::Decoration, "Меш"),
+            ("Сфера", Shape::Sphere, Role::Decoration, "Меш"),
+            ("Цилиндр", Shape::Cylinder, Role::Decoration, "Меш"),
+            ("Свет", Shape::Light, Role::Decoration, "Точечный источник"),
+            ("Спрайт", Shape::Sprite, Role::Decoration, "Текстура PNG"),
+            ("Игрок", Shape::Sphere, Role::Player, "Перемещение"),
+            ("Преграда", Shape::Box, Role::Solid, "Столкновение"),
+            ("Предмет", Shape::Box, Role::Pickup, "Сбор"),
+            ("Переход", Shape::Cylinder, Role::Exit, "Следующая сцена"),
+            ("Сброс", Shape::Cylinder, Role::Reset, "Перезапуск сцены"),
+        ] {
+            let label = format!("{name}    ·    {description}");
+            if !format!("{label} {shape:?} {role:?}")
+                .to_lowercase()
+                .contains(&query)
+            {
+                continue;
+            }
+            if u.selectable_label(first, label).clicked()
+                || (first && u.input(|i| i.key_pressed(e::Key::Enter)))
+            {
+                add = Some((shape, role, name));
+            }
+            first = false;
+        }
+        if first {
+            u.label("Нет совпадений");
+        }
+        u.separator();
+        cancel = u.button("Отмена").clicked();
+    });
+    if let Some((shape, role, name)) = add {
+        create_node(ed, shape, role, name);
+    } else if !cancel && !result.should_close() {
+        ed.work.add = Some(search);
+    }
 }

@@ -1,10 +1,11 @@
 [package]
 name = "rill"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 description = "Independent scene editor and game runtime built with Bevy"
 
 [dependencies]
+rhai = { version = "=1.27.0", features = ["sync", "no_module", "no_function", "no_time", "no_custom_syntax"] }
 uuid = { version = "=1.29.3", features = ["v4", "serde"] }
 bevy = { version = "=0.20.1", default-features = false, features = ["3d","audio","png"] }
 bevy_egui = { version = "=0.43.1", default-features = false, features = ["render","default_fonts"] }
