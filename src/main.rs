@@ -9,6 +9,7 @@ use std::path::PathBuf;
 mod command_palette;
 mod forma_ui;
 mod graph_ui;
+mod graphics_ui;
 mod launcher;
 mod locale;
 mod particle_ui;
@@ -318,6 +319,7 @@ fn main() -> std::result::Result<(), String> {
             bevy_hanabi::HanabiPlugin,
         ))
         .register_type::<Actor>()
+        .insert_resource(graphics_ui::Graphics::new(&dir, standalone))
         .insert_resource(Editor::new(p, dir, standalone))
         .insert_resource(Time::<Fixed>::from_hz(60.))
         .insert_resource(GlobalAmbientLight {
@@ -331,7 +333,8 @@ fn main() -> std::result::Result<(), String> {
             Update,
             (maintenance, camera, render, animate_locomotion).chain(),
         )
-        .add_systems(EguiPrimaryContextPass, panels)
+        .add_systems(Update, graphics_ui::apply)
+        .add_systems(EguiPrimaryContextPass, (panels, graphics_ui::draw).chain())
         .run();
     Ok(())
 }
