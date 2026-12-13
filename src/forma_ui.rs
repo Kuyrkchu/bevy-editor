@@ -53,10 +53,7 @@ pub fn animation_picker(u: &mut e::Ui, dir: &std::path::Path, a: &mut Actor) {
 
 pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
     let p = &mut ed.work.forma;
-    let done = p
-        .job
-        .as_ref()
-        .and_then(|job| job.lock().ok()?.take());
+    let done = p.job.as_ref().and_then(|job| job.lock().ok()?.take());
     if let Some(done) = done {
         p.job = None;
         match done {
