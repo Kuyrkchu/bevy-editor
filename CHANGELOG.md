@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.2 candidate
+
+- Add opt-in temporal anti-aliasing, an HDR scene buffer and exposure compensation for games. Reset history after camera cuts and resizes. Keep the saved choice when a scene requires fallback.
+
 ## 0.11.1 development preview
 
 - Integrate Rust ECS authoring, the optional native game builder and F10 graphics defaults in one desktop app.

@@ -9,7 +9,8 @@ pub struct Graphics {
     standalone: bool,
     path: Option<PathBuf>,
     defaults: Settings,
-    active: Settings,
+    pub(super) active: Settings,
+    pub(super) applied: Option<temporal::Applied>,
     draft: Settings,
     open: bool,
     status: String,
@@ -47,6 +48,7 @@ impl Graphics {
             defaults,
             draft: active.clone(),
             active,
+            applied: None,
             open: false,
             status,
         }
@@ -56,7 +58,6 @@ impl Graphics {
 pub fn apply(
     graphics: Res<Graphics>,
     mut windows: Query<&mut Window, With<PrimaryWindow>>,
-    mut cameras: Query<&mut Msaa, With<Camera3d>>,
     mut last: Local<Option<Settings>>,
 ) {
     if !graphics.standalone || last.as_ref() == Some(&graphics.active) {
@@ -79,13 +80,6 @@ pub fn apply(
     } else {
         PresentMode::AutoNoVsync
     };
-    for mut aa in &mut cameras {
-        *aa = match s.aa {
-            AntiAliasing::Off => Msaa::Off,
-            AntiAliasing::Msaa2 => Msaa::Sample2,
-            AntiAliasing::Msaa4 => Msaa::Sample4,
-        };
-    }
     *last = Some(s.clone());
 }
 
@@ -137,23 +131,48 @@ fn draw_menu(ctx: &e::Context, graphics: &mut Graphics) {
                         u.selectable_value(&mut graphics.draft.aa, aa, aa.label());
                     }
                 });
+            u.checkbox(&mut graphics.draft.hdr, "HDR scene buffer");
+            if graphics.draft.aa == AntiAliasing::Temporal {
+                u.weak("TAA uses HDR and motion vectors on compatible 3D scenes.");
+            }
+            let mut ev = graphics.draft.exposure_tenths as f32 / 10.;
+            if u.add(
+                e::Slider::new(&mut ev, -4.0..=4.0)
+                    .step_by(0.1)
+                    .text("Exposure (EV)"),
+            )
+            .changed()
+            {
+                graphics.draft.exposure_tenths = (ev * 10.).round() as i16;
+            }
+            if let Some(active) = graphics.applied {
+                u.label(format!(
+                    "Camera: {} · {} · {:+.1} EV",
+                    active.aa.label(),
+                    if active.hdr { "HDR" } else { "SDR" },
+                    active.ev_tenths as f32 / 10.
+                ));
+                if let Some(reason) = active.reason {
+                    u.weak(reason);
+                }
+            }
             u.separator();
-            u.label("Requested upscaler (future backend)");
-            e::ComboBox::from_id_salt("game_upscaler")
-                .selected_text(graphics.draft.upscaler.label())
-                .show_ui(u, |u| {
-                    for mode in Upscaler::ALL {
-                        u.selectable_value(&mut graphics.draft.upscaler, mode, mode.label());
-                    }
-                });
-            u.add(e::Slider::new(&mut graphics.draft.render_scale, 50..=100).suffix("%"));
-            u.weak("Requested render scale is stored but not applied yet.");
             u.label(format!(
-                "Active: {} / {}%",
+                "{} / {}%",
                 graphics.active.active_upscaler().label(),
                 graphics.active.active_scale()
             ));
-            u.weak("Vendor backends are not installed. Native fallback is always used.");
+            u.collapsing("Upscaling preferences", |u| {
+                u.weak("Vendor backends are unavailable. Preferences are saved for future use.");
+                e::ComboBox::from_id_salt("game_upscaler")
+                    .selected_text(graphics.draft.upscaler.label())
+                    .show_ui(u, |u| {
+                        for mode in Upscaler::ALL {
+                            u.selectable_value(&mut graphics.draft.upscaler, mode, mode.label());
+                        }
+                    });
+                u.add(e::Slider::new(&mut graphics.draft.render_scale, 50..=100).suffix("%"));
+            });
             u.separator();
             u.horizontal_wrapped(|u| {
                 let label = if graphics.standalone {
@@ -196,6 +215,7 @@ fn graphics_settings_preview() {
     let root = std::env::temp_dir().join(format!("rill-graphics-preview-{}", uuid::Uuid::new_v4()));
     let mut graphics = Graphics::new(&root, true);
     graphics.open = true;
+    graphics.draft.aa = AntiAliasing::Temporal;
     graphics.draft.upscaler = Upscaler::Dlss;
     graphics.draft.render_scale = 75;
     super::preview_test::sized("GraphicsSettings", 960, 640, |ctx| {

@@ -29,7 +29,7 @@ These are game-runtime features, not editor-only effects. No vendor SDK is integ
 | Milestone | Target |
 | --- | --- |
 | 0.11.1 | Shared graphics settings: native resolution, render scale, anti-aliasing, provider detection, per-game defaults and player settings persistence. |
-| 0.11.2 | Render pipeline prerequisites: jitter, depth, motion vectors (camera and moving objects), HDR color/exposure, reset history on camera cuts/resize, native-resolution UI. |
+| 0.11.2 | [Experimental camera settings](GraphicsSettings.md), GPU validation pending. Render pipeline prerequisites: jitter, depth, motion vectors (camera and moving objects), HDR color/exposure, reset history on camera cuts/resize, native-resolution UI. |
 | 0.12.0 | Optional NVIDIA DLSS Super Resolution using Bevy's existing DLSS support and dlss_wgpu where compatible with Bevy 0.20.1. |
 | 0.12.1 | AMD FSR temporal upscaling: evaluate compatible bevy_framegen integration and official FidelityFX/FSR SDK, choose supported Vulkan/DX12 path. |
 | 0.12.2 | Intel XeSS Super Resolution: evaluate official XeSS SDK/backend interoperability and supported adapter paths. |

@@ -1,4 +1,4 @@
-# Bevy Editor — 0.11.1 development preview
+# Bevy Editor — 0.11.2 development preview
 
 ![Bevy engine attribution](icons/Bevy.png)
 
@@ -9,7 +9,7 @@
 
 [Getting started](#getting-started) · [Screenshots](#screenshots) · [Roadmap](docs/DevelopmentRoadmap.md) · [Changelog](CHANGELOG.md)
 
-> **Development status** — This source preview includes ECS source authoring, optional native Rust games and F10 graphics settings. Desktop graphics validation is still required. This is early-alpha software.
+> **Development status** — This source preview includes ECS source authoring, optional native Rust games and opt-in temporal anti-aliasing via F10. Desktop graphics validation is still required. This is early-alpha software.
 
 ![Scene workspace — existing CPU-rendered editor capture](docs/screenshots/BevyScene.png)
 

@@ -1,4 +1,4 @@
-# Game graphics settings — 0.11.1
+# Game graphics settings — 0.11.2
 
 Press F10 in the editor to configure game defaults. In a standalone game press F10 or click Graphics to open the player menu. The editor itself does not change window mode or resolution when saving defaults.
 
@@ -17,3 +17,9 @@ Unit tests cover legacy defaults, normalization, native fallback, file round tri
 The native game and editor share the same App builder, including the F10 menu and graphics settings resource.
 
 References: https://docs.rs/bevy/latest/bevy/window/enum.WindowMode.html and https://docs.rs/bevy/latest/bevy/render/view/enum.Msaa.html.
+
+## 0.11.2 experimental camera settings
+
+F10 → TAA · 3D enables Bevy temporal anti-aliasing on the standalone game camera. Bevy provides jitter, a depth prepass, motion vectors and mip bias. TAA uses an HDR scene buffer with MSAA off. The HDR option also enables this buffer independently. Exposure compensation ranges from −4 to +4 EV. Neither setting enables HDR monitor output. The UI remains at native resolution.
+
+Orthographic, flat and platform scenes and scenes containing sprites or particles fall back to Off. The saved request is retained. Camera cuts, scene changes, time rewinds, resizes and exposure changes invalidate history. ECS tests verify component transitions and resets without a display. Check motion, ghosting, transparent materials and UI sharpness on a GPU before release.
