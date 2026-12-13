@@ -88,13 +88,13 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
     u.horizontal_wrapped(|u| {
         ui::toggle_dock(u, &mut ed.work.hide_bottom);
         for (i, s) in [
-            "Модели",
-            "Сборки",
-            "Анимация",
-            "Сигналы",
-            "Ввод",
-            "Импорт Godot",
-            "Проверка",
+            tr("Модели"),
+            tr("Сборки"),
+            tr("Анимация"),
+            tr("Сигналы"),
+            tr("Ввод"),
+            tr("Импорт Godot"),
+            tr("Проверка"),
             "Forma",
         ]
         .iter()
@@ -131,7 +131,7 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
 }
 fn prefabs(u: &mut e::Ui, ed: &mut Editor) {
     u.horizontal_wrapped(|u| {
-        if u.add_enabled(ed.sel.is_some(), e::Button::new("Сохранить ветку"))
+        if u.add_enabled(ed.sel.is_some(), e::Button::new(tr("Сохранить ветку")))
             .clicked()
         {
             match ed.scene().pack(ed.sel.unwrap()) {
@@ -142,7 +142,7 @@ fn prefabs(u: &mut e::Ui, ed: &mut Editor) {
                 Err(m) => ed.info = m,
             }
         }
-        u.label("Независимые копии с дочерними узлами и внутренними связями");
+        u.label(tr("Независимые копии с дочерними узлами и внутренними связями"));
     });
     e::ScrollArea::horizontal().show(u, |u| {
         u.horizontal(|u| {
@@ -153,13 +153,13 @@ fn prefabs(u: &mut e::Ui, ed: &mut Editor) {
                         u.set_width(180.);
                         u.text_edit_singleline(&mut p.name);
                         u.horizontal(|u| {
-                            if u.button("+ В сцену").clicked() {
+                            if u.button(tr("+ В сцену")).clicked() {
                                 match ed.p.scenes[ed.index].instantiate(p, Vec3::X) {
                                     Ok(id) => ed.sel = Some(id),
                                     Err(m) => ed.info = m,
                                 }
                             }
-                            if u.button("Убрать").clicked() {
+                            if u.button(tr("Убрать")).clicked() {
                                 remove = Some(i)
                             }
                             u.label(p.actors.len().to_string());
@@ -175,7 +175,7 @@ fn prefabs(u: &mut e::Ui, ed: &mut Editor) {
 }
 fn timeline(u: &mut e::Ui, ed: &mut Editor) {
     let Some(i) = ed.sel else {
-        u.label("Выберите объект и запишите его первую позу.");
+        u.label(tr("Выберите объект и запишите его первую позу."));
         return;
     };
     let n = &mut ed.p.scenes[ed.index].actors[i];
@@ -197,21 +197,21 @@ fn timeline(u: &mut e::Ui, ed: &mut Editor) {
     u.horizontal_wrapped(|u| {
         u.strong(&n.name);
         if u.button(if w.animate {
-            "Пауза"
+            tr("Пауза")
         } else {
-            "Смотреть"
+            tr("Смотреть")
         })
         .clicked()
         {
             w.animate = !w.animate;
             w.scrub = true;
         }
-        if u.button("К правке").clicked() {
+        if u.button(tr("К правке")).clicked() {
             w.animate = false;
             w.scrub = false;
         }
-        u.checkbox(&mut n.looping, "Цикл");
-        u.checkbox(&mut n.playing, "Автостарт");
+        u.checkbox(&mut n.looping, tr("Цикл"));
+        u.checkbox(&mut n.playing, tr("Автостарт"));
         if u.add(
             e::DragValue::new(&mut w.time)
                 .range(0.0..=600.)
@@ -222,12 +222,12 @@ fn timeline(u: &mut e::Ui, ed: &mut Editor) {
         {
             w.animate = false;
         }
-        if u.add_enabled(!w.scrub, e::Button::new("Записать позу"))
+        if u.add_enabled(!w.scrub, e::Button::new(tr("Записать позу")))
             .clicked()
         {
             n.key(w.time);
         }
-        if u.button("Удалить ключ").clicked() {
+        if u.button(tr("Удалить ключ")).clicked() {
             n.keys.retain(|k| (k.time - w.time).abs() > 0.001);
         }
     });
@@ -281,8 +281,8 @@ fn timeline(u: &mut e::Ui, ed: &mut Editor) {
     }
     if w.scrub {
         u.horizontal(|u| {
-            u.label("Просмотр без изменения сцены");
-            if u.button("Применить позу").clicked() {
+            u.label(tr("Просмотр без изменения сцены"));
+            if u.button(tr("Применить позу")).clicked() {
                 if let Some(k) = n.sample(w.time) {
                     n.apply_frame(&k)
                 }
@@ -291,19 +291,19 @@ fn timeline(u: &mut e::Ui, ed: &mut Editor) {
             }
         });
     } else {
-        u.label("Укажите секунду, измените трансформацию и запишите позу. Нажмите на шкалу для просмотра.");
+        u.label(tr("Укажите секунду, измените трансформацию и запишите позу. Нажмите на шкалу для просмотра."));
     }
 }
 fn signals(u: &mut e::Ui, ed: &mut Editor) {
     let Some(i) = ed.sel else {
-        u.label("Выберите объект, в зону которого войдёт игрок.");
+        u.label(tr("Выберите объект, в зону которого войдёт игрок."));
         return;
     };
     let s = &mut ed.p.scenes[ed.index];
     u.horizontal_wrapped(|u| {
         u.strong(&s.actors[i].name);
-        u.label("Когда игрок входит в габариты объекта");
-        u.menu_button("+ Получатель", |u| {
+        u.label(tr("Когда игрок входит в габариты объекта"));
+        u.menu_button(tr("+ Получатель"), |u| {
             e::ScrollArea::vertical().max_height(240.).show(u, |u| {
                 for j in 0..s.actors.len() {
                     if i != j
@@ -327,15 +327,15 @@ fn signals(u: &mut e::Ui, ed: &mut Editor) {
                     u.label(format!("{}   {}", j + 1, name));
                 }
                 for (ef, t) in [
-                    (Effect::Hide, "Скрыть"),
-                    (Effect::Show, "Показать"),
-                    (Effect::Toggle, "Переключить"),
-                    (Effect::Start, "Запустить движение"),
-                    (Effect::Stop, "Остановить"),
+                    (Effect::Hide, tr("Скрыть")),
+                    (Effect::Show, tr("Показать")),
+                    (Effect::Toggle, tr("Переключить")),
+                    (Effect::Start, tr("Запустить движение")),
+                    (Effect::Stop, tr("Остановить")),
                 ] {
                     u.selectable_value(&mut c.effect, ef, t);
                 }
-                if u.button("Отвязать").clicked() {
+                if u.button(tr("Отвязать")).clicked() {
                     remove = Some(k);
                 }
             });
@@ -346,9 +346,9 @@ fn signals(u: &mut e::Ui, ed: &mut Editor) {
     });
 }
 fn input(u: &mut e::Ui, ed: &mut Editor) {
-    u.label("Назначения клавиш проекта. Занятые клавиши меняются местами.");
+    u.label(tr("Назначения клавиш проекта. Занятые клавиши меняются местами."));
     u.horizontal_wrapped(|u| {
-        for (i, label) in ["Вперёд", "Влево", "Назад", "Вправо"].iter().enumerate()
+        for (i, label) in [tr("Вперёд"), tr("Влево"), tr("Назад"), tr("Вправо")].iter().enumerate()
         {
             u.label(*label);
             let mut key = ed.p.bindings[i];
@@ -368,18 +368,18 @@ fn input(u: &mut e::Ui, ed: &mut Editor) {
                 }
             }
         }
-        if u.button("Сбросить").clicked() {
+        if u.button(tr("Сбросить")).clicked() {
             ed.p.bindings = defaults()
         }
     });
 }
 fn import(u: &mut e::Ui, ed: &mut Editor) {
     u.label(
-        "Перетащите сцену .tscn или материал .tres или укажите её путь. Оригинал останется без изменений.",
+        tr("Перетащите сцену .tscn или материал .tres или укажите её путь. Оригинал останется без изменений."),
     );
     u.horizontal(|u| {
         u.add(e::TextEdit::singleline(&mut ed.work.import).desired_width(460.));
-        if u.button("Импортировать в новую сцену").clicked() {
+        if u.button(tr("Импортировать в новую сцену")).clicked() {
             match rill::godot::read(std::path::Path::new(ed.work.import.trim())) {
                 Ok((s, report)) => {
                     ed.index = ed.p.scenes.len();
@@ -400,7 +400,7 @@ fn import(u: &mut e::Ui, ed: &mut Editor) {
     });
 }
 fn diagnose(u: &mut e::Ui, ed: &mut Editor) {
-    if u.button("Проверить все сцены и файлы").clicked() {
+    if u.button(tr("Проверить все сцены и файлы")).clicked() {
         ed.work.report = ed.p.diagnostics(&ed.dir);
     }
     e::ScrollArea::vertical().max_height(120.).show(u, |u| {

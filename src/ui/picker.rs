@@ -262,9 +262,9 @@ impl Picker {
                 ico!(u, "History")
             });
             u.strong(if favorites {
-                "Избранное"
+                tr("Избранное")
             } else {
-                "Недавние"
+                tr("Недавние")
             });
         });
         let keys = if favorites {
@@ -289,16 +289,16 @@ impl Picker {
                     u.colored_label(
                         DIM,
                         if favorites {
-                            "Нажмите звезду рядом с поиском"
+                            tr("Нажмите звезду рядом с поиском")
                         } else {
-                            "Здесь появятся созданные типы"
+                            tr("Здесь появятся созданные типы")
                         },
                     );
                 }
                 for i in ids {
                     let k = &TYPES[i];
                     let r = u.add(
-                        e::Button::image_and_text(picture(u, k.shape, k.role, side), k.name)
+                        e::Button::image_and_text(picture(u, k.shape, k.role, side), tr(k.name))
                             .frame(false)
                             .truncate(),
                     );
@@ -331,11 +331,11 @@ pub(super) fn dialog(ctx: &e::Context, ed: &mut Editor) {
             u.set_height(height + if compact { 201. } else { 170. });
             u.horizontal(|u| {
                 u.add(ico!(u, "Add"));
-                u.heading("Создать узел");
+                u.heading(tr("Создать узел"));
                 u.with_layout(e::Layout::right_to_left(e::Align::Center), |u| {
                     cancel = u
                         .add(e::Button::image(ico!(u, "GuiClose")).frame(false))
-                        .on_hover_text("Закрыть  Esc")
+                        .on_hover_text(tr("Закрыть  Esc"))
                         .clicked();
                     u.add(
                         e::Label::new(
@@ -347,14 +347,14 @@ pub(super) fn dialog(ctx: &e::Context, ed: &mut Editor) {
                         )
                         .truncate(),
                     )
-                    .on_hover_text("Родитель нового узла");
+                    .on_hover_text(tr("Родитель нового узла"));
                     u.add(ico!(u, "Node"));
                 });
             });
             u.separator();
             if compact {
                 u.horizontal(|u| {
-                    for (i, t) in ["Типы", "Избранное", "Недавние"].iter().enumerate()
+                    for (i, t) in [tr("Типы"), tr("Избранное"), tr("Недавние")].iter().enumerate()
                     {
                         u.selectable_value(&mut state.page, i, *t);
                     }
@@ -393,7 +393,7 @@ pub(super) fn dialog(ctx: &e::Context, ed: &mut Editor) {
                         let field = u.add(
                             e::TextEdit::singleline(&mut state.query)
                                 .desired_width((u.available_width() - 68.).max(60.))
-                                .hint_text("Найти тип узла")
+                                .hint_text(tr("Найти тип узла"))
                                 .id_salt("type-search"),
                         );
                         field.request_focus();
@@ -413,9 +413,9 @@ pub(super) fn dialog(ctx: &e::Context, ed: &mut Editor) {
                                 .selected(favorite),
                             )
                             .on_hover_text(if favorite {
-                                "Убрать из избранного"
+                                tr("Убрать из избранного")
                             } else {
-                                "В избранное"
+                                tr("В избранное")
                             })
                             .clicked();
                     });
@@ -457,7 +457,7 @@ pub(super) fn dialog(ctx: &e::Context, ed: &mut Editor) {
                                 .auto_shrink([false, false])
                                 .show(u, |u| {
                                     if matches.is_empty() && !state.query.trim().is_empty() {
-                                        u.label("Нет совпадений");
+                                        u.label(tr("Нет совпадений"));
                                     }
                                     for (g, group) in GROUPS.iter().enumerate() {
                                         if !side && g == 3 {
@@ -476,7 +476,7 @@ pub(super) fn dialog(ctx: &e::Context, ed: &mut Editor) {
                                                 } else {
                                                     ico!(u, "GuiTreeArrowDown")
                                                 },
-                                                R::new(*group).strong().color(MINT),
+                                                R::new(tr(group)).strong().color(MINT),
                                             )
                                             .frame(false),
                                         )
@@ -508,10 +508,10 @@ pub(super) fn dialog(ctx: &e::Context, ed: &mut Editor) {
                         let k = &TYPES[state.selected];
                         u.add_space(3.);
                         u.horizontal(|u| {
-                            u.strong(k.name);
+                            u.strong(tr(k.name));
                             u.colored_label(DIM, name(k, side));
                         });
-                        u.label(k.help);
+                        u.label(tr(k.help));
                     }
                 });
             });
@@ -520,15 +520,15 @@ pub(super) fn dialog(ctx: &e::Context, ed: &mut Editor) {
                 if !compact {
                     u.colored_label(
                         DIM,
-                        "Стрелки   Выбор       Enter   Создать       Esc   Отмена",
+                        tr("Стрелки   Выбор       Enter   Создать       Esc   Отмена"),
                     );
                 }
                 u.with_layout(e::Layout::right_to_left(e::Align::Center), |u| {
-                    cancel |= u.button("Отмена").clicked();
+                    cancel |= u.button(tr("Отмена")).clicked();
                     confirm |= u
                         .add_enabled(
                             state.matches(side).contains(&state.selected),
-                            e::Button::image_and_text(ico!(u, "Add"), "Создать")
+                            e::Button::image_and_text(ico!(u, "Add"), tr("Создать"))
                                 .fill(C::from_rgb(46, 102, 157)),
                         )
                         .clicked();
@@ -539,7 +539,7 @@ pub(super) fn dialog(ctx: &e::Context, ed: &mut Editor) {
     if accepted {
         let k = &TYPES[state.selected];
         let count = ed.scene().actors.len();
-        create_node(ed, k.shape, k.role, k.name);
+        create_node(ed, k.shape, k.role, tr(k.name));
         if ed.scene().actors.len() > count {
             state.lists.remember(state.selected);
             dirty = true;
@@ -577,7 +577,7 @@ fn row(u: &mut e::Ui, k: &Kind, side: bool, selected: bool) -> e::Response {
     u.painter().text(
         origin + e::vec2(30., 0.),
         e::Align2::LEFT_CENTER,
-        k.name,
+        tr(k.name),
         e::FontId::proportional(14.),
         C::WHITE,
     );
@@ -590,7 +590,7 @@ fn row(u: &mut e::Ui, k: &Kind, side: bool, selected: bool) -> e::Response {
             DIM,
         );
     }
-    r.on_hover_text(k.help)
+    r.on_hover_text(tr(k.help))
 }
 
 #[cfg(test)]

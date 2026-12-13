@@ -31,10 +31,10 @@ pub fn animation_picker(u: &mut e::Ui, dir: &std::path::Path, a: &mut Actor) {
     e::ComboBox::from_id_salt(("glb_animation", a.id))
         .selected_text(
             a.model_animation
-                .map_or_else(|| "Нет".into(), |i| format!("Клип {}", i + 1)),
+                .map_or_else(|| tr("Нет").into(), |i| format!("Клип {}", i + 1)),
         )
         .show_ui(u, |u| {
-            u.selectable_value(&mut a.model_animation, None, "Нет");
+            u.selectable_value(&mut a.model_animation, None, tr("Нет"));
             match forma::animation_names(&dir.join("assets").join(&a.file)) {
                 Ok(names) => {
                     for (i, name) in names.into_iter().enumerate() {
@@ -47,7 +47,7 @@ pub fn animation_picker(u: &mut e::Ui, dir: &std::path::Path, a: &mut Actor) {
             }
         });
     if a.model_animation.is_some() {
-        u.checkbox(&mut a.model_animation_loop, "Цикл GLB");
+        u.checkbox(&mut a.model_animation_loop, tr("Цикл GLB"));
     }
 }
 
@@ -67,12 +67,12 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
     }
 
     let p = &mut ed.work.forma;
-    u.label("Forma-Pipe · локальный движок 3D-моделей");
-    u.label("Запускайте только доверенный CLI и скрипты. Не нужен для запуска игры.");
+    u.label(tr("Forma-Pipe · локальный движок 3D-моделей"));
+    u.label(tr("Запускайте только доверенный CLI и скрипты. Не нужен для запуска игры."));
     u.horizontal_wrapped(|u| {
-        u.label("Исполняемый файл");
+        u.label(tr("Исполняемый файл"));
         u.text_edit_singleline(&mut p.program);
-        u.label("Имя GLB");
+        u.label(tr("Имя GLB"));
         u.text_edit_singleline(&mut p.name);
     });
     u.add(
@@ -84,7 +84,7 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
     let mut refresh = false;
     let mut add = None;
     u.horizontal_wrapped(|u| {
-        if u.add_enabled(p.job.is_none(), e::Button::new("Сгенерировать GLB"))
+        if u.add_enabled(p.job.is_none(), e::Button::new(tr("Сгенерировать GLB")))
             .clicked()
         {
             let (dir, program, name, script) = (
@@ -115,9 +115,9 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
         }
     });
     u.horizontal_wrapped(|u| {
-        u.label("Scout / другой GLB");
+        u.label(tr("Scout / другой GLB"));
         u.text_edit_singleline(&mut p.source_glb);
-        if u.button("Импортировать").clicked() {
+        if u.button(tr("Импортировать")).clicked() {
             let source = PathBuf::from(&p.source_glb);
             match forma::animation_names(&source).and_then(|_| import_asset(&source, &ed.dir)) {
                 Ok(name) => {
@@ -135,7 +135,7 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
     if let Some(name) = add {
         let scene = &mut ed.p.scenes[ed.index];
         if scene.actors.len() >= 4096 {
-            ed.info = "Лимит объектов".into();
+            ed.info = tr("Лимит объектов").into();
             return;
         }
         let mut actor = Actor::new(Shape::Model);

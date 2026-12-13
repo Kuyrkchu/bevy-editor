@@ -8,6 +8,8 @@ use rill::{Node as Actor, Scene, *};
 use std::path::PathBuf;
 mod forma_ui;
 mod launcher;
+mod locale;
+use locale::tr;
 mod script_ui;
 mod ui;
 mod workbench;
@@ -64,7 +66,7 @@ impl Editor {
             zoom: 1.,
             grid: true,
             snap: true,
-            info: "Готово".into(),
+            info: tr("Готово").into(),
             search: String::new(),
 
             plan,
@@ -128,13 +130,14 @@ impl Editor {
         self.info = match self.p.save(&self.dir) {
             Ok(()) => {
                 self.saved = self.p.clone();
-                "Сохранено".into()
+                tr("Сохранено").into()
             }
             Err(s) => s,
         }
     }
 }
 fn main() -> std::result::Result<(), String> {
+    locale::init();
     let exe = std::env::current_exe().map_err(err)?;
     let home = exe.parent().unwrap();
     let mut args = std::env::args().skip(1);
@@ -346,7 +349,7 @@ fn maintenance(
             match ed.p.save(&ed.dir.join(".recovery")) {
                 Ok(()) => {
                     *snapshot = Some(ed.p.clone());
-                    ed.info = "Резервная копия   /   .recovery".into()
+                    ed.info = tr("Резервная копия   /   .recovery").into()
                 }
                 Err(e) => ed.info = e,
             }
@@ -869,4 +872,15 @@ fn transform_modes() {
     let last = n.size;
     workbench::Mode::Scale.drag(&mut n, &original, 100., false);
     assert_eq!(n.size, last);
+}
+
+#[test]
+fn forma_panel_preview() {
+    let mut ed = Editor::new(Project::template("Forma Studio", false), PathBuf::new(), false);
+    ed.plan = true;
+    ed.work.tab = 7;
+    preview_test::capture("Forma", |ctx| {
+        ui::draw(ctx, &mut ed);
+    });
+    assert_eq!(ed.saved, ed.p);
 }
