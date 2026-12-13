@@ -276,6 +276,18 @@ pub fn ensure_fonts(ctx: &e::Context) {
         paths.push(PathBuf::from(path));
     }
     let mut fonts = e::FontDefinitions::default();
+    for path in [
+        "/usr/share/fonts/truetype/inter/Inter-Regular.ttf",
+        "/usr/share/fonts/opentype/inter/Inter-Regular.otf",
+        "/usr/local/share/fonts/Inter-Regular.ttf",
+    ] {
+        if let Ok(bytes) = std::fs::read(path) {
+            let name = "Inter".to_owned();
+            fonts.font_data.insert(name.clone(), e::FontData::from_owned(bytes).into());
+            fonts.families.entry(e::FontFamily::Proportional).or_default().insert(0, name);
+            break;
+        }
+    }
     for (i, path) in paths.iter().enumerate() {
         if let Ok(bytes) = std::fs::read(path) {
             let name = format!("rill_system_{i}");

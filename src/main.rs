@@ -980,3 +980,17 @@ fn command_palette_preview() {
     });
     assert_eq!(ed.p, ed.saved);
 }
+
+#[test]
+fn bevy_split_preview() {
+    locale::preview_language("en");
+    let mut ed = Editor::new(gate_example("Tiled workspace"), PathBuf::new(), false);
+    ed.sel = Some(2);
+    ed.plan = true;
+    ed.work.set_stacked(false);
+    ed.work.set_pane_kind(true, workbench::PaneKind::Assets);
+    preview_test::capture("BevySplit", |ctx| {
+        ui::draw(ctx, &mut ed);
+    });
+    assert_eq!(ed.p, ed.saved);
+}

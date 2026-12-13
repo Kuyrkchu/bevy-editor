@@ -150,7 +150,6 @@ pub struct Workbench {
     pub secondary_width: f32,
     pub bottom_height: f32,
     split_percent: u8,
-    pub pane_menu: Option<bool>,
     pub selected_asset: Option<String>,
     pub hide_tree: bool,
     pub hide_inspector: bool,
@@ -276,7 +275,6 @@ impl Workbench {
         self.secondary_width = layout.secondary_width.clamp(180, 900) as f32;
         self.bottom_height = layout.bottom_height.clamp(90, 600) as f32;
         self.split_percent = layout.split_percent.clamp(20, 80);
-        self.pane_menu = None;
         self.hide_tree = layout.hide_tree;
         self.hide_inspector = layout.hide_inspector;
         self.swap_docks = layout.swap_docks;
@@ -767,5 +765,32 @@ mod layout_tests {
         fallback.restore_layout(&dir);
         assert_eq!(fallback.workspace, Workspace::Scene);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tiled_layout_tests {
+    use super::*;
+    #[test]
+    fn pane_types_and_sizes_survive_workspace_switch() {
+        let mut work = Workbench::default();
+        work.select_workspace(Workspace::Scene);
+        assert!(work.stacked());
+        assert_eq!(work.pane_kind(true), PaneKind::Hierarchy);
+        assert_eq!(work.pane_kind(false), PaneKind::Properties);
+        work.set_pane_kind(true, PaneKind::Assets);
+        work.swap_panes();
+        work.set_stacked(false);
+        work.primary_width = 330.;
+        work.set_split_ratio(0.62);
+        work.select_workspace(Workspace::Modeling);
+        work.select_workspace(Workspace::Scene);
+        assert!(!work.stacked());
+        assert_eq!(work.pane_kind(false), PaneKind::Assets);
+        assert_eq!(work.primary_width, 330.);
+        assert!((work.split_ratio() - 0.62).abs() < 0.01);
+        work.reset_layout();
+        assert!(work.stacked());
+        assert_eq!(work.pane_kind(true), PaneKind::Hierarchy);
     }
 }

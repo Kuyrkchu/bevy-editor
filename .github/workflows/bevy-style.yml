@@ -4,6 +4,9 @@ on:
     branches:
       - feature/rill-08
   workflow_dispatch:
+concurrency:
+  group: bevy-style-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -13,7 +16,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libx11-dev fonts-noto-core fonts-noto-cjk
+      - run: sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libx11-dev fonts-noto-core fonts-noto-cjk fonts-inter
       - run: rustup update stable --no-self-update
       - name: Capture actual editor layout
         run: |
@@ -21,7 +24,8 @@ jobs:
           RILL_PREVIEW="$PWD/docs/screenshots" cargo +stable test --locked --bin rill bevy_style_previews
           RILL_PREVIEW="$PWD/docs/screenshots" cargo +stable test --locked --bin rill launcher
           RILL_PREVIEW="$PWD/docs/screenshots" cargo +stable test --locked --bin rill command_palette_preview
-          for name in BevyScene BevyForma BevyAnimation BevyScript BevyCommands; do
+          RILL_PREVIEW="$PWD/docs/screenshots" cargo +stable test --locked --bin rill bevy_split_preview
+          for name in BevyScene BevyForma BevyAnimation BevyScript BevyCommands BevySplit; do
             test -s "docs/screenshots/$name.png"
           done
       - uses: actions/upload-artifact@v4
@@ -37,11 +41,16 @@ jobs:
           text = p.read_text()
           a = "<!-- RILL_SCREENSHOTS_BEGIN -->"
           b = "<!-- RILL_SCREENSHOTS_END -->"
-          images = "\n\n".join(f"![{name} editor](docs/screenshots/{name}.png)" for name in ("BevyScene", "BevyForma", "BevyAnimation", "BevyScript", "BevyCommands"))
+          images = "\n\n".join(f"![{name} editor](docs/screenshots/{name}.png)" for name in ("BevyScene", "BevyForma", "BevyAnimation", "BevyScript", "BevyCommands", "BevySplit"))
           start = text.index(a) + len(a)
           end = text.index(b)
           p.write_text(text[:start] + "\n" + images + "\n" + text[end:])
           PY
+          git fetch origin feature/rill-08
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo 'Branch moved; leaving this snapshot in the run artifact.'
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add README.md docs/screenshots

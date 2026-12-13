@@ -927,7 +927,8 @@ fn pane_icon(u: &e::Ui, kind: workbench::PaneKind) -> e::Image<'static> {
 
 fn pane_header(u: &mut e::Ui, ed: &mut Editor, primary: bool) {
     use workbench::PaneKind;
-    let mut kind = ed.work.pane_kind(primary);
+    let original = ed.work.pane_kind(primary);
+    let mut kind = original;
     e::Frame::new().fill(BG).inner_margin(3).corner_radius(4).show(u, |u| {
         u.horizontal(|u| {
             u.add(pane_icon(u, kind));
@@ -939,22 +940,12 @@ fn pane_header(u: &mut e::Ui, ed: &mut Editor, primary: bool) {
                         u.selectable_value(&mut kind, choice, choice.label());
                     }
                 });
-            let menu = u.button("⋮");
-            menu.context_menu(|u| pane_menu(u, ed, primary));
-            if menu.clicked() {
-                ed.work.pane_menu = Some(primary);
+            if kind != original {
+                ed.work.set_pane_kind(primary, kind);
             }
+            u.menu_button("⋮", |u| pane_menu(u, ed, primary));
         });
-        if ed.work.pane_menu == Some(primary) {
-            pane_menu(u, ed, primary);
-            if u.button(tr("Закрыть")).clicked() {
-                ed.work.pane_menu = None;
-            }
-        }
     });
-    if ed.work.pane_kind(primary) != kind {
-        ed.work.set_pane_kind(primary, kind);
-    }
     u.add_space(3.);
 }
 
@@ -963,19 +954,16 @@ fn pane_menu(u: &mut e::Ui, ed: &mut Editor, primary: bool) {
         ed.work.set_stacked(true);
         ed.work.hide_tree = false;
         ed.work.hide_inspector = false;
-        ed.work.pane_menu = None;
         u.close();
     }
     if u.button(tr("Разделить по горизонтали")).clicked() {
         ed.work.set_stacked(false);
         ed.work.hide_tree = false;
         ed.work.hide_inspector = false;
-        ed.work.pane_menu = None;
         u.close();
     }
     if u.button(tr("Поменять панели местами")).clicked() {
         ed.work.swap_panes();
-        ed.work.pane_menu = None;
         u.close();
     }
     if u.button(tr("Закрыть панель")).clicked() {
@@ -984,7 +972,6 @@ fn pane_menu(u: &mut e::Ui, ed: &mut Editor, primary: bool) {
         } else {
             ed.work.hide_inspector = true;
         }
-        ed.work.pane_menu = None;
         u.close();
     }
 }
@@ -1278,7 +1265,8 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     let mut focus = action == Some(Action::FocusSelection) || key(Key::F);
     let mut export = false;
     let narrow = ctx.content_rect().width() < 850.;
-    e::Panel::top("top").frame(dock(BG)).show(&mut root, |u| {
+    let bar = || e::Frame::new().fill(BG).inner_margin(3);
+    e::Panel::top("top").frame(bar()).show(&mut root, |u| {
         u.horizontal_wrapped(|u| {
             u.add(bevy_logo(u).fit_to_exact_size(e::vec2(24., 24.))).on_hover_text("Powered by Bevy · Rill independent editor");
             u.menu_button(tr("Файл"), |u| {
@@ -1361,7 +1349,13 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 u.hyperlink_to("Rill documentation", "https://github.com/Kuyrkchu/rill-engine");
                 u.hyperlink_to("Bevy Engine", "https://bevy.org");
             });
-            u.add_space(((u.available_width() - 490.) * 0.5).max(0.));
+            u.with_layout(e::Layout::right_to_left(e::Align::Center), |u| {
+                u.add(e::Label::new(&ed.p.title).truncate());
+            });
+        });
+    });
+    e::Panel::top("viewport_toolbar").frame(bar()).show(&mut root, |u| {
+        u.horizontal_wrapped(|u| {
             for (pic, label, mode) in [
                 (
                     ico!(u, "2D"),
@@ -1495,9 +1489,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         let width = ctx.content_rect().width();
         if show_primary {
             let pane = if ed.work.swap_docks {
-                e::Panel::right(("primary_right", ed.work.workspace))
+                e::Panel::right(e::Id::new(("primary_right", ed.work.workspace)))
             } else {
-                e::Panel::left(("primary_left", ed.work.workspace))
+                e::Panel::left(e::Id::new(("primary_left", ed.work.workspace)))
             };
             let upper = (width * 0.42).max(180.);
             let response = pane
@@ -1509,7 +1503,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                     if stacked {
                         let height = u.available_height().max(100.);
                         let bottom = height * (1. - ed.work.split_ratio());
-                        let child = e::Panel::bottom(("secondary_stack", ed.work.workspace))
+                        let child = e::Panel::bottom(e::Id::new(("secondary_stack", ed.work.workspace)))
                             .default_size(bottom)
                             .size_range((height * 0.20)..=(height * 0.80))
                             .resizable(true)
@@ -1525,9 +1519,9 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         }
         if show_secondary && !stacked {
             let pane = if ed.work.swap_docks {
-                e::Panel::left(("secondary_left", ed.work.workspace))
+                e::Panel::left(e::Id::new(("secondary_left", ed.work.workspace)))
             } else {
-                e::Panel::right(("secondary_right", ed.work.workspace))
+                e::Panel::right(e::Id::new(("secondary_right", ed.work.workspace)))
             };
             let upper = (width * 0.42).max(180.);
             let response = pane
@@ -1771,17 +1765,21 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         && ctx.content_rect().height() > 530.
     {
         let max_height = (ctx.content_rect().height() * 0.48).max(100.);
-        let panel = e::Panel::bottom(("assets", ed.work.workspace))
-            .frame(dock(PANEL));
         if ed.work.hide_bottom {
-            panel.show(&mut root, |u| workbench::tools(u, ed));
+            e::Panel::bottom(e::Id::new(("assets_collapsed", ed.work.workspace)))
+                .frame(dock(PANEL))
+                .show(&mut root, |u| workbench::tools(u, ed));
         } else {
-            let response = panel
+            let response = e::Panel::bottom(e::Id::new(("assets", ed.work.workspace)))
+                .frame(dock(PANEL))
                 .default_size(ed.work.bottom_height.clamp(90., max_height))
                 .size_range(90.0..=max_height)
                 .resizable(true)
                 .show(&mut root, |u| {
-                    e::ScrollArea::vertical().id_salt("bottom_tools").show(u, |u| workbench::tools(u, ed));
+                    e::ScrollArea::vertical()
+                        .id_salt("bottom_tools")
+                        .auto_shrink([false, false])
+                        .show(u, |u| workbench::tools(u, ed));
                 });
             if !narrow {
                 ed.work.bottom_height = response.response.rect.height().round();
