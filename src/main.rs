@@ -99,10 +99,13 @@ impl Editor {
         }
     }
     fn refresh(&mut self) {
+        self.work.asset_details = None;
+        self.work.asset_clip = None;
         self.files = std::fs::read_dir(self.dir.join("assets"))
             .into_iter()
             .flatten()
             .flatten()
+            .filter(|f| f.file_type().is_ok_and(|kind| kind.is_file()))
             .filter_map(|f| f.file_name().into_string().ok())
             .filter(|f| asset(f))
             .collect();
@@ -286,7 +289,7 @@ fn main() -> std::result::Result<(), String> {
     let title = if standalone {
         p.title.clone()
     } else {
-        format!("Bevy Editor · {} · Unofficial Rill edition", p.title)
+        format!("Bevy Editor · {} · Unofficial edition", p.title)
     };
     App::new()
         .add_plugins((
@@ -357,7 +360,14 @@ fn maintenance(
             ed.info = match rill::import_asset(path_buf, &ed.dir) {
                 Ok(name) => {
                     ed.refresh();
-                    format!("Добавлен  /  {name}")
+                    ed.work.selected_asset = Some(name.clone());
+                    ed.work.file_filter.clear();
+                    ed.work.asset_filter = workbench::AssetFilter::All;
+                    ed.work.tab = 8;
+                    ed.work.hide_bottom = false;
+                    ed.work.focus_mode = false;
+                    ed.work.code = false;
+                    format!("{}: {name}", tr("Импортировано"))
                 }
                 Err(e) => e,
             };
@@ -1012,4 +1022,27 @@ fn bevy_split_preview() {
         ui::draw(ctx, &mut ed);
     });
     assert_eq!(ed.p, ed.saved);
+}
+
+#[test]
+fn bevy_asset_preview() {
+    locale::preview_language("en");
+    let dir = std::env::temp_dir().join(format!("rill-assets-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    image::RgbaImage::new(64, 32)
+        .save(dir.join("assets/Texture.png"))
+        .unwrap();
+    let mut ed = Editor::new(
+        Project::template("Asset Browser", false),
+        dir.clone(),
+        false,
+    );
+    ed.work.selected_asset = Some("Texture.png".into());
+    ed.plan = true;
+    preview_test::capture("BevyAssets", |ctx| {
+        ui::draw(ctx, &mut ed);
+    });
+    assert!(matches!(ed.work.asset_details, Some((_, Ok(_)))));
+    assert_eq!(ed.p, ed.saved);
+    std::fs::remove_dir_all(dir).unwrap();
 }

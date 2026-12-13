@@ -1,4 +1,4 @@
-# Rill 0.7 · Forma
+# Bevy Editor · Forma
 
 Forma is an optional local geometry tool, not a required engine dependency. See the [Forma 0.4.6 release](https://github.com/wrong-nebula/sculta/releases/tag/v0.4.6) and upstream license. Install the trusted CLI for your platform, or build it from source. Rill does not download or execute anything on startup.
 

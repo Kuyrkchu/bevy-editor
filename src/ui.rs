@@ -1001,6 +1001,32 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
         );
     });
     u.horizontal_wrapped(|u| {
+        u.add(
+            e::TextEdit::singleline(&mut ed.work.asset_source)
+                .hint_text(tr("Путь к файлу"))
+                .desired_width(200.),
+        );
+        if u.add_enabled(
+            !ed.work.asset_source.trim().is_empty() && !ed.dir.as_os_str().is_empty(),
+            e::Button::new(tr("Импортировать")),
+        )
+        .clicked()
+        {
+            let source = PathBuf::from(ed.work.asset_source.trim());
+            match import_asset(&source, &ed.dir) {
+                Ok(name) => {
+                    ed.work.selected_asset = Some(name);
+                    ed.work.asset_source.clear();
+                    ed.work.file_filter.clear();
+                    ed.work.asset_filter = workbench::AssetFilter::All;
+                    ed.info = tr("Готово").into();
+                    ed.refresh();
+                }
+                Err(message) => ed.info = message,
+            }
+        }
+    });
+    u.horizontal_wrapped(|u| {
         use workbench::AssetFilter;
         for (filter, name) in [
             (AssetFilter::All, tr("Все ресурсы")),
@@ -1027,6 +1053,79 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
     }
     u.weak(format!("{} / {}", visible.len(), ed.files.len()));
     let mut add = None;
+    if let Some(file) = ed
+        .work
+        .selected_asset
+        .as_ref()
+        .filter(|f| visible.contains(f))
+        .cloned()
+    {
+        if ed
+            .work
+            .asset_details
+            .as_ref()
+            .is_none_or(|(name, _)| name != &file)
+        {
+            ed.work.asset_clip = None;
+            ed.work.asset_details = Some((file.clone(), asset_info::inspect(&ed.dir, &file)));
+        }
+        u.horizontal_wrapped(|u| {
+            u.strong(&file);
+            u.weak(format!(
+                "{}: {}",
+                tr("Использований"),
+                asset_info::usage(&ed.p, &file)
+            ));
+            if let Some((_, result)) = &ed.work.asset_details {
+                match result {
+                    Ok(info) => {
+                        u.weak(format!("{:.1} KiB", info.bytes as f64 / 1024.));
+                        match &info.details {
+                            asset_info::Details::Image { width, height } => {
+                                u.label(format!("{width} × {height}"));
+                            }
+                            asset_info::Details::Model { clips } => {
+                                let label = format!("{}: {}", tr("Анимация"), clips.len());
+                                u.label(label).on_hover_text(clips.join("\n"));
+                                if !clips.is_empty() {
+                                    e::ComboBox::from_id_salt("asset_initial_clip")
+                                        .selected_text(
+                                            ed.work
+                                                .asset_clip
+                                                .and_then(|i| clips.get(i))
+                                                .map_or(tr("Нет"), String::as_str),
+                                        )
+                                        .show_ui(u, |u| {
+                                            u.selectable_value(
+                                                &mut ed.work.asset_clip,
+                                                None,
+                                                tr("Нет"),
+                                            );
+                                            for (i, clip) in clips.iter().enumerate() {
+                                                u.selectable_value(
+                                                    &mut ed.work.asset_clip,
+                                                    Some(i),
+                                                    clip,
+                                                );
+                                            }
+                                        });
+                                }
+                            }
+                            asset_info::Details::Audio => {
+                                u.label("OGG");
+                            }
+                        }
+                    }
+                    Err(message) => {
+                        u.weak(message);
+                    }
+                }
+            }
+            if u.button(tr("Добавить в сцену")).clicked() {
+                add = Some(file.clone());
+            }
+        });
+    }
     e::ScrollArea::vertical()
         .max_height(u.available_height().max(80.))
         .show(u, |u| {
@@ -1076,32 +1175,26 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
                 u.weak(tr("Нет совпадений"));
             }
         });
-    if let Some(file) = ed
-        .work
-        .selected_asset
-        .as_ref()
-        .filter(|f| visible.contains(f))
-    {
-        u.horizontal_wrapped(|u| {
-            u.label(file);
-            if let Ok(meta) = std::fs::metadata(ed.dir.join("assets").join(file)) {
-                u.weak(format!("{:.1} KiB", meta.len() as f64 / 1024.));
-            }
-            if u.button(tr("Добавить в сцену")).clicked() {
-                add = Some(file.clone());
-            }
-        });
-    }
     if let Some(file) = add {
         let scene = &mut ed.p.scenes[ed.index];
         if file.ends_with(".ogg") {
             scene.music = file;
-        } else if scene.actors.len() < 4096 {
+        } else if scene.actors.len() < 4096 && asset(&file) {
             let mut node = Actor::new(if file.ends_with(".glb") {
                 Shape::Model
             } else {
                 Shape::Sprite
             });
+            if node.shape == Shape::Model
+                && ed.work.selected_asset.as_deref() == Some(file.as_str())
+                && let Some(clip) = ed.work.asset_clip
+                && let Some((name, Ok(info))) = &ed.work.asset_details
+                && name == &file
+                && let asset_info::Details::Model { clips } = &info.details
+                && clip < clips.len()
+            {
+                node.model_animation = Some(clip);
+            }
             node.name = file.clone();
             node.file = file;
             node.pos += ed.target;
@@ -1329,7 +1422,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     e::Panel::top("top").frame(bar()).show(&mut root, |u| {
         u.horizontal_wrapped(|u| {
             u.add(bevy_logo(u).fit_to_exact_size(e::vec2(24., 24.)))
-                .on_hover_text("Bevy Editor · Unofficial Rill edition · Powered by Bevy");
+                .on_hover_text("Bevy Editor · Unofficial edition · Powered by Bevy");
             u.menu_button(tr("Файл"), |u| {
                 if u.button(tr("Сохранить    Ctrl+S")).clicked() {
                     save = true;
@@ -1410,10 +1503,10 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             });
             u.menu_button(tr("Помощь"), |u| {
                 u.label(concat!("Bevy Editor ", env!("CARGO_PKG_VERSION")));
-                u.weak("Unofficial Rill edition · Powered by Bevy");
+                u.weak("Unofficial edition · Powered by Bevy");
                 u.hyperlink_to(
-                    "Rill documentation",
-                    "https://github.com/Kuyrkchu/rill-engine",
+                    "Bevy Editor documentation",
+                    "https://github.com/Kuyrkchu/bevy-editor",
                 );
                 u.hyperlink_to("Bevy Engine", "https://bevy.org");
             });
@@ -1519,7 +1612,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             u.horizontal(|u| {
                 u.colored_label(DIM, concat!("Bevy Editor ", env!("CARGO_PKG_VERSION")));
                 u.add(bevy_logo(u));
-                u.label("Unofficial Rill edition");
+                u.label("Unofficial edition");
                 u.separator();
                 u.label(&ed.info);
             });

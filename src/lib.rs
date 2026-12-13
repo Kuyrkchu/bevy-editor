@@ -1,4 +1,5 @@
 //! Portable project data and deterministic fixed-step game logic.
+pub mod asset_info;
 mod authoring;
 pub mod forma;
 pub mod godot;

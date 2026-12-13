@@ -1,8 +1,9 @@
 [package]
 name = "rill"
-version = "0.8.2"
+version = "0.8.4"
 edition = "2024"
-description = "Independent scene editor and game runtime built with Bevy"
+description = "Bevy Editor: independent game creation tools, scene editor and runtime powered by Bevy"
+repository = "https://github.com/Kuyrkchu/bevy-editor"
 
 [dependencies]
 rhai = { version = "=1.27.0", features = ["sync", "no_module", "no_function", "no_time", "no_custom_syntax"] }

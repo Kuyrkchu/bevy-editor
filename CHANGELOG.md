@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.4
+
+- Refresh the editor branding, descriptions, documentation and repository links after the rename.
+- Reveal imported assets on drag and drop; count scene/prefab references and select a GLB clip before adding a model.
+- Preserve the internal `rill` crate/CLI and `.rill` settings for compatibility.
+
+## 0.8.3
+
+- Add direct asset import, selected texture dimensions and model animation metadata.
+- Refresh cached asset details and ignore directories/symlinks in asset discovery.
+- Publish current interface snapshots, including the node picker, on main after successful capture.
+
 ## 0.8.2
 
 - Adopt Bevy Editor (Unofficial Rill edition) display name without changing the existing project format.

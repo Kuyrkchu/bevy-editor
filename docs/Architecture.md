@@ -1,6 +1,6 @@
-# Bevy Editor 0.8.2 — unified Rill architecture
+# Bevy Editor — unified Rill architecture
 
-There is one Rill project and one executable, not two competing engines. The earlier Rill Bevy Engine work (including [hierarchy duplication PR #1](https://github.com/Kuyrkchu/rill-engine/pull/1)) is already an ancestor of the 0.8 branch.
+There is one Bevy Editor project and one executable, not two competing engines. The earlier Rill Bevy Engine work (including [hierarchy duplication PR #1](https://github.com/Kuyrkchu/bevy-editor/pull/1)) is already an ancestor of the 0.8 branch.
 
 | Layer | Implementation |
 | --- | --- |
@@ -13,3 +13,5 @@ There is one Rill project and one executable, not two competing engines. The ear
 The editor and standalone runtime share the same project data. The optional modeling tool is not required by exported games. The upstream Bevy engine remains a dependency, and the native Feathers UI migration is not part of this patch.
 
 Development should continue in this repository. Historical branches are retained, and the unified release candidate is intended for review against main after Windows, Linux and screenshot checks are confirmed. No project data migration or second installation is required merely to adopt this patch.
+
+The repository is now `Kuyrkchu/bevy-editor`. The internal Cargo package, CLI executable `rill`, project format and `.rill` configuration paths intentionally remain unchanged for compatibility. The display name is Bevy Editor (independent edition).
