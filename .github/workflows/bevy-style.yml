@@ -5,6 +5,7 @@ on:
       - feature/rill-08
       - feature/bevy-editor-082
       - feature/bevy-editor-083
+      - feature/bevy-editor-084
       - main
   workflow_dispatch:
 concurrency:

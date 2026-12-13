@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-dest="${1:-$PWD/target/Rill-Linux}"
+dest="${1:-$PWD/target/Bevy-Editor-Linux}"
 if [[ -e "$dest" || -e "$dest.tar.gz" ]]; then echo "Output already exists" >&2; exit 1; fi
 cargo fmt --check
 cargo test --locked --all-targets

@@ -1,4 +1,4 @@
-//! Searchable node catalog. Only constructors backed by the Rill runtime are shown.
+//! Searchable node catalog. Only constructors backed by the editor runtime are shown.
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
