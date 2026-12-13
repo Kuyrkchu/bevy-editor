@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080b12">
+  <meta name="description" content="Bevy Editor — независимый игровой редактор и runtime на Rust, Bevy 0.20.1 и egui. Создавайте 2D- и 3D-игры.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Bevy Editor — Build worlds with Rust">
+  <meta property="og:description" content="Независимый игровой редактор и runtime на Rust и Bevy.">
+  <meta property="og:image" content="https://raw.githubusercontent.com/Kuyrkchu/bevy-editor/main/docs/screenshots/BevyScene.png">
+  <meta property="og:url" content="https://kuyrkchu.github.io/bevy-editor/">
+  <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/Kuyrkchu/bevy-editor/main/icons/Bevy.png">
+  <link rel="canonical" href="https://kuyrkchu.github.io/bevy-editor/">
+  <title>Bevy Editor — Build worlds with Rust</title>
+  <style>
+    :root{color-scheme:dark;--bg:#080b12;--panel:#101622;--panel2:#131d2b;--line:rgba(160,184,220,.13);--text:#f4f7ff;--muted:#9aa8bd;--blue:#69a8ff;--cyan:#5be3df;--violet:#9c85ff;--green:#8ce5b2;--max:1180px}
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth;scroll-padding-top:88px}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.6;overflow-x:hidden}
+    body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;background:radial-gradient(ellipse at 82% 7%,rgba(72,113,255,.16),transparent 31%),radial-gradient(ellipse at 4% 32%,rgba(59,221,210,.08),transparent 28%),linear-gradient(180deg,#090d16 0%,#080b12 48%,#0a0f18 100%)}
+    a{color:inherit;text-decoration:none}
+    button{font:inherit}
+    img{display:block;max-width:100%}
+    .wrap{width:min(var(--max),calc(100% - 44px));margin-inline:auto}
+    .topline{height:2px;background:linear-gradient(90deg,transparent,var(--cyan),var(--blue),var(--violet),transparent)}
+    header{position:sticky;top:0;z-index:20;border-bottom:1px solid var(--line);background:rgba(8,11,18,.78);backdrop-filter:blur(18px)}
+    .nav{height:76px;display:flex;align-items:center;justify-content:space-between;gap:24px}
+    .brand{display:flex;align-items:center;gap:11px;font-weight:800;letter-spacing:.04em}
+    .brand img{width:34px;height:34px;object-fit:contain;filter:drop-shadow(0 0 12px rgba(104,168,255,.4))}
+    .brand span{font-size:15px}
+    .brand small{display:block;font-size:9px;color:var(--muted);font-weight:600;letter-spacing:.16em;margin-top:-3px}
+    .navlinks{display:flex;align-items:center;gap:27px;color:#bac6d8;font-size:13px}
+    .navlinks a:hover,.textlink:hover{color:white}
+    .navright{display:flex;align-items:center;gap:10px}
+    .lang{border:1px solid var(--line);background:transparent;color:#dce7f8;border-radius:10px;padding:9px 12px;cursor:pointer;font-size:12px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;border:1px solid transparent;border-radius:12px;padding:13px 18px;font-size:13px;font-weight:750;transition:transform .2s,border-color .2s,background .2s;cursor:pointer}
+    .btn:hover{transform:translateY(-2px)}
+    .btn-primary{color:#07111a;background:linear-gradient(110deg,#83eee0,#80b8ff 60%,#a998ff);box-shadow:0 10px 35px rgba(90,158,255,.18)}
+    .btn-secondary{border-color:rgba(163,187,224,.22);background:rgba(255,255,255,.035);color:#eaf1ff}
+    .btn-secondary:hover{border-color:rgba(115,183,255,.55);background:rgba(105,168,255,.08)}
+    .mobile-toggle{display:none;border:1px solid var(--line);background:transparent;color:white;border-radius:10px;padding:9px 11px}
+    .hero{padding:78px 0 54px;position:relative}
+    .hero-grid{display:grid;grid-template-columns:.92fr 1.08fr;gap:48px;align-items:center}
+    .eyebrow{display:inline-flex;align-items:center;gap:9px;color:#a8c8ed;text-transform:uppercase;letter-spacing:.16em;font-size:10px;font-weight:800}
+    .pulse{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 13px var(--green)}
+    h1{font-size:clamp(44px,6.1vw,76px);line-height:.99;letter-spacing:-.065em;margin:22px 0 22px;font-weight:850}
+    .gradient{background:linear-gradient(105deg,#e7fbff 5%,#8fe9e0 35%,#84baff 68%,#b4a2ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+    .hero-copy{max-width:530px;color:#aab8cb;font-size:17px;line-height:1.75;margin:0 0 28px}
+    .hero-actions{display:flex;gap:12px;flex-wrap:wrap}
+    .hero-meta{display:flex;align-items:center;gap:15px;flex-wrap:wrap;margin-top:27px;color:#8292a9;font-size:11px}
+    .hero-meta span{display:inline-flex;align-items:center;gap:7px}
+    .hero-meta b{color:#d7e5f7;font-weight:700}
+    .hero-visual{position:relative;padding:16px;border:1px solid rgba(145,180,228,.22);border-radius:20px;background:linear-gradient(145deg,rgba(30,46,70,.75),rgba(12,17,27,.88));box-shadow:0 30px 90px rgba(0,0,0,.4),0 0 80px rgba(78,141,255,.12)}
+    .hero-visual:before{content:"";position:absolute;inset:-1px;border-radius:20px;padding:1px;background:linear-gradient(140deg,rgba(106,231,221,.55),transparent 30%,rgba(140,126,255,.42));-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+    .windowbar{height:27px;display:flex;align-items:center;justify-content:space-between;padding:0 4px 11px;color:#8395b0;font-size:10px}
+    .dots{display:flex;gap:5px}.dots i{width:7px;height:7px;border-radius:50%;background:#44516a}.dots i:first-child{background:#ff6d79}.dots i:nth-child(2){background:#ffc96a}.dots i:nth-child(3){background:#70d9aa}
+    .hero-shot{width:100%;border-radius:10px;border:1px solid rgba(200,218,255,.13);box-shadow:0 14px 40px rgba(0,0,0,.3)}
+    .float-tag{position:absolute;display:flex;align-items:center;gap:8px;padding:10px 13px;border:1px solid rgba(155,191,241,.2);border-radius:12px;background:rgba(12,20,33,.91);box-shadow:0 12px 32px rgba(0,0,0,.28);font-size:11px;color:#dceaff;backdrop-filter:blur(12px)}
+    .float-tag strong{font-size:12px}.float-tag small{display:block;color:#8da0ba;font-size:9px}
+    .tag-one{left:-28px;bottom:40px}.tag-two{right:-24px;top:54px}
+    .tag-icon{display:grid;place-items:center;width:27px;height:27px;border-radius:8px;background:rgba(99,174,255,.14);color:#8ed8ff;font-weight:900}
+    .hero-note{margin-top:13px;color:#7587a0;font-size:10px;text-align:right}
+    .trustbar{border-block:1px solid var(--line);background:rgba(255,255,255,.018)}
+    .trust-grid{display:grid;grid-template-columns:repeat(4,1fr);padding:21px 0;gap:20px}
+    .trust-item{display:flex;align-items:center;justify-content:center;gap:11px;color:#c5d0df;font-size:12px}
+    .trust-item strong{font-size:15px;color:#f3f7ff}
+    .trust-item span{display:block;color:#8191a8;font-size:10px}
+    section{padding:94px 0}
+    .section-head{max-width:690px;margin-bottom:38px}
+    .kicker{color:#79dcd7;font-size:10px;font-weight:800;letter-spacing:.18em;text-transform:uppercase}
+    h2{font-size:clamp(30px,4.2vw,48px);line-height:1.08;letter-spacing:-.045em;margin:13px 0 15px}
+    .section-head p{margin:0;color:var(--muted);font-size:15px;line-height:1.8}
+    .feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+    .feature{position:relative;overflow:hidden;padding:24px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,rgba(19,29,44,.86),rgba(12,17,27,.92));min-height:210px}
+    .feature:after{content:"";position:absolute;width:120px;height:120px;border-radius:50%;right:-65px;top:-65px;background:radial-gradient(circle,rgba(93,177,255,.13),transparent 70%)}
+    .feature-icon{width:39px;height:39px;display:grid;place-items:center;border:1px solid rgba(114,180,255,.22);border-radius:11px;background:rgba(103,164,255,.09);color:#91d9f5;font-size:18px;margin-bottom:19px}
+    .feature h3{margin:0 0 8px;font-size:16px;letter-spacing:-.02em}
+    .feature p{margin:0;color:#91a1b7;font-size:12px;line-height:1.8}
+    .feature .mini{display:inline-block;margin-top:14px;color:#7f9ec4;font-size:10px;letter-spacing:.04em}
+    .showcase{background:linear-gradient(180deg,transparent,rgba(19,30,46,.42),transparent)}
+    .shots{display:grid;grid-template-columns:1.25fr .75fr;gap:16px}
+    .shot-card{border:1px solid var(--line);border-radius:17px;background:#0e1420;overflow:hidden}
+    .shot-card img{width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top}
+    .shot-card.tall img{aspect-ratio:16/10}
+    .shot-caption{padding:17px 19px}
+    .shot-caption strong{display:block;font-size:13px}
+    .shot-caption span{color:#8292a8;font-size:11px}
+    .shot-stack{display:grid;gap:16px}
+    .shot-stack .shot-card img{aspect-ratio:16/9}
+    .workflow{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;counter-reset:step}
+    .step{padding:25px;border:1px solid var(--line);border-radius:16px;background:rgba(17,25,38,.68)}
+    .step:before{counter-increment:step;content:"0" counter(step);display:block;margin-bottom:22px;font-size:12px;color:#76ded7;font-weight:850;letter-spacing:.12em}
+    .step h3{margin:0 0 8px;font-size:16px}
+    .step p{margin:0;color:#8fa0b7;font-size:12px;line-height:1.8}
+    .codebar{margin-top:18px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 18px;border:1px solid var(--line);border-radius:13px;background:#0c121c}
+    .codebar code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:#c5d7ee;font-size:12px;overflow-wrap:anywhere}
+    .copy-btn{border:1px solid rgba(137,176,224,.25);border-radius:9px;background:#152236;color:#d9e8fb;padding:8px 11px;font-size:11px;cursor:pointer;white-space:nowrap}
+    .roadmap-panel{border:1px solid var(--line);border-radius:18px;background:linear-gradient(140deg,rgba(20,31,49,.86),rgba(10,15,24,.92));padding:26px}
+    .roadmap-list{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+    .roadmap-item{border-left:2px solid rgba(111,178,255,.5);padding:3px 0 3px 14px}
+    .roadmap-item b{display:block;font-size:13px;color:#d8e9ff}
+    .roadmap-item span{display:block;margin-top:6px;color:#899bb2;font-size:11px;line-height:1.65}
+    .roadmap-foot{margin:20px 0 0;color:#8192a8;font-size:11px}
+    .notice{margin-top:18px;padding:15px 17px;border:1px solid rgba(116,172,255,.2);border-radius:12px;background:rgba(71,125,203,.07);color:#aabbd2;font-size:12px;line-height:1.8}
+    .notice strong{color:#dceaff}
+    .download{position:relative;overflow:hidden;border:1px solid rgba(115,184,255,.2);border-radius:22px;padding:36px;background:radial-gradient(ellipse at 90% 0%,rgba(107,128,255,.16),transparent 40%),linear-gradient(130deg,#111d2d,#0c121e 65%,#111827)}
+    .download-head{display:flex;align-items:flex-end;justify-content:space-between;gap:25px;margin-bottom:25px}
+    .download-head h2{margin-bottom:0}
+    .download-head p{max-width:390px;color:#94a5bc;font-size:12px;line-height:1.8;margin:0}
+    .download-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
+    .download-card{display:flex;align-items:center;gap:13px;padding:16px;border:1px solid rgba(150,181,223,.15);border-radius:13px;background:rgba(4,9,16,.35);transition:border-color .2s,transform .2s}
+    .download-card:hover{border-color:rgba(113,190,255,.55);transform:translateY(-2px)}
+    .os-icon{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:rgba(108,167,255,.12);color:#9bc8ff;font-size:15px;font-weight:800}
+    .download-card b{display:block;font-size:12px}
+    .download-card small{display:block;color:#8192a8;font-size:10px;margin-top:3px}
+    .download-arrow{margin-left:auto;color:#8ebeff;font-size:17px}
+    .download-foot{margin-top:18px;color:#8192a8;font-size:10px;line-height:1.7}
+    .faq{display:grid;grid-template-columns:.75fr 1.25fr;gap:50px}
+    .faq-list{border-top:1px solid var(--line)}
+    details{border-bottom:1px solid var(--line);padding:17px 0}
+    summary{cursor:pointer;list-style:none;font-size:13px;font-weight:700;color:#e3ecf8}
+    summary::-webkit-details-marker{display:none}
+    summary:after{content:"+";float:right;color:#7edbd8;font-size:19px;font-weight:400}
+    details[open] summary:after{content:"−"}
+    details p{color:#93a3b8;font-size:12px;line-height:1.8;margin:12px 0 0}
+    footer{border-top:1px solid var(--line);padding:32px 0 40px;background:rgba(4,7,12,.35)}
+    .footer-row{display:flex;align-items:center;justify-content:space-between;gap:22px}
+    .footer-brand{display:flex;align-items:center;gap:10px;color:#d9e6f7;font-weight:800;font-size:13px}
+    .footer-brand img{width:27px;height:27px;object-fit:contain}
+    .footer-copy{margin-top:8px;color:#74859b;font-size:10px;max-width:520px;line-height:1.7}
+    .footer-links{display:flex;gap:18px;flex-wrap:wrap;color:#94a5bb;font-size:11px}
+    .footer-links a:hover{color:white}
+    .reveal{opacity:0;transform:translateY(18px);transition:opacity .65s ease,transform .65s ease}
+    .reveal.visible{opacity:1;transform:none}
+    @media(max-width:900px){.hero-grid{grid-template-columns:1fr;gap:42px}.hero-copy{max-width:680px}.hero-visual{max-width:760px;margin:0 auto;width:100%}.tag-one{left:-10px}.tag-two{right:-10px}.feature-grid{grid-template-columns:repeat(2,1fr)}.roadmap-list{grid-template-columns:repeat(2,1fr)}.download-head{display:block}.download-head p{margin-top:14px}.faq{grid-template-columns:1fr;gap:20px}}
+    @media(max-width:680px){.wrap{width:min(var(--max),calc(100% - 30px))}.nav{height:66px}.navlinks{display:none;position:absolute;top:66px;left:0;right:0;padding:20px 22px 24px;background:#0b111c;border-bottom:1px solid var(--line);flex-direction:column;align-items:flex-start;gap:18px}.navlinks.open{display:flex}.mobile-toggle{display:inline-flex}.navright .btn{display:none}.hero{padding:55px 0 42px}h1{font-size:clamp(42px,12vw,62px)}.hero-copy{font-size:14px}.hero-visual{padding:9px;border-radius:14px}.tag-one{bottom:15px;left:4px}.tag-two{top:35px;right:4px}.float-tag{padding:7px 9px;font-size:9px}.float-tag strong{font-size:10px}.tag-icon{width:22px;height:22px}.hero-note{font-size:9px}.trust-grid{grid-template-columns:repeat(2,1fr);gap:17px}.trust-item{justify-content:flex-start}.trust-item strong{font-size:13px}section{padding:70px 0}.feature-grid{grid-template-columns:1fr}.feature{min-height:0}.shots{grid-template-columns:1fr}.shot-stack{grid-template-columns:1fr 1fr}.shot-stack .shot-card img{aspect-ratio:1/1;object-fit:cover}.workflow{grid-template-columns:1fr}.roadmap-list{grid-template-columns:1fr 1fr}.download{padding:23px 17px}.download-grid{grid-template-columns:1fr}.download-head h2{font-size:34px}.footer-row{align-items:flex-start;flex-direction:column}.footer-links{gap:14px}.codebar{align-items:flex-start;flex-direction:column}}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important;animation:none!important}.reveal{opacity:1;transform:none}}
+  </style>
+</head>
+<body>
+  <div class="topline"></div>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#top" aria-label="Bevy Editor home">
+        <img src="https://raw.githubusercontent.com/Kuyrkchu/bevy-editor/main/icons/Bevy.png" alt="">
+        <span>BEVY EDITOR<small>INDEPENDENT COMMUNITY PROJECT</small></span>
+      </a>
+      <nav class="navlinks" id="navlinks" aria-label="Main navigation">
+        <a href="#features" data-i18n="nav_features">Возможности</a>
+        <a href="#showcase" data-i18n="nav_showcase">Интерфейс</a>
+        <a href="#roadmap" data-i18n="nav_roadmap">Планы</a>
+        <a href="#download" data-i18n="nav_download">Загрузка</a>
+        <a href="#faq" data-i18n="nav_faq">FAQ</a>
+      </nav>
+      <div class="navright">
+        <button class="lang" id="lang" type="button" aria-label="Switch language">EN</button>
+        <a class="btn btn-primary" href="#download" data-i18n="nav_cta">Скачать 0.11.3 ↗</a>
+        <button class="mobile-toggle" id="mobile-toggle" type="button" aria-label="Open menu">☰</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="reveal">
+          <div class="eyebrow"><i class="pulse"></i><span data-i18n="hero_eyebrow">OPEN SOURCE · POWERED BY BEVY</span></div>
+          <h1 data-i18n="hero_title">Создавай миры.<br><span class="gradient">Пиши на Rust.</span></h1>
+          <p class="hero-copy" data-i18n="hero_copy">Независимый игровой редактор и runtime для 2D- и 3D-проектов. Сцены, инструменты, физика и экспорт игр — в одном рабочем пространстве на Rust и Bevy.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://github.com/Kuyrkchu/bevy-editor/releases/tag/v0.11.3" data-i18n="hero_download">Скачать Bevy Editor 0.11.3 ↓</a>
+            <a class="btn btn-secondary" href="https://github.com/Kuyrkchu/bevy-editor" target="_blank" rel="noreferrer"><span data-i18n="hero_github">Открыть GitHub</span> ↗</a>
+          </div>
+          <div class="hero-meta">
+            <span><b>0.11.3</b> <span data-i18n="hero_version">ранняя alpha-версия</span></span>
+            <span>•</span><span><b>Rust</b> + <b>Bevy 0.20.1</b></span>
+            <span>•</span><span><b>Open source</b></span>
+          </div>
+        </div>
+        <div class="hero-visual reveal">
+          <div class="windowbar"><div class="dots"><i></i><i></i><i></i></div><span>BEVY EDITOR / SCENE WORKSPACE</span><span>0.11.3</span></div>
+          <img class="hero-shot" src="https://raw.githubusercontent.com/Kuyrkchu/bevy-editor/main/docs/screenshots/BevyScene.png" alt="Реальный скриншот рабочего пространства Bevy Editor с окном сцены и инспектором">
+          <div class="float-tag tag-one"><span class="tag-icon">R</span><span><strong>Rust workflow</strong><small>Diagnostics · LSP · ECS tools</small></span></div>
+          <div class="float-tag tag-two"><span class="tag-icon">3D</span><span><strong>Scene workspace</strong><small>Hierarchy · Inspector · Assets</small></span></div>
+          <div class="hero-note" data-i18n="hero_caption">Реальный скриншот редактора из репозитория проекта</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="trustbar">
+      <div class="wrap trust-grid">
+        <div class="trust-item"><strong>2D + 3D</strong><span data-i18n="stat_1">Создание игр</span></div>
+        <div class="trust-item"><strong>Rust</strong><span data-i18n="stat_2">Язык и инструменты</span></div>
+        <div class="trust-item"><strong>Bevy 0.20.1</strong><span data-i18n="stat_3">Графическая основа</span></div>
+        <div class="trust-item"><strong>Open source</strong><span data-i18n="stat_4">Открытая разработка</span></div>
+      </div>
+    </div>
+
+    <section id="features">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <div class="kicker" data-i18n="features_kicker">ИНСТРУМЕНТЫ РАЗРАБОТЧИКА</div>
+          <h2 data-i18n="features_title">Всё необходимое.<br><span class="gradient">В одном редакторе.</span></h2>
+          <p data-i18n="features_intro">Bevy Editor объединяет работу со сценой, ассетами, логикой и игровыми системами. Возможности развиваются постепенно — экспериментальные функции отмечены отдельно.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature reveal"><div class="feature-icon">◈</div><h3 data-i18n="f_scene_title">Редактор сцен</h3><p data-i18n="f_scene_copy">Иерархия объектов, 2D-план, 3D viewport, трансформации, инспектор компонентов, префабы и браузер ресурсов.</p><span class="mini">SCENE · INSPECTOR · ASSETS</span></article>
+          <article class="feature reveal"><div class="feature-icon">⬡</div><h3 data-i18n="f_model_title">Моделирование и terrain</h3><p data-i18n="f_model_copy">Интеграция Forma для параметрического CSG, PBR-пресеты материалов, редактирование heightmap и экспорт GLB.</p><span class="mini">FORMA · PBR · GLB</span></article>
+          <article class="feature reveal"><div class="feature-icon">⌘</div><h3 data-i18n="f_rust_title">Rust-инструменты</h3><p data-i18n="f_rust_copy">Поддержка rust-analyzer, LSP-запросы, диагностика Cargo, вкладки исходников и генератор ECS-компонентов и систем.</p><span class="mini">RUST-ANALYZER · LSP · ECS</span></article>
+          <article class="feature reveal"><div class="feature-icon">◷</div><h3 data-i18n="f_anim_title">Анимация</h3><p data-i18n="f_anim_copy">Работа с GLB-клипами, timeline и переходы Idle/Move для персонажной анимации.</p><span class="mini">TIMELINE · GLB · ANIMATION</span></article>
+          <article class="feature reveal"><div class="feature-icon">✳</div><h3 data-i18n="f_physics_title">Физика и эффекты</h3><p data-i18n="f_physics_copy">Avian 0.8 для rigid bodies и примитивных коллайдеров, Hanabi 0.20 для GPU-частиц. Эти функции продолжают проходить проверку на реальном GPU.</p><span class="mini">AVIAN · HANABI · EXPERIMENTAL</span></article>
+          <article class="feature reveal"><div class="feature-icon">↗</div><h3 data-i18n="f_export_title">Сборка и экспорт</h3><p data-i18n="f_export_copy">Проверяйте проекты через CLI, запускайте примеры и экспортируйте самостоятельные игровые сборки вместе с нужными ресурсами.</p><span class="mini">CLI · VALIDATION · EXPORT</span></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="showcase" id="showcase">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <div class="kicker" data-i18n="showcase_kicker">ВНУТРИ РЕДАКТОРА</div>
+          <h2 data-i18n="showcase_title">Не концепт. <span class="gradient">Настоящий интерфейс.</span></h2>
+          <p data-i18n="showcase_intro">Скриншоты взяты из репозитория и отражают реальные UI-снимки редактора. Они не являются рендерами производительности GPU.</p>
+        </div>
+        <div class="shots">
+          <article class="shot-card reveal">
+            <img src="https://raw.githubusercontent.com/Kuyrkchu/bevy-editor/main/docs/screenshots/BevyScene.png" alt="Рабочее пространство Scene с деревом сцены и инспектором" loading="lazy">
+            <div class="shot-caption"><strong data-i18n="shot_scene_title">Scene workspace</strong><span data-i18n="shot_scene_copy">Иерархия, viewport, инспектор и Asset Browser</span></div>
+          </article>
+          <div class="shot-stack">
+            <article class="shot-card reveal">
+              <img src="https://raw.githubusercontent.com/Kuyrkchu/bevy-editor/main/docs/screenshots/BevyForma.png" alt="Инструменты моделирования Forma" loading="lazy">
+              <div class="shot-caption"><strong>Forma / Modeling</strong><span data-i18n="shot_model_copy">Параметрическая геометрия и материалы</span></div>
+            </article>
+            <article class="shot-card reveal">
+              <img src="https://raw.githubusercontent.com/Kuyrkchu/bevy-editor/main/docs/screenshots/ProjectList.png" alt="Лаунчер и список проектов Bevy Editor" loading="lazy">
+              <div class="shot-caption"><strong data-i18n="shot_launcher_title">Project launcher</strong><span data-i18n="shot_launcher_copy">Проекты, избранное и быстрый поиск</span></div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="workflow">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <div class="kicker" data-i18n="workflow_kicker">ТВОЙ WORKFLOW</div>
+          <h2 data-i18n="workflow_title">От пустого проекта<br>до <span class="gradient">собственной игры.</span></h2>
+          <p data-i18n="workflow_intro">Начинай с чистой сцены. Шаблоны и примеры доступны по желанию — они не навязываются при создании проекта.</p>
+        </div>
+        <div class="workflow">
+          <article class="step reveal"><h3 data-i18n="step1_title">Создай проект</h3><p data-i18n="step1_copy">Открой Project Manager и создай пустой 2D- или 3D-проект. Организуй ресурсы и сцены.</p></article>
+          <article class="step reveal"><h3 data-i18n="step2_title">Собери мир</h3><p data-i18n="step2_copy">Добавляй узлы, настраивай компоненты, импортируй модели и работай с физикой и анимацией.</p></article>
+          <article class="step reveal"><h3 data-i18n="step3_title">Запусти и экспортируй</h3><p data-i18n="step3_copy">Проверь проект, запусти сцену и собери отдельную игру для распространения.</p></article>
+        </div>
+        <div class="codebar reveal"><code>git clone https://github.com/Kuyrkchu/bevy-editor.git</code><button class="copy-btn" id="copy-clone" type="button" data-i18n="copy">Копировать команду</button></div>
+      </div>
+    </section>
+
+    <section id="roadmap">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <div class="kicker" data-i18n="roadmap_kicker">ДАЛЬШЕ — БОЛЬШЕ</div>
+          <h2 data-i18n="roadmap_title">Движок растёт.<br><span class="gradient">Вместе с сообществом.</span></h2>
+          <p data-i18n="roadmap_intro">Планы — направления разработки, а не обещание готовых функций в конкретную дату. Статус каждого этапа можно проверить в исходном roadmap.</p>
+        </div>
+        <div class="roadmap-panel reveal">
+          <div class="roadmap-list">
+            <div class="roadmap-item"><b>0.11.x</b><span data-i18n="road_1">Освещение, GI, отражения, постобработка и инструменты материалов.</span></div>
+            <div class="roadmap-item"><b>0.12.0–0.12.3</b><span data-i18n="road_2">Исследование и интеграция DLSS, FSR, XeSS, профили качества и fallback.</span></div>
+            <div class="roadmap-item"><b>0.12.4–0.12.7</b><span data-i18n="road_3">Продвинутая геометрия, terrain, анимация и физика.</span></div>
+            <div class="roadmap-item"><b>0.13+</b><span data-i18n="road_4">Визуальное программирование, отладка, networking и оптимизация.</span></div>
+          </div>
+          <p class="roadmap-foot" data-i18n="roadmap_note">DLSS, FSR и XeSS пока не интегрированы: SDK и реальная проверка на совместимых GPU необходимы до заявления о поддержке.</p>
+          <div style="margin-top:18px"><a class="textlink" href="https://github.com/Kuyrkchu/bevy-editor/blob/main/docs/DevelopmentRoadmap.md" target="_blank" rel="noreferrer" style="color:#8fc8ff;font-size:12px" data-i18n="roadmap_link">Полная дорожная карта на GitHub ↗</a></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="download">
+      <div class="wrap">
+        <div class="download reveal">
+          <div class="download-head">
+            <div><div class="kicker" data-i18n="download_kicker">ПОПРОБУЙ СЕЙЧАС</div><h2 data-i18n="download_title">Bevy Editor <span class="gradient">0.11.3</span></h2></div>
+            <p data-i18n="download_intro">Ранняя desktop preview-сборка для x86-64. Выбери свою систему и скачай пакет прямо из GitHub Releases.</p>
+          </div>
+          <div class="download-grid">
+            <a class="download-card" href="https://github.com/Kuyrkchu/bevy-editor/releases/download/v0.11.3/Bevy-Editor-0.11.3-Windows-x64.exe"><span class="os-icon">⊞</span><span><b>Windows 10 / 11</b><small>EXE installer · x64</small></span><span class="download-arrow">↗</span></a>
+            <a class="download-card" href="https://github.com/Kuyrkchu/bevy-editor/releases/download/v0.11.3/bevy-editor-0.11.3-1.x86_64.rpm"><span class="os-icon">F</span><span><b>Fedora</b><small>RPM package · x86-64</small></span><span class="download-arrow">↗</span></a>
+            <a class="download-card" href="https://github.com/Kuyrkchu/bevy-editor/releases/download/v0.11.3/bevy-editor_0.11.3-1_amd64.deb"><span class="os-icon">D</span><span><b>Debian 13+</b><small>DEB package · amd64</small></span><span class="download-arrow">↗</span></a>
+            <a class="download-card" href="https://github.com/Kuyrkchu/bevy-editor/releases/download/v0.11.3/bevy-editor-0.11.3-1-x86_64.pkg.tar.zst"><span class="os-icon">A</span><span><b>Arch / CachyOS</b><small>pacman package · x86-64</small></span><span class="download-arrow">↗</span></a>
+            <a class="download-card" href="https://github.com/Kuyrkchu/bevy-editor/releases/download/v0.11.3/Bevy-Editor-0.11.3-Nix-x86_64.tar.gz"><span class="os-icon">N</span><span><b>NixOS / Nix</b><small>Archive + default.nix</small></span><span class="download-arrow">↗</span></a>
+            <a class="download-card" href="https://github.com/Kuyrkchu/bevy-editor/releases/download/v0.11.3/Bevy-Editor-0.11.3-Linux-x86_64"><span class="os-icon">⌘</span><span><b>Linux portable</b><small>Standalone executable</small></span><span class="download-arrow">↗</span></a>
+          </div>
+          <p class="download-foot" data-i18n="download_note">Linux: требуется glibc 2.39+, драйвер GPU и библиотеки Wayland, ALSA и udev. Пакеты не подписаны цифровой подписью. Перед тестированием сделай резервную копию проектов. Полные ZIP/TAR.GZ-архивы и SHA256SUMS доступны на странице релиза.</p>
+          <div style="margin-top:18px"><a class="btn btn-secondary" href="https://github.com/Kuyrkchu/bevy-editor/releases/tag/v0.11.3" target="_blank" rel="noreferrer" data-i18n="all_downloads">Все файлы и контрольные суммы ↗</a></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq">
+      <div class="wrap faq">
+        <div class="section-head reveal">
+          <div class="kicker">FAQ</div>
+          <h2 data-i18n="faq_title">Честно о <span class="gradient">статусе проекта.</span></h2>
+          <p data-i18n="faq_intro">Мы предпочитаем показывать, что уже работает, а что ещё предстоит проверить.</p>
+        </div>
+        <div class="faq-list reveal">
+          <details><summary data-i18n="faq1_q">Это официальный редактор Bevy?</summary><p data-i18n="faq1_a">Нет. Это независимый community-проект, созданный с использованием Bevy. Он не является официальным продуктом и не аффилирован с командой или организацией Bevy.</p></details>
+          <details><summary data-i18n="faq2_q">Можно ли уже использовать DLSS, FSR и XeSS?</summary><p data-i18n="faq2_a">Нет. В текущей версии есть основа графических настроек и native fallback. SDK вендоров и полноценные апскейлеры пока не интегрированы.</p></details>
+          <details><summary data-i18n="faq3_q">Насколько готов Rust workflow?</summary><p data-i18n="faq3_a">В редакторе есть диагностика Cargo и rust-analyzer, LSP-запросы, редактор Rust-файлов и генератор ECS-кода. Полноценный native Rust runtime остаётся экспериментальным направлением разработки.</p></details>
+          <details><summary data-i18n="faq4_q">Подходит ли проект для production?</summary><p data-i18n="faq4_a">Пока нет. Версия 0.11.3 — ранняя alpha preview. Графика, GPU-функции и некоторые рабочие процессы требуют дополнительной проверки на реальном оборудовании.</p></details>
+          <details><summary data-i18n="faq5_q">Где сообщить об ошибке или помочь?</summary><p data-i18n="faq5_a">Открой GitHub-репозиторий: там можно посмотреть исходный код, дорожную карту, существующие задачи и внести вклад.</p></details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-row">
+      <div>
+        <div class="footer-brand"><img src="https://raw.githubusercontent.com/Kuyrkchu/bevy-editor/main/icons/Bevy.png" alt=""> BEVY EDITOR</div>
+        <p class="footer-copy" data-i18n="footer_copy">Независимый open-source community-проект на Rust и Bevy. Bevy — отдельный open-source игровой движок; этот проект не является официальным продуктом Bevy и не аффилирован с его командой.</p>
+        <p class="footer-copy">© 2026 Bevy Editor contributors · <span data-i18n="footer_alpha">Early alpha preview</span></p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/Kuyrkchu/bevy-editor" target="_blank" rel="noreferrer">GitHub ↗</a>
+        <a href="https://github.com/Kuyrkchu/bevy-editor/blob/main/README.md" target="_blank" rel="noreferrer" data-i18n="footer_docs">Документация</a>
+        <a href="https://github.com/Kuyrkchu/bevy-editor/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer">Changelog</a>
+        <a href="https://github.com/Kuyrkchu/bevy-editor/releases" target="_blank" rel="noreferrer" data-i18n="footer_releases">Релизы</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const translations = {
+      ru: {
+        nav_features:"Возможности",nav_showcase:"Интерфейс",nav_roadmap:"Планы",nav_download:"Загрузка",nav_faq:"FAQ",nav_cta:"Скачать 0.11.3 ↗",
+        hero_eyebrow:"OPEN SOURCE · POWERED BY BEVY",hero_title:'Создавай миры.<br><span class="gradient">Пиши на Rust.</span>',hero_copy:"Независимый игровой редактор и runtime для 2D- и 3D-проектов. Сцены, инструменты, физика и экспорт игр — в одном рабочем пространстве на Rust и Bevy.",hero_download:"Скачать Bevy Editor 0.11.3 ↓",hero_github:"Открыть GitHub",hero_version:"ранняя alpha-версия",hero_caption:"Реальный скриншот редактора из репозитория проекта",
+        stat_1:"Создание игр",stat_2:"Язык и инструменты",stat_3:"Графическая основа",stat_4:"Открытая разработка",
+        features_kicker:"ИНСТРУМЕНТЫ РАЗРАБОТЧИКА",features_title:'Всё необходимое.<br><span class="gradient">В одном редакторе.</span>',features_intro:"Bevy Editor объединяет работу со сценой, ассетами, логикой и игровыми системами. Возможности развиваются постепенно — экспериментальные функции отмечены отдельно.",
+        f_scene_title:"Редактор сцен",f_scene_copy:"Иерархия объектов, 2D-план, 3D viewport, трансформации, инспектор компонентов, префабы и браузер ресурсов.",
+        f_model_title:"Моделирование и terrain",f_model_copy:"Интеграция Forma для параметрического CSG, PBR-пресеты материалов, редактирование heightmap и экспорт GLB.",
+        f_rust_title:"Rust-инструменты",f_rust_copy:"Поддержка rust-analyzer, LSP-запросы, диагностика Cargo, вкладки исходников и генератор ECS-компонентов и систем.",
+        f_anim_title:"Анимация",f_anim_copy:"Работа с GLB-клипами, timeline и переходы Idle/Move для персонажной анимации.",
+        f_physics_title:"Физика и эффекты",f_physics_copy:"Avian 0.8 для rigid bodies и примитивных коллайдеров, Hanabi 0.20 для GPU-частиц. Эти функции продолжают проходить проверку на реальном GPU.",
+        f_export_title:"Сборка и экспорт",f_export_copy:"Проверяйте проекты через CLI, запускайте примеры и экспортируйте самостоятельные игровые сборки вместе с нужными ресурсами.",
+        showcase_kicker:"ВНУТРИ РЕДАКТОРА",showcase_title:'Не концепт. <span class="gradient">Настоящий интерфейс.</span>',showcase_intro:"Скриншоты взяты из репозитория и отражают реальные UI-снимки редактора. Они не являются рендерами производительности GPU.",
+        shot_scene_title:"Scene workspace",shot_scene_copy:"Иерархия, viewport, инспектор и Asset Browser",shot_model_copy:"Параметрическая геометрия и материалы",shot_launcher_title:"Project launcher",shot_launcher_copy:"Проекты, избранное и быстрый поиск",
+        workflow_kicker:"ТВОЙ WORKFLOW",workflow_title:'От пустого проекта<br>до <span class="gradient">собственной игры.</span>',workflow_intro:"Начинай с чистой сцены. Шаблоны и примеры доступны по желанию — они не навязываются при создании проекта.",
+        step1_title:"Создай проект",step1_copy:"Открой Project Manager и создай пустой 2D- или 3D-проект. Организуй ресурсы и сцены.",step2_title:"Собери мир",step2_copy:"Добавляй узлы, настраивай компоненты, импортируй модели и работай с физикой и анимацией.",step3_title:"Запусти и экспортируй",step3_copy:"Проверь проект, запусти сцену и собери отдельную игру для распространения.",copy:"Копировать команду",copied:"Скопировано!",
+        roadmap_kicker:"ДАЛЬШЕ — БОЛЬШЕ",roadmap_title:'Движок растёт.<br><span class="gradient">Вместе с сообществом.</span>',roadmap_intro:"Планы — направления разработки, а не обещание готовых функций в конкретную дату. Статус каждого этапа можно проверить в исходном roadmap.",
+        road_1:"Освещение, GI, отражения, постобработка и инструменты материалов.",road_2:"Исследование и интеграция DLSS, FSR, XeSS, профили качества и fallback.",road_3:"Продвинутая геометрия, terrain, анимация и физика.",road_4:"Визуальное программирование, отладка, networking и оптимизация.",roadmap_note:"DLSS, FSR и XeSS пока не интегрированы: SDK и реальная проверка на совместимых GPU необходимы до заявления о поддержке.",roadmap_link:"Полная дорожная карта на GitHub ↗",
+        download_kicker:"ПОПРОБУЙ СЕЙЧАС",download_title:'Bevy Editor <span class="gradient">0.11.3</span>',download_intro:"Ранняя desktop preview-сборка для x86-64. Выбери свою систему и скачай пакет прямо из GitHub Releases.",download_note:"Linux: требуется glibc 2.39+, драйвер GPU и библиотеки Wayland, ALSA и udev. Пакеты не подписаны цифровой подписью. Перед тестированием сделай резервную копию проектов. Полные ZIP/TAR.GZ-архивы и SHA256SUMS доступны на странице релиза.",all_downloads:"Все файлы и контрольные суммы ↗",
+        faq_title:'Честно о <span class="gradient">статусе проекта.</span>',faq_intro:"Мы предпочитаем показывать, что уже работает, а что ещё предстоит проверить.",
+        faq1_q:"Это официальный редактор Bevy?",faq1_a:"Нет. Это независимый community-проект, созданный с использованием Bevy. Он не является официальным продуктом и не аффилирован с командой или организацией Bevy.",
+        faq2_q:"Можно ли уже использовать DLSS, FSR и XeSS?",faq2_a:"Нет. В текущей версии есть основа графических настроек и native fallback. SDK вендоров и полноценные апскейлеры пока не интегрированы.",
+        faq3_q:"Насколько готов Rust workflow?",faq3_a:"В редакторе есть диагностика Cargo и rust-analyzer, LSP-запросы, редактор Rust-файлов и генератор ECS-кода. Полноценный native Rust runtime остаётся экспериментальным направлением разработки.",
+        faq4_q:"Подходит ли проект для production?",faq4_a:"Пока нет. Версия 0.11.3 — ранняя alpha preview. Графика, GPU-функции и некоторые рабочие процессы требуют дополнительной проверки на реальном оборудовании.",
+        faq5_q:"Где сообщить об ошибке или помочь?",faq5_a:"Открой GitHub-репозиторий: там можно посмотреть исходный код, дорожную карту, существующие задачи и внести вклад.",
+        footer_copy:"Независимый open-source community-проект на Rust и Bevy. Bevy — отдельный open-source игровой движок; этот проект не является официальным продуктом Bevy и не аффилирован с его командой.",footer_alpha:"Ранняя alpha-версия",footer_docs:"Документация",footer_releases:"Релизы"
+      },
+      en: {
+        nav_features:"Features",nav_showcase:"Showcase",nav_roadmap:"Roadmap",nav_download:"Download",nav_faq:"FAQ",nav_cta:"Get 0.11.3 ↗",
+        hero_eyebrow:"OPEN SOURCE · POWERED BY BEVY",hero_title:'Build worlds.<br><span class="gradient">Code in Rust.</span>',hero_copy:"An independent game editor and runtime for 2D and 3D projects. Create scenes, work with assets, explore physics and export games in one Rust-powered workspace.",hero_download:"Download Bevy Editor 0.11.3 ↓",hero_github:"Explore GitHub",hero_version:"early alpha preview",hero_caption:"Actual editor screenshot from the project repository",
+        stat_1:"Game creation",stat_2:"Language & tooling",stat_3:"Rendering foundation",stat_4:"Open development",
+        features_kicker:"TOOLS FOR CREATORS",features_title:'Everything you need.<br><span class="gradient">One editor.</span>',features_intro:"Bevy Editor brings scenes, assets, logic and game systems into one workspace. Development is incremental, and experimental features are clearly identified.",
+        f_scene_title:"Scene editor",f_scene_copy:"Scene hierarchy, 2D plan, 3D viewport, transforms, component inspector, prefabs and asset browser.",
+        f_model_title:"Modeling & terrain",f_model_copy:"Forma integration for parametric CSG, PBR material presets, heightmap editing and GLB export.",
+        f_rust_title:"Rust tooling",f_rust_copy:"rust-analyzer support, LSP queries, Cargo diagnostics, source tabs and an ECS component/system generator.",
+        f_anim_title:"Animation",f_anim_copy:"GLB animation clips, timeline tools and Idle/Move transitions for character animation.",
+        f_physics_title:"Physics & effects",f_physics_copy:"Avian 0.8 rigid bodies and primitive colliders, plus Hanabi 0.20 GPU particle presets. Real-GPU validation is ongoing.",
+        f_export_title:"Build & export",f_export_copy:"Validate projects with the CLI, run examples and export standalone game builds with their required assets.",
+        showcase_kicker:"INSIDE THE EDITOR",showcase_title:'Not a concept. <span class="gradient">The real interface.</span>',showcase_intro:"These screenshots come from the repository and show actual editor UI captures. They are not GPU performance renders.",
+        shot_scene_title:"Scene workspace",shot_scene_copy:"Hierarchy, viewport, inspector and asset browser",shot_model_copy:"Parametric geometry and materials",shot_launcher_title:"Project launcher",shot_launcher_copy:"Projects, favorites and quick search",
+        workflow_kicker:"YOUR WORKFLOW",workflow_title:'From an empty project<br>to <span class="gradient">your own game.</span>',workflow_intro:"Start with a clean scene. Templates and samples are optional — they are never forced on project creation.",
+        step1_title:"Create a project",step1_copy:"Open Project Manager and create an empty 2D or 3D project. Organize assets and scenes.",step2_title:"Build your world",step2_copy:"Add nodes, configure components, import models and work with physics and animation.",step3_title:"Run and export",step3_copy:"Validate your project, run the scene and package a standalone game.",copy:"Copy command",copied:"Copied!",
+        roadmap_kicker:"WHAT'S NEXT",roadmap_title:'The engine evolves.<br><span class="gradient">With its community.</span>',roadmap_intro:"Roadmap items describe development directions, not guaranteed release dates. Check the source roadmap for the current status of each milestone.",
+        road_1:"Lighting, global illumination, reflections, post-processing and material tools.",road_2:"Research and integration of DLSS, FSR, XeSS, quality profiles and fallback.",road_3:"Advanced geometry, terrain, animation and physics.",road_4:"Visual scripting, debugging, networking and optimization.",roadmap_note:"DLSS, FSR and XeSS are not integrated yet. Vendor SDKs and real testing on compatible GPUs are required before support can be claimed.",roadmap_link:"Full roadmap on GitHub ↗",
+        download_kicker:"GET STARTED",download_title:'Bevy Editor <span class="gradient">0.11.3</span>',download_intro:"Early desktop preview for x86-64. Choose your platform and download directly from GitHub Releases.",download_note:"Linux requires glibc 2.39+, a GPU driver and Wayland, ALSA and udev libraries. Packages are not digitally signed. Back up your projects before testing. Full ZIP/TAR.GZ archives and SHA256SUMS are available on the release page.",all_downloads:"All files & checksums ↗",
+        faq_title:'A clear view of <span class="gradient">project status.</span>',faq_intro:"We want to be clear about what works today and what still needs validation.",
+        faq1_q:"Is this the official Bevy Editor?",faq1_a:"No. This is an independent community project built using Bevy. It is not an official product and is not affiliated with the Bevy team or organization.",
+        faq2_q:"Can I use DLSS, FSR and XeSS today?",faq2_a:"Not yet. The current version has graphics-settings groundwork and a native fallback. Vendor SDKs and full upscalers are not integrated.",
+        faq3_q:"How complete is the Rust workflow?",faq3_a:"The editor includes Cargo and rust-analyzer diagnostics, LSP queries, a Rust source editor and ECS code generation. A full native Rust runtime remains experimental work.",
+        faq4_q:"Is the project production-ready?",faq4_a:"Not yet. Version 0.11.3 is an early alpha preview. Graphics, GPU features and some workflows need further testing on real hardware.",
+        faq5_q:"Where can I report issues or contribute?",faq5_a:"Visit the GitHub repository to explore the source, roadmap and open issues, or contribute to development.",
+        footer_copy:"An independent open-source community project built with Rust and Bevy. Bevy is a separate open-source game engine; this project is not an official Bevy product and is not affiliated with its team.",footer_alpha:"Early alpha preview",footer_docs:"Documentation",footer_releases:"Releases"
+      }
+    };
+    let currentLang="ru";
+    function setLanguage(lang){
+      currentLang=lang;
+      document.documentElement.lang=lang;
+      document.querySelectorAll("[data-i18n]").forEach(el=>{
+        const value=translations[lang][el.dataset.i18n];
+        if(value!==undefined) el.innerHTML=value;
+      });
+      document.getElementById("lang").textContent=lang==="ru"?"EN":"RU";
+    }
+    document.getElementById("lang").addEventListener("click",()=>setLanguage(currentLang==="ru"?"en":"ru"));
+    document.getElementById("mobile-toggle").addEventListener("click",()=>document.getElementById("navlinks").classList.toggle("open"));
+    document.querySelectorAll("#navlinks a").forEach(a=>a.addEventListener("click",()=>document.getElementById("navlinks").classList.remove("open")));
+    document.getElementById("copy-clone").addEventListener("click",async()=>{
+      try{await navigator.clipboard.writeText("git clone https://github.com/Kuyrkchu/bevy-editor.git");document.getElementById("copy-clone").textContent=translations[currentLang].copied;}
+      catch{document.getElementById("copy-clone").textContent="git clone …";}
+    });
+    if("IntersectionObserver" in window){
+      const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add("visible");observer.unobserve(entry.target);}}),{threshold:.08});
+      document.querySelectorAll(".reveal").forEach(el=>observer.observe(el));
+    }else{document.querySelectorAll(".reveal").forEach(el=>el.classList.add("visible"));}
+    setLanguage("ru");
+  </script>
+</body>
+</html>
