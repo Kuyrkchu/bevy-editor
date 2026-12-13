@@ -2,10 +2,10 @@
 pub mod asset_info;
 mod authoring;
 pub mod forma;
-pub mod studio;
 pub mod godot;
 pub mod platform;
 pub mod scripts;
+pub mod studio;
 pub use authoring::*;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};

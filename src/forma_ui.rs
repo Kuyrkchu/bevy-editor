@@ -109,7 +109,9 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                 u.add(e::DragValue::new(value).speed(0.1).range(-100.0..=100.));
             }
         });
-        if u.add_enabled(p.job.is_none(), e::Button::new(tr("Создать рецепт"))).clicked() {
+        if u.add_enabled(p.job.is_none(), e::Button::new(tr("Создать рецепт")))
+            .clicked()
+        {
             match p.recipe.script() {
                 Ok(script) => p.script = script,
                 Err(message) => ed.info = message,

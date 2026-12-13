@@ -65,7 +65,8 @@ pub fn materials(u: &mut e::Ui, ed: &mut Editor) {
         if u.add_enabled(
             ed.work.studio.clipboard.is_some(),
             e::Button::new(tr("Применить материал")),
-        ).clicked()
+        )
+        .clicked()
             && let Some(material) = &ed.work.studio.clipboard
             && let Err(message) = material.apply(node)
         {
@@ -77,7 +78,11 @@ pub fn materials(u: &mut e::Ui, ed: &mut Editor) {
         u.add(e::Slider::new(&mut node.metallic, 0.0..=1.).text(tr("Металл")));
         u.add(e::Slider::new(&mut node.roughness, 0.0..=1.).text(tr("Шероховатость")));
         e::ComboBox::from_id_salt("studio_texture")
-            .selected_text(if node.file.is_empty() { tr("Нет") } else { &node.file })
+            .selected_text(if node.file.is_empty() {
+                tr("Нет")
+            } else {
+                &node.file
+            })
             .show_ui(u, |u| {
                 u.selectable_value(&mut node.file, String::new(), tr("Нет"));
                 for file in ed.files.iter().filter(|f| f.ends_with(".png")) {
@@ -146,7 +151,8 @@ pub fn terrain(u: &mut e::Ui, ed: &mut Editor) {
     u.horizontal_wrapped(|u| {
         u.add(e::Slider::new(&mut panel.radius, 1..=12).text(tr("Радиус")));
         u.add(e::Slider::new(&mut panel.strength, 0.05..=1.).text(tr("Сила")));
-        if u.add_enabled(!panel.undo.is_empty(), e::Button::new(tr("Отменить мазок"))).clicked()
+        if u.add_enabled(!panel.undo.is_empty(), e::Button::new(tr("Отменить мазок")))
+            .clicked()
             && let Some(previous) = panel.undo.pop()
         {
             panel.terrain = previous;
@@ -164,13 +170,17 @@ pub fn terrain(u: &mut e::Ui, ed: &mut Editor) {
         panel.last_cell = None;
     }
     if (response.dragged() || response.clicked())
-        && let Some(pos) = response.interact_pointer_pos().filter(|p| rect.contains(*p))
+        && let Some(pos) = response
+            .interact_pointer_pos()
+            .filter(|p| rect.contains(*p))
     {
         let x = ((pos.x - rect.left()) / cell) as usize;
         let z = ((pos.y - rect.top()) / cell) as usize;
         let point = (x.min(studio::SIDE - 1), z.min(studio::SIDE - 1));
         if panel.last_cell != Some(point) {
-            panel.terrain.paint(point.0, point.1, panel.radius, panel.strength, panel.brush);
+            panel
+                .terrain
+                .paint(point.0, point.1, panel.radius, panel.strength, panel.brush);
             panel.last_cell = Some(point);
         }
     }
@@ -181,13 +191,22 @@ pub fn terrain(u: &mut e::Ui, ed: &mut Editor) {
             let shade = ((h + 16.) / 32. * 200. + 30.) as u8;
             let color = e::Color32::from_rgb(shade / 2, shade, shade / 3);
             let min = rect.min + e::vec2(x as f32 * cell, z as f32 * cell);
-            painter.rect_filled(e::Rect::from_min_size(min, e::vec2(cell + 0.5, cell + 0.5)), 0., color);
+            painter.rect_filled(
+                e::Rect::from_min_size(min, e::vec2(cell + 0.5, cell + 0.5)),
+                0.,
+                color,
+            );
         }
     }
     u.horizontal_wrapped(|u| {
         u.add(e::Slider::new(&mut panel.size, 1.0..=200.).text(tr("Размер")));
         u.text_edit_singleline(&mut panel.filename);
-        export = u.add_enabled(!ed.dir.as_os_str().is_empty(), e::Button::new(tr("Экспортировать GLB"))).clicked();
+        export = u
+            .add_enabled(
+                !ed.dir.as_os_str().is_empty(),
+                e::Button::new(tr("Экспортировать GLB")),
+            )
+            .clicked();
     });
     u.weak(tr("Статическая модель без точных столкновений."));
     if export {

@@ -150,7 +150,9 @@ pub struct Terrain {
 }
 impl Default for Terrain {
     fn default() -> Self {
-        Self { heights: vec![0.; SIDE * SIDE] }
+        Self {
+            heights: vec![0.; SIDE * SIDE],
+        }
     }
 }
 
@@ -191,7 +193,8 @@ impl Terrain {
                         let avg = (old.height(i.saturating_sub(1), j)
                             + old.height(i + 1, j)
                             + old.height(i, j.saturating_sub(1))
-                            + old.height(i, j + 1)) * 0.25;
+                            + old.height(i, j + 1))
+                            * 0.25;
                         h + (avg - h) * weight
                     }
                 };
@@ -209,7 +212,11 @@ impl Terrain {
         let mut normals = Vec::new();
         let mut indices = Vec::new();
         let min_h = self.heights.iter().copied().fold(f32::INFINITY, f32::min);
-        let max_h = self.heights.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let max_h = self
+            .heights
+            .iter()
+            .copied()
+            .fold(f32::NEG_INFINITY, f32::max);
         for z in 0..SIDE {
             for x in 0..SIDE {
                 positions.extend([
@@ -268,7 +275,12 @@ impl Terrain {
             json.push(b' ');
         }
         let mut out = b"glTF".to_vec();
-        for word in [2, (28 + json.len() + bin.len()) as u32, json.len() as u32, 0x4e4f534a] {
+        for word in [
+            2,
+            (28 + json.len() + bin.len()) as u32,
+            json.len() as u32,
+            0x4e4f534a,
+        ] {
             out.extend(word.to_le_bytes());
         }
         out.extend(json);
@@ -331,9 +343,9 @@ mod tests {
         assert!(terrain.export(&dir, "Terrain.glb", 32.).is_err());
         let bytes = std::fs::read(path).unwrap();
         let n = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
-        let doc: serde_json::Value = serde_json::from_slice(&bytes[20..20+n]).unwrap();
+        let doc: serde_json::Value = serde_json::from_slice(&bytes[20..20 + n]).unwrap();
         assert_eq!(doc["accessors"][0]["count"], SIDE * SIDE);
-        assert_eq!(doc["accessors"][2]["count"], (SIDE-1)*(SIDE-1)*6);
+        assert_eq!(doc["accessors"][2]["count"], (SIDE - 1) * (SIDE - 1) * 6);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
