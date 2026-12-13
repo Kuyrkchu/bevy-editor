@@ -26,3 +26,7 @@ incremental = false
 [profile.dev.package."*"]
 opt-level = 1
 
+
+[[example]]
+name = "native_game"
+required-features = ["native-runtime"]
