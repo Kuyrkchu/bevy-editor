@@ -13,6 +13,7 @@ pub fn edit(u: &mut e::Ui, ed: &mut Editor) {
         .inner_margin(12)
         .show(u, |u| {
             u.set_min_size(u.available_size());
+            rust_tools::draw(u, &mut ed.rust_tools, &ed.dir);
             let Some(i) = ed.sel else {
                 u.heading(tr("Выберите узел в дереве сцены"));
                 return;
