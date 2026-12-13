@@ -37,6 +37,12 @@ pub struct Panel {
     trusted: bool,
     job: Option<JoinHandle<String>>,
     output: String,
+    source: String,
+    session: Option<rust_lsp::Session>,
+    line: usize,
+    column: usize,
+    symbol: String,
+    source_editor: rust_source_ui::Panel,
 }
 
 fn workspace(path: &Path) -> std::result::Result<PathBuf, String> {
@@ -88,7 +94,8 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
                     .unwrap_or_else(|_| "Diagnostic worker failed.".into());
             }
         }
-        let busy = panel.job.is_some();
+        let connected = panel.session.as_ref().is_some_and(|s| !s.finished());
+        let busy = panel.job.is_some() || connected;
         u.label("Cargo workspace directory (not Rhai scripts)");
         if u.add_enabled(!busy, e::TextEdit::singleline(&mut panel.directory))
             .changed()
@@ -125,7 +132,98 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
                 Err(error) => panel.output = error,
             }
         }
-        if panel.job.is_some() {
+        if let Some(source) = rust_source_ui::draw(
+            u,
+            &mut panel.source_editor,
+            &panel.directory,
+            panel.trusted && !busy,
+        ) {
+            panel.source = source;
+        }
+        u.separator();
+        u.label("Language Server (LSP)");
+        u.add_enabled(
+            !busy,
+            e::TextEdit::singleline(&mut panel.source)
+                .hint_text("src/main.rs (optional, relative to workspace)"),
+        );
+        u.horizontal_wrapped(|u| {
+            if u.add_enabled(!busy && panel.trusted, e::Button::new("Connect LSP"))
+                .clicked()
+            {
+                match workspace(Path::new(&panel.directory)) {
+                    Ok(root) => {
+                        panel.session = Some(rust_lsp::Session::start(root, panel.source.clone()));
+                    }
+                    Err(error) => panel.output = error,
+                }
+            }
+            if u.add_enabled(connected, e::Button::new("Stop LSP"))
+                .clicked()
+            {
+                if let Some(session) = &panel.session {
+                    session.stop();
+                }
+            }
+        });
+        if let Some(session) = &panel.session {
+            let (state, diagnostics) = session.snapshot();
+            u.label(state);
+            let (ready, pending, answer) = session.query_status();
+            panel.line = panel.line.max(1);
+            panel.column = panel.column.max(1);
+            u.horizontal_wrapped(|u| {
+                u.label("Line");
+                u.add(e::DragValue::new(&mut panel.line).range(1..=262145));
+                u.label("Column");
+                u.add(e::DragValue::new(&mut panel.column).range(1..=262145));
+            });
+            u.weak("One-based positions in the connected source snapshot");
+            u.add(e::TextEdit::singleline(&mut panel.symbol).hint_text("Workspace symbol search"));
+            u.horizontal_wrapped(|u| {
+                for kind in [
+                    rust_queries::Kind::Completion,
+                    rust_queries::Kind::Hover,
+                    rust_queries::Kind::Definition,
+                    rust_queries::Kind::Symbols,
+                ] {
+                    let enabled = ready
+                        && !pending
+                        && (kind == rust_queries::Kind::Symbols || !panel.source.trim().is_empty());
+                    if u.add_enabled(enabled, e::Button::new(kind.label()))
+                        .clicked()
+                    {
+                        let query = rust_queries::Query {
+                            kind,
+                            line: panel.line,
+                            column: panel.column,
+                            symbol: panel.symbol.clone(),
+                        };
+                        if let Err(error) = session.request(query) {
+                            panel.output = error;
+                        }
+                    }
+                }
+            });
+            if pending {
+                u.spinner();
+            }
+            if !answer.is_empty() {
+                e::ScrollArea::vertical()
+                    .id_salt("lsp_query_result")
+                    .max_height(160.)
+                    .show(u, |u| {
+                        u.monospace(answer);
+                    });
+            }
+            e::ScrollArea::vertical()
+                .id_salt("lsp_diagnostics")
+                .max_height(160.)
+                .show(u, |u| {
+                    u.monospace(diagnostics);
+                });
+        }
+        if panel.job.is_some() || connected {
             u.spinner();
             u.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(150));
