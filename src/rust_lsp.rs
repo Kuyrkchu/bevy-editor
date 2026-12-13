@@ -1,4 +1,5 @@
 //! Minimal persistent LSP client for a trusted local Rust workspace.
+use crate::rust_queries::{self, Kind, Query};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
@@ -80,12 +81,16 @@ fn file_uri(path: &Path) -> Result<String> {
 pub struct Status {
     pub state: String,
     pub diagnostics: String,
+    pub ready: bool,
+    pub pending: bool,
+    pub answer: String,
 }
 
 pub struct Session {
     stop: Arc<AtomicBool>,
     status: Arc<Mutex<Status>>,
     worker: JoinHandle<()>,
+    queries: mpsc::SyncSender<Query>,
 }
 
 impl Session {
@@ -93,15 +98,19 @@ impl Session {
         let stop = Arc::new(AtomicBool::new(false));
         let status = Arc::new(Mutex::new(Status {
             state: "Starting rust-analyzer…".into(),
-            diagnostics: String::new(),
+            ..Status::default()
         }));
         let cancel = Arc::clone(&stop);
         let shared = Arc::clone(&status);
+        let (queries, requests) = mpsc::sync_channel(1);
         let worker = thread::spawn(move || {
-            let result = run(&root, &relative, &cancel, &shared);
-            set_state(&shared, &result.err().unwrap_or_else(|| "Stopped".into()));
+            let result = run(&root, &relative, &cancel, &shared, requests);
+            let mut s = shared.lock().unwrap_or_else(|e| e.into_inner());
+            s.state = result.err().unwrap_or_else(|| "Stopped".into());
+            s.ready = false;
+            s.pending = false;
         });
-        Self { stop, status, worker }
+        Self { stop, status, worker, queries }
     }
 
     pub fn stop(&self) {
@@ -110,6 +119,22 @@ impl Session {
 
     pub fn finished(&self) -> bool {
         self.worker.is_finished()
+    }
+
+    pub fn request(&self, query: Query) -> Result<()> {
+        let mut s = self.status.lock().unwrap_or_else(|e| e.into_inner());
+        if !s.ready || s.pending || self.stop.load(Ordering::Relaxed) {
+            return Err("Language server is not ready or a query is pending".into());
+        }
+        self.queries.try_send(query).map_err(error)?;
+        s.pending = true;
+        s.answer = "Waiting for language server…".into();
+        Ok(())
+    }
+
+    pub fn query_status(&self) -> (bool, bool, String) {
+        let s = self.status.lock().unwrap_or_else(|e| e.into_inner());
+        (s.ready, s.pending, s.answer.clone())
     }
 
     pub fn snapshot(&self) -> (String, String) {
@@ -136,7 +161,13 @@ impl Drop for Process {
     }
 }
 
-fn run(root: &Path, relative: &str, stop: &AtomicBool, status: &Mutex<Status>) -> Result<()> {
+fn run(
+    root: &Path,
+    relative: &str,
+    stop: &AtomicBool,
+    status: &Mutex<Status>,
+    requests: mpsc::Receiver<Query>,
+) -> Result<()> {
     let root_uri = file_uri(root)?;
     let document = if relative.trim().is_empty() {
         None
@@ -183,18 +214,52 @@ fn run(root: &Path, relative: &str, stop: &AtomicBool, status: &Mutex<Status>) -
         "jsonrpc": "2.0", "id": 1, "method": "initialize",
         "params": {"processId": std::process::id(), "rootUri": root_uri,
             "workspaceFolders": folders,
-            "capabilities": {"workspace": {"workspaceFolders": true},
-                "textDocument": {"publishDiagnostics": {}}}}
+            "capabilities": {"general":{"positionEncodings":["utf-16"]},
+                "workspace": {"workspaceFolders": true},
+                "textDocument": {"publishDiagnostics": {}, "completion": {"completionItem":{"snippetSupport":false}},
+                    "hover":{"contentFormat":["plaintext","markdown"]}, "definition":{"linkSupport":true}}}}
     }))?;
     let mut initialized = false;
     let start = Instant::now();
     let mut closing = None;
+    let mut pending: Option<(u64, Kind, Instant)> = None;
+    let mut next_id = 3u64;
     loop {
+        if initialized && closing.is_none() && !stop.load(Ordering::Relaxed) {
+            if let Some((id, _, time)) = pending {
+                if time.elapsed() > Duration::from_secs(15) {
+                    send(&mut input, &json!({"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":id}}))?;
+                    pending = None;
+                    finish_query(status, "Query timed out; cancellation requested".into());
+                }
+            }
+            if pending.is_none() {
+                if let Ok(query) = requests.try_recv() {
+                    match query.params(document.as_ref()) {
+                        Ok(params) => {
+                            let id = next_id;
+                            next_id = next_id.checked_add(1).ok_or("LSP request ID exhausted")?;
+                            send(&mut input, &json!({"jsonrpc":"2.0","id":id,"method":query.kind.method(),"params":params}))?;
+                            pending = Some((id, query.kind, Instant::now()));
+                        }
+                        Err(e) => finish_query(status, e),
+                    }
+                }
+            }
+        }
         if stop.load(Ordering::Relaxed) && closing.is_none() {
             if !initialized {
                 return Ok(());
             }
             set_state(status, "Stopping rust-analyzer…");
+            {
+                let mut s = status.lock().unwrap_or_else(|e| e.into_inner());
+                s.ready = false;
+                s.pending = false;
+            }
+            if let Some((id, _, _)) = pending.take() {
+                send(&mut input, &json!({"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":id}}))?;
+            }
             if let Some((uri, _)) = &document {
                 send(&mut input, &json!({"jsonrpc":"2.0","method":"textDocument/didClose",
                     "params":{"textDocument":{"uri":uri}}}))?;
@@ -249,6 +314,9 @@ fn run(root: &Path, relative: &str, stop: &AtomicBool, status: &Mutex<Status>) -
             if msg.get("error").is_some() || msg.get("result").is_none() {
                 return Err("rust-analyzer rejected initialization".into());
             }
+            if msg["result"]["capabilities"]["positionEncoding"].as_str().is_some_and(|s| s != "utf-16") {
+                return Err("Server selected an unsupported position encoding".into());
+            }
             send(&mut input, &json!({"jsonrpc":"2.0","method":"initialized","params":{}}))?;
             if let Some((uri, text)) = &document {
                 send(&mut input, &json!({"jsonrpc":"2.0","method":"textDocument/didOpen",
@@ -256,6 +324,7 @@ fn run(root: &Path, relative: &str, stop: &AtomicBool, status: &Mutex<Status>) -
             }
             initialized = true;
             set_state(status, "Connected — waiting for diagnostics");
+            status.lock().unwrap_or_else(|e| e.into_inner()).ready = true;
         } else if msg["id"] == json!(2) && closing.is_some() {
             send(&mut input, &json!({"jsonrpc":"2.0","method":"exit"}))?;
             drop(input);
@@ -267,8 +336,25 @@ fn run(root: &Path, relative: &str, stop: &AtomicBool, status: &Mutex<Status>) -
                 thread::sleep(Duration::from_millis(25));
             }
             return Ok(());
+        } else if let Some((id, kind, _)) = pending {
+            if msg["id"].as_u64() == Some(id) {
+                pending = None;
+                let answer = if let Some(e) = msg.get("error") {
+                    let message: String = e["message"].as_str().unwrap_or("Unknown error").chars().take(1024).collect();
+                    format!("{}: {message}", kind.label())
+                } else {
+                    rust_queries::display(kind, &msg["result"])
+                };
+                finish_query(status, answer);
+            }
         }
     }
+}
+
+fn finish_query(status: &Mutex<Status>, answer: String) {
+    let mut s = status.lock().unwrap_or_else(|e| e.into_inner());
+    s.pending = false;
+    s.answer = answer;
 }
 
 #[cfg(test)]
