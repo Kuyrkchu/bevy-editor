@@ -158,7 +158,9 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
                     Err(error) => panel.output = error,
                 }
             }
-            if u.add_enabled(connected, e::Button::new("Stop LSP")).clicked() {
+            if u.add_enabled(connected, e::Button::new("Stop LSP"))
+                .clicked()
+            {
                 if let Some(session) = &panel.session {
                     session.stop();
                 }
@@ -185,9 +187,12 @@ pub fn draw(u: &mut e::Ui, panel: &mut Panel, project_dir: &Path) {
                     rust_queries::Kind::Definition,
                     rust_queries::Kind::Symbols,
                 ] {
-                    let enabled = ready && !pending
+                    let enabled = ready
+                        && !pending
                         && (kind == rust_queries::Kind::Symbols || !panel.source.trim().is_empty());
-                    if u.add_enabled(enabled, e::Button::new(kind.label())).clicked() {
+                    if u.add_enabled(enabled, e::Button::new(kind.label()))
+                        .clicked()
+                    {
                         let query = rust_queries::Query {
                             kind,
                             line: panel.line,
