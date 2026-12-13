@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Add a searchable node catalog with per-project favorites, history, keyboard navigation and a compact layout.
+- Share node icons across the tree and catalog. Use an original Rill mark and 65 icons from Godot 4.8.
+- Move scene tabs and bottom tools between the side docks. Add select, move, rotate and scale modes plus F11 focus mode.
+
 ## 0.5.0
 
 - Add opt-in XY platformer scenes with gravity, moving and one-way platforms, jump buffering, coyote time, checkpoints and camera tracking.

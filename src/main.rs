@@ -314,6 +314,9 @@ fn maintenance(
                 .is_some_and(|x| x == "tscn" || x == "tres")
             {
                 ed.work.tab = 5;
+                ed.work.hide_bottom = false;
+                ed.work.focus_mode = false;
+                ed.work.code = false;
                 ed.work.import = path_buf.display().to_string();
                 ed.work.report.clear();
                 continue;
@@ -600,6 +603,27 @@ fn camera(
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|a| a.0);
     }
+    use workbench::Mode;
+    if ed.work.mode == Mode::Select {
+        return;
+    }
+    if matches!(ed.work.mode, Mode::Scale | Mode::Rotate) {
+        if let Some(i) = ed.sel
+            && buttons.pressed(MouseButton::Left)
+        {
+            if buttons.just_pressed(MouseButton::Left) {
+                ed.drag = Some((ed.p.clone(), Vec3::X * point.x));
+            } else if let Some((initial, start)) = &ed.drag {
+                ed.work.mode.drag(
+                    &mut s.actors[i],
+                    &initial.scenes[ed.index].actors[i],
+                    point.x - start.x,
+                    ed.snap,
+                );
+            }
+        }
+        return;
+    }
     if let Some(i) = ed.sel
         && buttons.pressed(MouseButton::Left)
         && let Some(v) = ray.plane_intersection_point(s.world(i), InfinitePlane3d::new(Dir3::Y))
@@ -712,7 +736,7 @@ fn script_layout() {
 #[test]
 fn node_picker() {
     let mut ed = Editor::new(Project::template("Test", false), PathBuf::new(), false);
-    ed.work.add = Some("Игрок".into());
+    ed.work.add = Some(default());
     preview_test::capture("Nodes", |ctx| {
         ui::draw(ctx, &mut ed);
     });
@@ -780,4 +804,16 @@ fn paint_and_undo_platform() {
     assert!(tile.size.x > 2.);
     ed.history(true);
     assert_eq!(ed.p, original);
+}
+#[test]
+fn transform_modes() {
+    let original = Actor::new(Shape::Box);
+    let mut n = original.clone();
+    workbench::Mode::Rotate.drag(&mut n, &original, 32., true);
+    assert_eq!(n.yaw, 15.);
+    workbench::Mode::Scale.drag(&mut n, &original, 100., false);
+    assert!(n.size.x > 2.);
+    let last = n.size;
+    workbench::Mode::Scale.drag(&mut n, &original, 100., false);
+    assert_eq!(n.size, last);
 }

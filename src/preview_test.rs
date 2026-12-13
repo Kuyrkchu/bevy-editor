@@ -1,13 +1,19 @@
 // Exercise actual UI layouts without a compositor. RILL_PREVIEW enables CPU snapshots.
 use bevy_egui::egui as e;
 use std::collections::HashMap;
-pub fn capture(name: &str, mut draw: impl FnMut(&e::Context)) {
+pub fn capture(name: &str, draw: impl FnMut(&e::Context)) {
+    sized(name, 1440, 900, draw)
+}
+pub fn sized(name: &str, w: u32, h: u32, mut draw: impl FnMut(&e::Context)) {
     let ctx = e::Context::default();
     let mut textures = HashMap::<e::TextureId, e::ColorImage>::new();
     for frame in 0..4 {
         let mut o = ctx.run_ui(
             e::RawInput {
-                screen_rect: Some(e::Rect::from_min_size(e::Pos2::ZERO, e::vec2(1440., 900.))),
+                screen_rect: Some(e::Rect::from_min_size(
+                    e::Pos2::ZERO,
+                    e::vec2(w as f32, h as f32),
+                )),
                 time: Some(frame as f64 * 0.3),
                 ..Default::default()
             },
@@ -39,9 +45,7 @@ pub fn capture(name: &str, mut draw: impl FnMut(&e::Context)) {
         };
         let mut img = image::open(dir.join(format!("{name}-background.png")))
             .map(|i| i.to_rgba8())
-            .unwrap_or_else(|_| {
-                image::RgbaImage::from_pixel(1440, 900, image::Rgba([22, 24, 27, 255]))
-            });
+            .unwrap_or_else(|_| image::RgbaImage::from_pixel(w, h, image::Rgba([22, 24, 27, 255])));
         for item in items {
             let e::epaint::Primitive::Mesh(m) = item.primitive else {
                 continue;
@@ -60,7 +64,7 @@ pub fn capture(name: &str, mut draw: impl FnMut(&e::Context)) {
                     .max(b.pos)
                     .max(c.pos)
                     .min(item.clip_rect.max)
-                    .min(e::pos2(1440., 900.));
+                    .min(e::pos2(w as f32, h as f32));
                 let cross = |v: e::Vec2, w: e::Vec2| v.x * w.y - v.y * w.x;
                 let u = b.pos - a.pos;
                 let v = c.pos - a.pos;
