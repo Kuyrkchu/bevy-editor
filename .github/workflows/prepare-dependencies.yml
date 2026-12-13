@@ -1,0 +1,41 @@
+name: Prepare dependency update
+on:
+  push:
+    branches: [feature/bevy-editor-0101]
+    paths: [Cargo.toml, .github/workflows/prepare-dependencies.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/feature/bevy-editor-0101'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update
+      - name: Resolve lockfile and format
+        run: |
+          cargo +stable update --workspace
+          cargo +stable fmt --all
+          cargo +stable metadata --locked --no-deps --format-version 1 > /dev/null
+      - name: Publish reviewed dependency update to feature branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch origin feature/bevy-editor-0101
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "Branch moved; refusing to publish stale lockfile."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Cargo.lock src
+          if ! git diff --cached --quiet; then
+            git commit -m "Resolve Avian and Hanabi dependencies and format Rust"
+            git push origin HEAD:feature/bevy-editor-0101
+          fi
+          gh workflow run build.yml --ref feature/bevy-editor-0101
+          gh workflow run bevy-style.yml --ref feature/bevy-editor-0101

@@ -11,6 +11,8 @@ mod forma_ui;
 mod graph_ui;
 mod launcher;
 mod locale;
+mod particle_ui;
+mod physics_ui;
 mod studio_ui;
 mod theme;
 use locale::tr;
@@ -309,6 +311,8 @@ fn main() -> std::result::Result<(), String> {
                     ..default()
                 }),
             EguiPlugin::default(),
+            avian3d::prelude::PhysicsPlugins::default(),
+            bevy_hanabi::HanabiPlugin,
         ))
         .register_type::<Actor>()
         .insert_resource(Editor::new(p, dir, standalone))
@@ -318,7 +322,8 @@ fn main() -> std::result::Result<(), String> {
             ..default()
         })
         .add_systems(Startup, setup)
-        .add_systems(FixedUpdate, simulate)
+        .add_systems(FixedUpdate, (simulate, physics_ui::clock).chain())
+        .add_systems(PreUpdate, particle_ui::clock)
         .add_systems(
             Update,
             (maintenance, camera, render, animate_locomotion).chain(),
@@ -341,12 +346,14 @@ fn panels(
         Option<&PointLight>,
         Option<&WorldAssetRoot>,
         Option<&ModelAnimation>,
+        Option<&avian3d::prelude::RigidBody>,
+        Option<&avian3d::prelude::Collider>,
     )>,
 ) -> bevy::prelude::Result {
     let selected = ed.sel.and_then(|i| ed.scene().actors.get(i)).map(|a| a.id);
     ed.work.ecs = selected.and_then(|id| {
         nodes.iter().find(|(_, stable, ..)| stable.0 == id).map(
-            |(entity, _, xf, visible, mesh, material, light, root, animation)| {
+            |(entity, _, xf, visible, mesh, material, light, root, animation, body, collider)| {
                 studio_ui::EcsSnapshot {
                     id,
                     entity: format!("{entity:?}"),
@@ -358,6 +365,8 @@ fn panels(
                     light: light.is_some(),
                     world_root: root.is_some(),
                     animation: animation.is_some(),
+                    rigid_body: body.map(|b| format!("{b:?}")),
+                    collider: collider.is_some(),
                 }
             },
         )
@@ -468,10 +477,18 @@ fn render(
     mut c: Commands,
     ed: Res<Editor>,
     mut rev: Local<u64>,
-    mut old: Query<(Entity, &Item, &StableNode, &mut Transform, &mut Visibility)>,
+    mut old: Query<(
+        Entity,
+        &Item,
+        &StableNode,
+        &mut Transform,
+        &mut Visibility,
+        Option<&avian3d::prelude::RigidBody>,
+    )>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
+    mut effects: ResMut<Assets<bevy_hanabi::EffectAsset>>,
     assets: Res<AssetServer>,
     mut clear: ResMut<ClearColor>,
     music: Query<Entity, With<Music>>,
@@ -479,9 +496,11 @@ fn render(
     let preview = ed.preview();
     let s = preview.as_ref().unwrap_or_else(|| ed.scene());
     if *rev == ed.revision {
-        for (_, id, stable, mut xf, mut visible) in &mut old {
+        for (_, id, stable, mut xf, mut visible, body) in &mut old {
             if let Some(a) = s.actors.get(id.0).filter(|a| a.id == stable.0) {
-                *xf = pose(a, s.world(id.0), s.platform.is_some());
+                if body != Some(&avian3d::prelude::RigidBody::Dynamic) {
+                    *xf = pose(a, s.world(id.0), s.platform.is_some());
+                }
                 *visible = if a.visible {
                     Visibility::Inherited
                 } else {
@@ -506,6 +525,7 @@ fn render(
         ));
     }
     clear.0 = rgb(s.background);
+    let mut emitter_count = 0;
     for (i, a) in s.actors.iter().enumerate() {
         let mut entity = c.spawn((
             Item(i),
@@ -517,6 +537,22 @@ fn render(
                 Visibility::Hidden
             },
         ));
+        if ed.run.is_some()
+            && emitter_count < 64
+            && let Some(settings) = a.particles.as_ref().filter(|p| p.valid())
+        {
+            let handle = effects.add(particle_ui::effect(settings));
+            entity.with_children(|parent| {
+                parent.spawn((
+                    bevy_hanabi::ParticleEffect::new(handle),
+                    Transform::default(),
+                ));
+            });
+            emitter_count += 1;
+        }
+        if ed.run.is_some() && a.visible && physics_config::supported(s, i, a.physics.body) {
+            physics_ui::attach(&mut entity, a);
+        }
         match a.shape {
             Shape::Model if !a.file.is_empty() => {
                 entity.insert(WorldAssetRoot(
@@ -1158,5 +1194,25 @@ fn graph_preview() {
     preview_test::capture("LogicGraph", |ctx| {
         ui::draw(ctx, &mut ed);
     });
+    assert_eq!(ed.p, ed.saved);
+}
+
+#[test]
+fn physics_effect_previews() {
+    locale::preview_language("en");
+    let mut project = Project::template("Physics and particles", false);
+    project.scenes[0].flat = false;
+    let mut node = Actor::new(Shape::Box);
+    node.physics.body = physics_config::Body::Dynamic;
+    node.particles = Some(particle_config::Settings::default());
+    project.scenes[0].actors.push(node);
+    let mut ed = Editor::new(project, PathBuf::new(), false);
+    ed.sel = Some(0);
+    for (tab, name) in [(14, "Physics"), (15, "Particles")] {
+        ed.work.tab = tab;
+        preview_test::capture(name, |ctx| {
+            ui::draw(ctx, &mut ed);
+        });
+    }
     assert_eq!(ed.p, ed.saved);
 }

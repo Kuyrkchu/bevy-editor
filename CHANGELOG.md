@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.1
+
+- Add optional Hanabi GPU particle emitters, editable settings and presets, and simulation clock control.
+- Add physics/particle UI capture tests and persistent settings tests.
+
+## 0.10.0
+
+- Add optional Avian 3D rigid bodies, primitive colliders, physical surface settings and a physics tool panel.
+- Keep existing legacy movement and platformer logic separate; show live physics components in the ECS inspector.
+
 ## 0.9.0
 
 - Introduce bounded visual event/action chains with validated Rhai generation and round-trip editing.

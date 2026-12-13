@@ -4,6 +4,8 @@ mod authoring;
 pub mod forma;
 pub mod godot;
 pub mod logic_graph;
+pub mod particle_config;
+pub mod physics_config;
 pub mod platform;
 pub mod scripts;
 pub mod studio;
@@ -71,6 +73,12 @@ pub struct Node {
     pub model_move_animation: Option<usize>,
     #[serde(default = "enabled")]
     pub model_animation_loop: bool,
+    #[serde(default, skip_serializing_if = "physics_config::Settings::is_disabled")]
+    #[reflect(ignore)]
+    pub physics: physics_config::Settings,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[reflect(ignore)]
+    pub particles: Option<particle_config::Settings>,
     pub speed: f32,
     pub spin: f32,
     pub travel: Vec3,
@@ -108,6 +116,8 @@ impl Node {
             model_animation: None,
             model_move_animation: None,
             model_animation_loop: true,
+            physics: physics_config::Settings::default(),
+            particles: None,
             speed: 5.,
             spin: 0.,
             travel: Vec3::ZERO,
@@ -377,6 +387,8 @@ impl Project {
                     || !a.yaw.is_finite()
                     || !a.speed.is_finite()
                     || !a.spin.is_finite()
+                    || !a.physics.valid()
+                    || a.particles.as_ref().is_some_and(|p| !p.valid())
                     || (!a.file.is_empty()
                         && (!asset(&a.file)
                             || !a.file.ends_with(if a.shape == Shape::Model {
