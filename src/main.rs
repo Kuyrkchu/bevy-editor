@@ -10,6 +10,7 @@ mod command_palette;
 mod forma_ui;
 mod launcher;
 mod locale;
+mod graph_ui;
 mod studio_ui;
 mod theme;
 use locale::tr;
@@ -318,7 +319,7 @@ fn main() -> std::result::Result<(), String> {
         })
         .add_systems(Startup, setup)
         .add_systems(FixedUpdate, simulate)
-        .add_systems(Update, (maintenance, camera, render).chain())
+        .add_systems(Update, (maintenance, camera, render, animate_locomotion).chain())
         .add_systems(EguiPrimaryContextPass, panels)
         .run();
     Ok(())
@@ -519,17 +520,26 @@ fn render(
                     assets.load(GltfAssetLabel::Scene(0).from_asset(a.file.clone())),
                 ));
                 if let Some(clip) = a.model_animation
-                    && forma::animation_names(&ed.dir.join("assets").join(&a.file))
-                        .is_ok_and(|names| clip < names.len())
+                    && let Ok(names) = forma::animation_names(&ed.dir.join("assets").join(&a.file))
+                    && clip < names.len()
                 {
-                    let (graph, index) = AnimationGraph::from_clip(
-                        assets.load(GltfAssetLabel::Animation(clip).from_asset(a.file.clone())),
+                    let mut clips = vec![clip];
+                    if let Some(moving) = a.model_move_animation.filter(|m| *m != clip && *m < names.len()) {
+                        clips.push(moving);
+                    }
+                    let (graph, indices) = AnimationGraph::from_clips(
+                        clips.into_iter().map(|clip| {
+                            assets.load(GltfAssetLabel::Animation(clip).from_asset(a.file.clone()))
+                        }),
                     );
                     entity
                         .insert(ModelAnimation {
                             graph: graphs.add(graph),
-                            index,
+                            index: indices[0],
+                            moving: indices.get(1).copied(),
                             repeat: a.model_animation_loop,
+                            motion: logic_graph::MotionState::default(),
+                            previous: s.world(i),
                         })
                         .observe(start_model_animation);
                 }
@@ -583,7 +593,10 @@ fn render(
 struct ModelAnimation {
     graph: Handle<AnimationGraph>,
     index: AnimationNodeIndex,
+    moving: Option<AnimationNodeIndex>,
     repeat: bool,
+    motion: logic_graph::MotionState,
+    previous: Vec3,
 }
 fn start_model_animation(
     ready: On<bevy::world_serialization::WorldInstanceReady>,
@@ -595,17 +608,56 @@ fn start_model_animation(
     if let Ok(animation) = animations.get(ready.entity) {
         for child in children.iter_descendants(ready.entity) {
             if let Ok(mut player) = players.get_mut(child) {
-                let active = player.play(animation.index);
+                let mut transitions = AnimationTransitions::new();
+                let active = transitions.play(
+                    &mut player,
+                    animation.index,
+                    std::time::Duration::from_millis(150),
+                );
                 if animation.repeat {
                     active.repeat();
                 }
                 commands
                     .entity(child)
-                    .insert(AnimationGraphHandle(animation.graph.clone()));
+                    .insert((AnimationGraphHandle(animation.graph.clone()), transitions));
             }
         }
     }
 }
+/// Choose idle/move from actual displacement, with a grace interval between simulation ticks.
+fn animate_locomotion(
+    time: Res<Time>,
+    ed: Res<Editor>,
+    mut roots: Query<(Entity, &Transform, &mut ModelAnimation)>,
+    children: Query<&Children>,
+    mut players: Query<(&mut AnimationPlayer, &mut AnimationTransitions)>,
+) {
+    for (root, xf, mut animation) in &mut roots {
+        let Some(moving) = animation.moving else {
+            continue;
+        };
+        let distance = xf.translation.distance(animation.previous);
+        animation.previous = xf.translation;
+        let active = ed.run.as_ref().is_some_and(|run| !run.paused && !run.won);
+        let is_moving = animation.motion.update(active, distance, time.delta_secs());
+        let target = if is_moving { moving } else { animation.index };
+        for child in children.iter_descendants(root) {
+            if let Ok((mut player, mut transitions)) = players.get_mut(child)
+                && transitions.get_main_animation() != Some(target)
+            {
+                let clip = transitions.play(
+                    &mut player,
+                    target,
+                    std::time::Duration::from_millis(150),
+                );
+                if is_moving || animation.repeat {
+                    clip.repeat();
+                }
+            }
+        }
+    }
+}
+
 fn camera(
     mut q: Single<(&Camera, &GlobalTransform, &mut Transform, &mut Projection), With<Camera3d>>,
     mut ed: ResMut<Editor>,
@@ -1091,5 +1143,18 @@ fn studio_previews() {
             ui::draw(ctx, &mut ed);
         });
     }
+    assert_eq!(ed.p, ed.saved);
+}
+
+#[test]
+fn graph_preview() {
+    locale::preview_language("en");
+    let mut ed = Editor::new(gate_example("Visual logic"), PathBuf::new(), false);
+    ed.sel = Some(2);
+    ed.plan = true;
+    ed.work.tab = 12;
+    preview_test::capture("LogicGraph", |ctx| {
+        ui::draw(ctx, &mut ed);
+    });
     assert_eq!(ed.p, ed.saved);
 }

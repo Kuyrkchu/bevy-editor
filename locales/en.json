@@ -306,5 +306,16 @@
   "Экспортировать GLB": "Export GLB",
   "Отменить мазок": "Undo stroke",
   "Редактируемая карта высот": "Editable heightmap",
-  "Статическая модель без точных столкновений.": "Static model without terrain-accurate collisions."
+  "Статическая модель без точных столкновений.": "Static model without terrain-accurate collisions.",
+  "Граф логики": "Logic graph",
+  "Граф анимаций": "Animation graph",
+  "Заменить существующий скрипт": "Replace existing script",
+  "Добавить событие": "Add event",
+  "Применить граф": "Apply graph",
+  "Событие": "Event",
+  "Действие": "Action",
+  "Добавить действие": "Add action",
+  "Сгенерированный код": "Generated code",
+  "Выберите модель GLB с анимациями.": "Select an animated GLB model.",
+  "Переход зависит от фактического перемещения во время игры.": "Transitions follow actual displacement during play."
 }

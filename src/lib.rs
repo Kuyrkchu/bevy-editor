@@ -3,6 +3,7 @@ pub mod asset_info;
 mod authoring;
 pub mod forma;
 pub mod godot;
+pub mod logic_graph;
 pub mod platform;
 pub mod scripts;
 pub mod studio;
@@ -66,6 +67,8 @@ pub struct Node {
     pub file: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_animation: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_move_animation: Option<usize>,
     #[serde(default = "enabled")]
     pub model_animation_loop: bool,
     pub speed: f32,
@@ -103,6 +106,7 @@ impl Node {
             tint: [160, 182, 214],
             file: String::new(),
             model_animation: None,
+            model_move_animation: None,
             model_animation_loop: true,
             speed: 5.,
             spin: 0.,

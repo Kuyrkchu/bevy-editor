@@ -50,6 +50,8 @@ pub fn animation_picker(u: &mut e::Ui, dir: &std::path::Path, a: &mut Actor) {
         });
     if a.model_animation.is_some() {
         u.checkbox(&mut a.model_animation_loop, tr("Цикл GLB"));
+    } else {
+        a.model_move_animation = None;
     }
 }
 
