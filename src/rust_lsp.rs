@@ -30,7 +30,10 @@ fn receive(r: &mut impl BufRead) -> Result<Value> {
     let mut length = None;
     for _ in 0..16 {
         let mut line = Vec::new();
-        let n = (&mut *r).take(8193).read_until(b'\n', &mut line).map_err(error)?;
+        let n = (&mut *r)
+            .take(8193)
+            .read_until(b'\n', &mut line)
+            .map_err(error)?;
         if n == 0 || n > 8192 || !line.ends_with(b"\r\n") {
             return Err("Invalid or closed LSP header".into());
         }
@@ -110,7 +113,12 @@ impl Session {
             s.ready = false;
             s.pending = false;
         });
-        Self { stop, status, worker, queries }
+        Self {
+            stop,
+            status,
+            worker,
+            queries,
+        }
     }
 
     pub fn stop(&self) {
@@ -210,15 +218,18 @@ fn run(
         }
     });
     let folders = json!([{"uri": root_uri, "name": "Rust workspace"}]);
-    send(&mut input, &json!({
-        "jsonrpc": "2.0", "id": 1, "method": "initialize",
-        "params": {"processId": std::process::id(), "rootUri": root_uri,
-            "workspaceFolders": folders,
-            "capabilities": {"general":{"positionEncodings":["utf-16"]},
-                "workspace": {"workspaceFolders": true},
-                "textDocument": {"publishDiagnostics": {}, "completion": {"completionItem":{"snippetSupport":false}},
-                    "hover":{"contentFormat":["plaintext","markdown"]}, "definition":{"linkSupport":true}}}}
-    }))?;
+    send(
+        &mut input,
+        &json!({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"processId": std::process::id(), "rootUri": root_uri,
+                "workspaceFolders": folders,
+                "capabilities": {"general":{"positionEncodings":["utf-16"]},
+                    "workspace": {"workspaceFolders": true},
+                    "textDocument": {"publishDiagnostics": {}, "completion": {"completionItem":{"snippetSupport":false}},
+                        "hover":{"contentFormat":["plaintext","markdown"]}, "definition":{"linkSupport":true}}}}
+        }),
+    )?;
     let mut initialized = false;
     let start = Instant::now();
     let mut closing = None;
@@ -228,7 +239,10 @@ fn run(
         if initialized && closing.is_none() && !stop.load(Ordering::Relaxed) {
             if let Some((id, _, time)) = pending {
                 if time.elapsed() > Duration::from_secs(15) {
-                    send(&mut input, &json!({"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":id}}))?;
+                    send(
+                        &mut input,
+                        &json!({"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":id}}),
+                    )?;
                     pending = None;
                     finish_query(status, "Query timed out; cancellation requested".into());
                 }
@@ -239,7 +253,10 @@ fn run(
                         Ok(params) => {
                             let id = next_id;
                             next_id = next_id.checked_add(1).ok_or("LSP request ID exhausted")?;
-                            send(&mut input, &json!({"jsonrpc":"2.0","id":id,"method":query.kind.method(),"params":params}))?;
+                            send(
+                                &mut input,
+                                &json!({"jsonrpc":"2.0","id":id,"method":query.kind.method(),"params":params}),
+                            )?;
                             pending = Some((id, query.kind, Instant::now()));
                         }
                         Err(e) => finish_query(status, e),
@@ -258,13 +275,22 @@ fn run(
                 s.pending = false;
             }
             if let Some((id, _, _)) = pending.take() {
-                send(&mut input, &json!({"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":id}}))?;
+                send(
+                    &mut input,
+                    &json!({"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":id}}),
+                )?;
             }
             if let Some((uri, _)) = &document {
-                send(&mut input, &json!({"jsonrpc":"2.0","method":"textDocument/didClose",
-                    "params":{"textDocument":{"uri":uri}}}))?;
+                send(
+                    &mut input,
+                    &json!({"jsonrpc":"2.0","method":"textDocument/didClose",
+                    "params":{"textDocument":{"uri":uri}}}),
+                )?;
             }
-            send(&mut input, &json!({"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}))?;
+            send(
+                &mut input,
+                &json!({"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}),
+            )?;
             closing = Some(Instant::now());
         }
         if !initialized && start.elapsed() > Duration::from_secs(30) {
@@ -286,7 +312,8 @@ fn run(
                         let n = msg["params"]["items"].as_array().map_or(0, |a| a.len());
                         json!({"result": vec![Value::Null; n.min(1024)]})
                     }
-                    "window/workDoneProgress/create" | "client/registerCapability"
+                    "window/workDoneProgress/create"
+                    | "client/registerCapability"
                     | "client/unregisterCapability" => json!({"result":null}),
                     _ => json!({"error":{"code":-32601,"message":"Unsupported client method"}}),
                 };
@@ -296,15 +323,28 @@ fn run(
                 send(&mut input, &response)?;
             } else if method == "textDocument/publishDiagnostics" && initialized {
                 let params = &msg["params"];
-                if document.as_ref().is_some_and(|(uri, _)| params["uri"].as_str() == Some(uri.as_str())) {
+                if document
+                    .as_ref()
+                    .is_some_and(|(uri, _)| params["uri"].as_str() == Some(uri.as_str()))
+                {
                     let mut lines = Vec::new();
                     if let Some(items) = params["diagnostics"].as_array() {
                         lines.push(format!("{} diagnostics", items.len()));
                         for item in items.iter().take(100) {
                             let line = item["range"]["start"]["line"].as_u64().unwrap_or(0);
                             let col = item["range"]["start"]["character"].as_u64().unwrap_or(0);
-                            let message: String = item["message"].as_str().unwrap_or("").chars().take(512).collect();
-                            lines.push(format!("{}:{}  {}", line.saturating_add(1), col.saturating_add(1), message));
+                            let message: String = item["message"]
+                                .as_str()
+                                .unwrap_or("")
+                                .chars()
+                                .take(512)
+                                .collect();
+                            lines.push(format!(
+                                "{}:{}  {}",
+                                line.saturating_add(1),
+                                col.saturating_add(1),
+                                message
+                            ));
                         }
                     }
                     status.lock().unwrap_or_else(|e| e.into_inner()).diagnostics = lines.join("\n");
@@ -314,13 +354,22 @@ fn run(
             if msg.get("error").is_some() || msg.get("result").is_none() {
                 return Err("rust-analyzer rejected initialization".into());
             }
-            if msg["result"]["capabilities"]["positionEncoding"].as_str().is_some_and(|s| s != "utf-16") {
+            if msg["result"]["capabilities"]["positionEncoding"]
+                .as_str()
+                .is_some_and(|s| s != "utf-16")
+            {
                 return Err("Server selected an unsupported position encoding".into());
             }
-            send(&mut input, &json!({"jsonrpc":"2.0","method":"initialized","params":{}}))?;
+            send(
+                &mut input,
+                &json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+            )?;
             if let Some((uri, text)) = &document {
-                send(&mut input, &json!({"jsonrpc":"2.0","method":"textDocument/didOpen",
-                    "params":{"textDocument":{"uri":uri,"languageId":"rust","version":1,"text":text}}}))?;
+                send(
+                    &mut input,
+                    &json!({"jsonrpc":"2.0","method":"textDocument/didOpen",
+                    "params":{"textDocument":{"uri":uri,"languageId":"rust","version":1,"text":text}}}),
+                )?;
             }
             initialized = true;
             set_state(status, "Connected — waiting for diagnostics");
@@ -340,7 +389,12 @@ fn run(
             if msg["id"].as_u64() == Some(id) {
                 pending = None;
                 let answer = if let Some(e) = msg.get("error") {
-                    let message: String = e["message"].as_str().unwrap_or("Unknown error").chars().take(1024).collect();
+                    let message: String = e["message"]
+                        .as_str()
+                        .unwrap_or("Unknown error")
+                        .chars()
+                        .take(1024)
+                        .collect();
                     format!("{}: {message}", kind.label())
                 } else {
                     rust_queries::display(kind, &msg["result"])
@@ -369,13 +423,22 @@ mod tests {
         send(&mut bytes, &msg).unwrap();
         assert_eq!(receive(&mut Cursor::new(bytes)).unwrap(), msg);
         assert!(receive(&mut Cursor::new(b"Content-Length: 999999999\r\n\r\n")).is_err());
-        assert!(receive(&mut Cursor::new(b"Content-Length: 2\r\nContent-Length: 2\r\n\r\n{}")).is_err());
+        assert!(
+            receive(&mut Cursor::new(
+                b"Content-Length: 2\r\nContent-Length: 2\r\n\r\n{}"
+            ))
+            .is_err()
+        );
         assert!(receive(&mut Cursor::new(b"Content-Length: 4\r\n\r\n{}")).is_err());
     }
 
     #[test]
     fn local_uri_escapes_special_characters() {
-        let p = if cfg!(windows) { Path::new(r"C:\a b\x#é.rs") } else { Path::new("/a b/x#é.rs") };
+        let p = if cfg!(windows) {
+            Path::new(r"C:\a b\x#é.rs")
+        } else {
+            Path::new("/a b/x#é.rs")
+        };
         let uri = file_uri(p).unwrap();
         assert!(uri.starts_with("file:///"));
         assert!(uri.ends_with("a%20b/x%23%C3%A9.rs"));
