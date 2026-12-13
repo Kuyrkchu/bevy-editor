@@ -934,11 +934,23 @@ mod transform_constraint_tests {
         let initial = Vec3::new(0.13, 1.17, 2.26);
         let candidate = Vec3::new(2.38, 4.3, -1.38);
         assert_eq!(
-            move_position(initial, candidate, false, MoveAxis::Horizontal, Some(SnapStep::Quarter)),
+            move_position(
+                initial,
+                candidate,
+                false,
+                MoveAxis::Horizontal,
+                Some(SnapStep::Quarter)
+            ),
             Vec3::new(2.5, 1.17, 2.26)
         );
         assert_eq!(
-            move_position(initial, candidate, true, MoveAxis::Vertical, Some(SnapStep::Half)),
+            move_position(
+                initial,
+                candidate,
+                true,
+                MoveAxis::Vertical,
+                Some(SnapStep::Half)
+            ),
             Vec3::new(0.13, 4.5, 2.26)
         );
         assert_eq!(
