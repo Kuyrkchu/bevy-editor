@@ -11,8 +11,18 @@ $out = (New-Item -ItemType Directory -Force -Path $Output).FullName
 $root = Join-Path ([System.IO.Path]::GetTempPath()) "BevyWindow-$([Guid]::NewGuid())"
 $project = Join-Path $root 'WindowSmoke'
 $editor = $null
+$oldDpi = [IntPtr]::Zero
 function Report([string]$Message) {
     $Message | Tee-Object -FilePath (Join-Path $out 'checks.txt') -Append
+}
+function Count-FrameColors($Frame, [int]$FirstRow, [int]$LastRow) {
+    $colors = [System.Collections.Generic.HashSet[int]]::new()
+    for ($y=$FirstRow; $y -lt $LastRow; $y+=7) {
+        for ($x=16; $x -lt ($Frame.Width - 16); $x+=11) {
+            [void]$colors.Add($Frame.GetPixel($x, $y).ToArgb())
+        }
+    }
+    return $colors.Count
 }
 try {
     Report "userInteractive=$([Environment]::UserInteractive) session=$((Get-Process -Id $PID).SessionId)"
@@ -28,10 +38,17 @@ public static class BevyWindowSmoke {
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr w, out Rect r);
+    [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
+    [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr w, out Rect r);
+    [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr w, ref Point p);
+    [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr w, int command);
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr w);
 }
 '@
+    # Use physical pixels for both Win32 coordinates and the screen copy.
+    $oldDpi = [BevyWindowSmoke]::SetThreadDpiAwarenessContext([IntPtr]::new(-4))
+    if ($oldDpi -eq [IntPtr]::Zero) { throw 'Could not set per-monitor DPI awareness for capture.' }
     New-Item -ItemType Directory -Path $root | Out-Null
     $demo = Start-Process -FilePath $Binary -ArgumentList "--demo ""$project""" -PassThru -Wait
     if ($demo.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $project 'project.json'))) {
@@ -45,51 +62,72 @@ public static class BevyWindowSmoke {
         RedirectStandardError = (Join-Path $out 'editor.stderr.txt')
     }
     $editor = Start-Process @launch
-    $deadline = [DateTime]::UtcNow.AddSeconds(35)
+    $deadline = [DateTime]::UtcNow.AddSeconds(65)
+    $lastWindow = [IntPtr]::Zero
+    $renderedFrames = 0
+    $lastColors = 'not captured'
     while ([DateTime]::UtcNow -lt $deadline) {
         $editor.Refresh()
         if ($editor.HasExited) { throw "Editor exited before capture: $($editor.ExitCode)." }
         $window = $editor.MainWindowHandle
         if ($window -ne [IntPtr]::Zero -and $editor.MainWindowTitle -match '^Bevy Editor.*WindowSmoke') {
+            if ($window -ne $lastWindow) {
+                # Maximize the temporary editor to fit the usable Windows screen.
+                [void][BevyWindowSmoke]::ShowWindowAsync($window, 3)
+                $lastWindow = $window
+            }
             [void][BevyWindowSmoke]::SetForegroundWindow($window)
             Start-Sleep -Milliseconds 500
             if ([BevyWindowSmoke]::GetForegroundWindow() -eq $window -and -not [BevyWindowSmoke]::IsIconic($window)) {
                 $rect = [BevyWindowSmoke+Rect]::new()
-                if (-not [BevyWindowSmoke]::GetWindowRect($window, [ref]$rect)) {
-                    throw 'Could not read the focused window bounds.'
+                $origin = [BevyWindowSmoke+Point]::new()
+                if (-not [BevyWindowSmoke]::GetClientRect($window, [ref]$rect) -or
+                    -not [BevyWindowSmoke]::ClientToScreen($window, [ref]$origin)) {
+                    throw 'Could not map the focused client area to screen coordinates.'
                 }
-                $desktop = [System.Windows.Forms.SystemInformation]::VirtualScreen
-                $bounds = [System.Drawing.Rectangle]::FromLTRB($rect.Left, $rect.Top, $rect.Right, $rect.Bottom)
-                $visible = [System.Drawing.Rectangle]::Intersect($desktop, $bounds)
-                if ($visible.Width -lt 320 -or $visible.Height -lt 240) {
-                    throw "Focused editor window is not sufficiently on screen: $visible"
+                $screen = [System.Windows.Forms.Screen]::FromHandle($window)
+                $bounds = [System.Drawing.Rectangle]::new($origin.X, $origin.Y, $rect.Right, $rect.Bottom)
+                $visible = [System.Drawing.Rectangle]::Intersect($screen.WorkingArea, $bounds)
+                if ($visible.Width -lt 420 -or $visible.Height -lt 300) {
+                    throw "Focused editor client area too small: $visible"
                 }
                 $frame = [System.Drawing.Bitmap]::new($visible.Width, $visible.Height)
                 try {
                     $graphics = [System.Drawing.Graphics]::FromImage($frame)
                     try { $graphics.CopyFromScreen($visible.Location, [System.Drawing.Point]::Empty, $visible.Size) }
                     finally { $graphics.Dispose() }
-                    if ([BevyWindowSmoke]::GetForegroundWindow() -ne $window) { continue }
-                    $colors = [System.Collections.Generic.HashSet[int]]::new()
-                    for ($y=48; $y -lt $frame.Height; $y+=17) {
-                        for ($x=8; $x -lt $frame.Width; $x+=17) {
-                            [void]$colors.Add($frame.GetPixel($x, $y).ToArgb())
-                        }
+                    if ([BevyWindowSmoke]::GetForegroundWindow() -ne $window) {
+                        $renderedFrames = 0
+                        continue
                     }
-                    if ($colors.Count -lt 16) { continue }
+                    # Two interior bands must each show nonuniform content. A white
+                    # client, its title bar, or the taskbar cannot by itself pass.
+                    $topColors = Count-FrameColors $frame 16 114
+                    $middleColors = Count-FrameColors $frame ([int]($frame.Height / 3)) ([int]($frame.Height * 2 / 3))
+                    $lastColors = "upper=$topColors middle=$middleColors"
+                    if ($topColors -lt 12 -or $middleColors -lt 12) {
+                        $renderedFrames = 0
+                        $frame.Save((Join-Path $out 'last-client.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+                        continue
+                    }
+                    $renderedFrames++
+                    if ($renderedFrames -lt 2) { continue }
                     $frame.Save((Join-Path $out '01-editor.png'), [System.Drawing.Imaging.ImageFormat]::Png)
-                    Report "Focused Windows editor window captured: $($editor.MainWindowTitle); $visible"
+                    Remove-Item -LiteralPath (Join-Path $out 'last-client.png') -ErrorAction SilentlyContinue
+                    Report "Focused Windows editor client captured: $($editor.MainWindowTitle); $visible; $lastColors"
                     return
                 } finally { $frame.Dispose() }
             }
         }
+        $renderedFrames = 0
         Start-Sleep -Milliseconds 250
     }
-    throw 'Timed out before a visible, focused, nonblank editor frame; see runner and editor diagnostics.'
+    throw "Timed out before two nonblank focused client frames ($lastColors); see runner diagnostics."
 } catch {
     Report "FAIL: $($_.Exception.Message)"
     throw
 } finally {
+    if ($oldDpi -ne [IntPtr]::Zero) { [void][BevyWindowSmoke]::SetThreadDpiAwarenessContext($oldDpi) }
     if ($null -ne $editor -and -not $editor.HasExited) {
         Stop-Process -Id $editor.Id -ErrorAction SilentlyContinue
         [void]$editor.WaitForExit(3000)
