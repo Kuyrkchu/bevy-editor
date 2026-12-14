@@ -283,6 +283,15 @@ public static class BevyWindowSmoke {
                         $renderedFrames = 0
                         continue
                     }
+                    # ShowWindowAsync queues maximize. A new process can still give us
+                    # its startup size; don't compare its header until it matches.
+                    if ($phase -eq 3 -and ($frame.Width -ne $editorFrame.Width -or
+                        $frame.Height -ne $editorFrame.Height)) {
+                        $renderedFrames = 0
+                        $lastColors = "reopen client ${visible}; expected $($editorFrame.Width)x$($editorFrame.Height)"
+                        $frame.Save((Join-Path $out 'last-client.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+                        continue
+                    }
                     # Reject blank captures at all stages. F5 needs a different
                     # upper-left header. Escape and a fresh editor process must restore the baseline.
                     $topColors = Count-FrameColors $frame 16 114
