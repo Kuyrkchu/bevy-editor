@@ -36,12 +36,14 @@ impl Mesh {
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum Motion {
     Kimodo,
+    Sprong,
     Existing,
 }
 impl Motion {
     fn label(self) -> &'static str {
         match self {
             Self::Kimodo => "Kimodo · BVH",
+            Self::Sprong => "SprongMotion · CPU / BVH",
             Self::Existing => "GLB · Idle / Move",
         }
     }
@@ -69,7 +71,7 @@ impl Default for Profile {
             mesh_main: Mesh::TripoSr,
             mesh_backup: Mesh::Forma,
             motion_main: Motion::Kimodo,
-            motion_backup: Motion::Existing,
+            motion_backup: Motion::Sprong,
         }
     }
 }
@@ -442,7 +444,7 @@ fn select_motion(u: &mut e::Ui, id: &str, v: &mut Motion) {
     e::ComboBox::from_id_salt(id)
         .selected_text(v.label())
         .show_ui(u, |u| {
-            for i in [Motion::Kimodo, Motion::Existing] {
+            for i in [Motion::Kimodo, Motion::Sprong, Motion::Existing] {
                 u.selectable_value(v, i, i.label());
             }
         });
@@ -535,10 +537,10 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                     profile.motion_main
                 };
                 (
-                    if model == Motion::Kimodo {
-                        "kimodo"
-                    } else {
-                        "existing"
+                    match model {
+                        Motion::Kimodo => "kimodo",
+                        Motion::Sprong => "sprong",
+                        Motion::Existing => "existing",
                     },
                     model.label(),
                 )
@@ -565,13 +567,13 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                     .add_enabled(!busy, e::Button::new(tr("Открыть Forma")))
                     .clicked();
             } else {
-                let source = if op == "kimodo" {
+                let source = if matches!(op, "kimodo" | "sprong") {
                     &mut p.motion_prompt
                 } else {
                     &mut p.input_asset
                 };
                 let hint = match op {
-                    "kimodo" => tr("Описание движения"),
+                    "kimodo" | "sprong" => tr("Описание движения"),
                     "triposr" => tr("Полный путь к PNG / JPG / WebP"),
                     "sculta" => tr("Полный путь к .sculta"),
                     _ => tr("Полный путь к GLB / BVH"),

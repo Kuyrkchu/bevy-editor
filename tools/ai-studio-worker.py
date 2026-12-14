@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import urllib.request
 import urllib.error
 
@@ -90,6 +91,8 @@ def status(cfg):
             ready = all(any((cache / repo / "snapshots").glob("*/" + marker))
                         for repo, marker in needed.items())
             tools.append("Kimodo: encoder found" if ready else "Kimodo: encoder missing")
+        if sprong_runner(root).is_file():
+            tools.append("SprongMotion: CPU runner found")
         if (root / "sculta-roundtrip.mjs").is_file():
             tools.append("Sculta / Blender: bridge found")
     return {
@@ -250,6 +253,35 @@ def convert_sculta(cfg):
     model = leaf(blend.with_name("model.glb"), {".glb"})
     return {"artifact": str(model), "text": "Result staged. Nothing imported yet."}
 
+def sprong_runner(root):
+    name = "sprong-local.exe" if os.name == "nt" else "sprong-local"
+    return root.parent / "Local-AI-Motion" / "SprongMotion-14M" / name
+
+
+def sprong_motion(cfg):
+    if cfg.get("trusted_bridge") is not True:
+        raise ValueError("Confirm that you trust this installed Bridge.")
+    root = bridge_root(cfg["bridge"])
+    runner = sprong_runner(root)
+    if runner.is_symlink() or not runner.is_file():
+        raise ValueError("SprongMotion local CPU runtime is not installed.")
+    prompt = cfg.get("source", "").strip()
+    if not 1 <= len(prompt) <= 1000:
+        raise ValueError("Enter a short English motion prompt (up to 1000 characters).")
+    output = root / "output"
+    if output.is_symlink():
+        raise ValueError("Unsafe Bridge output directory.")
+    output.mkdir(exist_ok=True, mode=0o700)
+    job = Path(tempfile.mkdtemp(prefix="sprong-", dir=output))
+    bvh = job / "motion.bvh"
+    run = subprocess.run([str(runner), prompt, str(bvh)], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         timeout=30, cwd=job, check=False)
+    if run.returncode != 0:
+        raise ValueError("SprongMotion could not finish this clip.")
+    artifact = leaf(bvh, {".bvh"})
+    return {"artifact": str(artifact), "text": "CPU motion ready; retarget in Blender."}
+
 def main():
     raw = sys.stdin.buffer.read(64 * 1024 + 1)
     if len(raw) > 64 * 1024:
@@ -260,6 +292,8 @@ def main():
         return status(cfg)
     if op in {"chat", "remote"}:
         return chat(cfg, op == "remote")
+    if op == "sprong":
+        return sprong_motion(cfg)
     if op == "sculta":
         return convert_sculta(cfg)
     if op in {"triposr", "kimodo"}:
