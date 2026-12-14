@@ -15,6 +15,7 @@ done
 mkdir -p "$out"
 root=$(mktemp -d)
 pid=
+ctrl_down=0
 stop_game() {
     if [[ -n "$pid" ]]; then
         kill "$pid" 2>/dev/null || true
@@ -23,6 +24,9 @@ stop_game() {
     fi
 }
 cleanup() {
+    if (( ctrl_down )); then
+        xdotool keyup Control_L 2>/dev/null || true
+    fi
     stop_game
     rm -rf -- "$root"
 }
@@ -87,15 +91,34 @@ capture 02-f5 Pause Restart
 xdotool key Escape
 capture 03-escape File Project
 
-# Use a stale mtime so a successful Ctrl+S is observable even when bytes match.
+# Save uses egui's frame-level modifier state. Keep Ctrl down across frames
+# instead of submitting all four synthetic key events at once.
+timeout 5s xdotool windowfocus --sync "$wid"
+focus_id=$(xdotool getwindowfocus)
+if [[ "$focus_id" != "$wid" ]]; then
+    printf 'Ctrl+S: expected focus %s, observed %s\n' "$wid" "$focus_id" | tee -a "$out/checks.txt" >&2
+    exit 1
+fi
+printf 'Ctrl+S: editor window %s has X11 focus\n' "$focus_id" | tee -a "$out/checks.txt"
+# Force a stale mtime so a successful write is observable when bytes match.
 touch -t 200001010000 "$project/project.json"
 touch -t 200001010001 "$root/save-marker"
-xdotool key ctrl+s
+ctrl_down=1
+xdotool keydown Control_L
+sleep 0.5
+xdotool key s
 for _ in {1..40}; do
     [[ "$project/project.json" -nt "$root/save-marker" ]] && break
+    kill -0 "$pid" 2>/dev/null || break
     sleep 0.25
 done
-[[ "$project/project.json" -nt "$root/save-marker" ]]
+xdotool keyup Control_L
+ctrl_down=0
+if [[ ! "$project/project.json" -nt "$root/save-marker" ]]; then
+    echo 'Ctrl+S: project.json was not rewritten with editor focus' | tee -a "$out/checks.txt" >&2
+    stat -c '%y %s %n' "$project/project.json" "$root/save-marker" >>"$out/checks.txt"
+    exit 1
+fi
 "$binary" --check "$project" | tee -a "$out/checks.txt"
 python3 - "$root/before.json" "$project/project.json" <<'PY'
 import json
