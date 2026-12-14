@@ -206,7 +206,17 @@ function Invoke-PortableSmoke {
             try { Start-Sleep -Milliseconds 350 }
             finally { [BevyWindowSmoke]::mouse_event(4,0,0,0,[UIntPtr]::Zero) }
             if (-not $portable.WaitForExit(12000)) {
-                throw 'Portable: click was sent to Quit; game process did not exit within 12 seconds.'
+                # Escape reaches the same AppExit branch through keyboard input.
+                # This is diagnostic only: a failed Quit click cannot pass.
+                if ([BevyWindowSmoke]::GetForegroundWindow() -ne $win) {
+                    throw 'Portable: Quit click did not exit; cannot diagnose Escape because focus changed.'
+                }
+                Send-EditorKey $win 0x1B
+                if ($portable.WaitForExit(12000)) {
+                    $portable.Refresh()
+                    throw "Portable: Quit click timed out; Escape exited with code $($portable.ExitCode)."
+                }
+                throw 'Portable: neither the Quit click nor Escape exited within their timeouts.'
             }
             if ($portable.ExitCode -ne 0) {
                 throw "Portable: game exited after Quit with code $($portable.ExitCode)."
