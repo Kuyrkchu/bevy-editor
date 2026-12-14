@@ -27,7 +27,7 @@ function Count-FrameColors($Frame, [int]$FirstRow, [int]$LastRow) {
 }
 function Measure-HeaderDifference($Reference, $Frame) {
     if ($Reference.Width -ne $Frame.Width -or $Reference.Height -ne $Frame.Height) {
-        throw 'Editor client size changed between keyboard checkpoints.'
+        throw 'Editor client size changed between window checkpoints.'
     }
     $changed = 0
     $samples = 0
@@ -131,7 +131,7 @@ public static class BevyWindowSmoke {
     $renderedFrames = 0
     $lastColors = 'not captured'
     $phase = 0
-    $names = @('01-editor','02-f5','03-escape')
+    $names = @('01-editor','02-f5','03-escape','04-reopened')
     while ([DateTime]::UtcNow -lt $deadline) {
         $editor.Refresh()
         if ($editor.HasExited) { throw "Editor exited before capture: $($editor.ExitCode)." }
@@ -167,7 +167,7 @@ public static class BevyWindowSmoke {
                         continue
                     }
                     # Reject blank captures at all stages. F5 needs a different
-                    # upper-left header, then Escape must restore the baseline.
+                    # upper-left header. Escape and a fresh editor process must restore the baseline.
                     $topColors = Count-FrameColors $frame 16 114
                     $middleColors = Count-FrameColors $frame ([int]($frame.Height / 3)) ([int]($frame.Height * 2 / 3))
                     $delta = if ($phase -eq 0) { 0.0 } else { Measure-HeaderDifference $editorFrame $frame }
@@ -176,6 +176,7 @@ public static class BevyWindowSmoke {
                         0 { $topColors -ge 12 -and $middleColors -ge 12 }
                         1 { $middleColors -ge 12 -and $delta -ge 0.18 }
                         2 { $topColors -ge 12 -and $middleColors -ge 12 -and $delta -le 0.06 }
+                        3 { $topColors -ge 12 -and $middleColors -ge 12 -and $delta -le 0.06 }
                     }
                     if (-not $frameMatches) {
                         $renderedFrames = 0
@@ -187,11 +188,23 @@ public static class BevyWindowSmoke {
                     $frame.Save((Join-Path $out ($names[$phase] + '.png')), [System.Drawing.Imaging.ImageFormat]::Png)
                     Remove-Item -LiteralPath (Join-Path $out 'last-client.png') -ErrorAction SilentlyContinue
                     Report "$($names[$phase]): $($editor.MainWindowTitle); $visible; $lastColors"
-                    if ($phase -eq 2) {
-                        Save-EditorProject $window $editor $project
+                    if ($phase -eq 3) {
+                        Report "Reopen: fresh editor process $($editor.Id) loaded the saved project and restored the editor header."
                         return
                     }
-                    if ($phase -eq 0) {
+                    if ($phase -eq 2) {
+                        Save-EditorProject $window $editor $project
+                        # Close the first process before asking a new editor to
+                        # load the saved file from disk. Keep separate logs.
+                        $firstEditorId = $editor.Id
+                        Stop-Process -Id $firstEditorId
+                        if (-not $editor.WaitForExit(5000)) { throw 'Reopen: first editor did not exit.' }
+                        $launch.RedirectStandardOutput = Join-Path $out 'reopen.stdout.txt'
+                        $launch.RedirectStandardError = Join-Path $out 'reopen.stderr.txt'
+                        $editor = Start-Process @launch
+                        if ($editor.Id -eq $firstEditorId) { throw 'Reopen: expected a new editor process.' }
+                        $lastWindow = [IntPtr]::Zero
+                    } elseif ($phase -eq 0) {
                         $editorFrame = [System.Drawing.Bitmap]::new($frame)
                         Send-EditorKey $window 0x74 # F5
                     } else {
