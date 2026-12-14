@@ -46,6 +46,23 @@ function Measure-HeaderDifference($Reference, $Frame) {
     }
     return $changed / $samples
 }
+# Photograph only a small crop within the focused test window. No capture is
+# saved if the game loses focus; diagnostic failure cannot change the probe.
+function Save-QuitState([IntPtr]$Window, $Visible, [int]$X, [int]$Y, [string]$State) {
+    $left = [Math]::Max(0,$X-32); $top = [Math]::Max(0,$Y-14)
+    $right = [Math]::Min($Visible.Width,$X+32); $bottom = [Math]::Min($Visible.Height,$Y+14)
+    try {
+        if ([BevyWindowSmoke]::GetForegroundWindow() -ne $Window) { return }
+        $shot = [System.Drawing.Bitmap]::new($right-$left,$bottom-$top)
+        try {
+            $g = [System.Drawing.Graphics]::FromImage($shot)
+            try { $g.CopyFromScreen($Visible.X+$left,$Visible.Y+$top,0,0,$shot.Size) }
+            finally { $g.Dispose() }
+            if ([BevyWindowSmoke]::GetForegroundWindow() -ne $Window) { return }
+            $shot.Save((Join-Path $out "portable-quit-$State.png"),[System.Drawing.Imaging.ImageFormat]::Png)
+        } finally { $shot.Dispose() }
+    } catch { Report "Portable: could not capture Quit state ${State}: $($_.Exception.Message)" }
+}
 function Send-EditorKey([IntPtr]$Window, [byte]$Key) {
     if ([BevyWindowSmoke]::GetForegroundWindow() -ne $Window) {
         throw 'Editor lost focus before the keyboard event.'
@@ -188,6 +205,12 @@ function Invoke-PortableSmoke {
             $target = [BevyWindowSmoke+Point]::new()
             $target.X = $visible.X + $x
             $target.Y = $visible.Y + $y
+            # Establish a neutral reference away from the top HUD before
+            # comparing hover and held-button visuals.
+            if ([BevyWindowSmoke]::SetCursorPos(($visible.X+[int]($visible.Width/2)),($visible.Y+[int]($visible.Height/2)))) {
+                Start-Sleep -Milliseconds 250
+                Save-QuitState $win $visible $x $y 'neutral'
+            }
             if (-not [BevyWindowSmoke]::SetCursorPos($target.X,$target.Y)) {
                 throw 'Portable: could not move the pointer to Quit.'
             }
@@ -202,11 +225,16 @@ function Invoke-PortableSmoke {
                 throw 'Portable: cursor is not over Quit in the focused game window.'
             }
             Report "Portable: Quit hit location verified at screen ($($cursor.X),$($cursor.Y))."
+            Save-QuitState $win $visible $x $y 'hover'
             [BevyWindowSmoke]::SendLeftButton($true)
-            try { Start-Sleep -Milliseconds 350 }
+            try {
+                Start-Sleep -Milliseconds 350
+                Save-QuitState $win $visible $x $y 'held'
+            }
             finally { [BevyWindowSmoke]::SendLeftButton($false) }
             Report 'Portable: SendInput accepted both mouse events.'
             if (-not $portable.WaitForExit(12000)) {
+                Save-QuitState $win $visible $x $y 'timeout'
                 # Escape reaches the same AppExit branch through keyboard input.
                 # This is diagnostic only: a failed Quit click cannot pass.
                 if ([BevyWindowSmoke]::GetForegroundWindow() -ne $win) {
