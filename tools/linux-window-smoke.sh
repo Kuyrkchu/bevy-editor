@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Run only under a disposable X display, never on a developer's desktop.
+set -euo pipefail
+
+if [[ $# != 2 || -z "${DISPLAY:-}" || "${BEVY_SMOKE_PRIVATE_X11:-}" != 1 ]]; then
+    echo "Usage: BEVY_SMOKE_PRIVATE_X11=1 xvfb-run -a bash $0 RILL OUTPUT" >&2
+    exit 2
+fi
+binary=$(realpath "$1")
+out=$(realpath -m "$2")
+test -x "$binary"
+for tool in xdotool import convert tesseract timeout python3; do
+    command -v "$tool" >/dev/null || { echo "Missing tool: $tool" >&2; exit 2; }
+done
+mkdir -p "$out"
+root=$(mktemp -d)
+pid=
+stop_game() {
+    if [[ -n "$pid" ]]; then
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+        pid=
+    fi
+}
+cleanup() {
+    stop_game
+    rm -rf -- "$root"
+}
+trap cleanup EXIT
+export LC_ALL=C.UTF-8 XDG_CONFIG_HOME="$root/config" XDG_RUNTIME_DIR="$root/runtime"
+unset APPDATA WAYLAND_DISPLAY WAYLAND_SOCKET
+mkdir -p "$XDG_CONFIG_HOME/rill" "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR"
+printf 'en\n' >"$XDG_CONFIG_HOME/rill/language.txt"
+export WGPU_BACKEND=vulkan LIBGL_ALWAYS_SOFTWARE=1
+# Leave audio on a project-local null device in CI.
+export ALSA_CONFIG_PATH="$root/asound.conf"
+printf 'pcm.!default { type null }\n' >"$ALSA_CONFIG_PATH"
+
+window() {
+    local title=$1 id
+    for _ in {1..120}; do
+        kill -0 "$pid" 2>/dev/null || return 1
+        id=$(xdotool search --onlyvisible --name "$title" 2>/dev/null | head -n1) || true
+        if [[ "$id" =~ ^[0-9]+$ ]]; then
+            printf '%s\n' "$id"
+            return
+        fi
+        sleep 0.25
+    done
+    echo "Timed out waiting for $title" >&2
+    return 1
+}
+capture() {
+    local name=$1 first=$2 second=$3
+    local candidate="$root/snapshot.png" header="$root/header.png" found
+    for _ in {1..24}; do
+        kill -0 "$pid" 2>/dev/null || { echo "$name: application exited" >&2; return 1; }
+        if timeout 4s import -window "$wid" "$candidate" 2>/dev/null &&
+            convert "$candidate" -crop 1440x110+0+0 +repage -resize 200% "$header" &&
+            found=$(tesseract "$header" stdout --psm 11 -l eng 2>/dev/null); then
+            cp "$candidate" "$out/last-frame.png"
+            printf '%s\n' "$found" >"$out/$name.ocr.txt"
+            if grep -Fqw "$first" <<<"$found" && grep -Fqw "$second" <<<"$found"; then
+                cp "$candidate" "$out/$name.png"
+                printf '%s: visible %s and %s\n' "$name" "$first" "$second" | tee -a "$out/checks.txt"
+                return
+            fi
+        fi
+        sleep 0.5
+    done
+    echo "$name: did not see '$first' and '$second'" >&2
+    return 1
+}
+
+sha256sum "$binary" >"$out/checks.txt"
+project="$root/WindowSmoke"
+"$binary" --demo "$project"
+cp "$project/project.json" "$root/before.json"
+"$binary" --edit "$project" >"$out/editor.log" 2>&1 &
+pid=$!
+wid=$(window '^Bevy Editor.*WindowSmoke')
+xdotool windowfocus --sync "$wid"
+capture 01-editor File Project
+xdotool key F5
+capture 02-f5 Pause Restart
+xdotool key Escape
+capture 03-escape File Project
+
+# Use a stale mtime so a successful Ctrl+S is observable even when bytes match.
+touch -t 200001010000 "$project/project.json"
+touch -t 200001010001 "$root/save-marker"
+xdotool key ctrl+s
+for _ in {1..40}; do
+    [[ "$project/project.json" -nt "$root/save-marker" ]] && break
+    sleep 0.25
+done
+[[ "$project/project.json" -nt "$root/save-marker" ]]
+"$binary" --check "$project" | tee -a "$out/checks.txt"
+python3 - "$root/before.json" "$project/project.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+before, after = (json.loads(Path(path).read_text(encoding="utf-8")) for path in sys.argv[1:])
+assert before["scenes"] == after["scenes"], "F5/Escape/save changed the project scenes"
+print("Scenes unchanged after F5/Escape and Ctrl+S")
+PY
+echo 'Ctrl+S updated project.json; scene data preserved' | tee -a "$out/checks.txt"
+stop_game
+
+"$binary" --edit "$project" >"$out/reopen.log" 2>&1 &
+pid=$!
+wid=$(window '^Bevy Editor.*WindowSmoke')
+capture 04-reopened File Project
+stop_game
+
+"$binary" --export "$project" "$root/Export"
+mv "$project" "$root/MovedSource"
+mv "$root/Export" "$root/RelocatedGame"
+mkdir "$root/unrelated-cwd"
+(cd "$root/unrelated-cwd" && exec "$root/RelocatedGame/Game") >"$out/exported-game.log" 2>&1 &
+pid=$!
+wid=$(window '^WindowSmoke$')
+capture 05-exported-game Restart Exit
+rm -f -- "$out/last-frame.png"

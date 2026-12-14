@@ -23,6 +23,26 @@ jobs:
       - run: cargo +stable check --example native_game --features native-runtime --locked
       - run: cargo +stable build --locked
       - run: cargo +stable run --locked -- --check samples/FirstLight
+      - name: Install Linux virtual-display smoke tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng mesa-vulkan-drivers
+      - name: Open editor, preview with F5, and open the relocated export
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        env:
+          BEVY_SMOKE_PRIVATE_X11: "1"
+        run: |
+          icd=$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)
+          test -n "$icd"
+          export VK_DRIVER_FILES="$icd"
+          xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' \
+            bash tools/linux-window-smoke.sh target/debug/rill target/window-smoke
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: bevy-editor-linux-window-smoke
+          path: target/window-smoke/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: bevy-editor-${{ matrix.os }}
