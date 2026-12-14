@@ -202,9 +202,10 @@ function Invoke-PortableSmoke {
                 throw 'Portable: cursor is not over Quit in the focused game window.'
             }
             Report "Portable: Quit hit location verified at screen ($($cursor.X),$($cursor.Y))."
-            [BevyWindowSmoke]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
+            [BevyWindowSmoke]::SendLeftButton($true)
             try { Start-Sleep -Milliseconds 350 }
-            finally { [BevyWindowSmoke]::mouse_event(4,0,0,0,[UIntPtr]::Zero) }
+            finally { [BevyWindowSmoke]::SendLeftButton($false) }
+            Report 'Portable: SendInput accepted both mouse events.'
             if (-not $portable.WaitForExit(12000)) {
                 # Escape reaches the same AppExit branch through keyboard input.
                 # This is diagnostic only: a failed Quit click cannot pass.
@@ -251,7 +252,28 @@ public static class BevyWindowSmoke {
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out Point point);
     [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point point);
-    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+    // INPUT contains a union; MOUSEINPUT is its largest member on Win32 and Win64.
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MouseInput {
+        public int Dx, Dy;
+        public uint MouseData, Flags, Time;
+        public UIntPtr ExtraInfo;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Input {
+        public uint Type;
+        public MouseInput Mouse;
+    }
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint count, [In] Input[] inputs, int inputSize);
+    public static void SendLeftButton(bool down) {
+        var input = new Input { Type = 0, Mouse = new MouseInput { Flags = down ? 2u : 4u } };
+        if (SendInput(1, new[] { input }, Marshal.SizeOf(typeof(Input))) != 1) {
+            var code = Marshal.GetLastWin32Error();
+            throw new InvalidOperationException("SendInput rejected mouse " + (down ? "down" : "up") +
+                "; Win32 error " + code);
+        }
+    }
     [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 }
 '@
