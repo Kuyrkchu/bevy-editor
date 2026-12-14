@@ -25,7 +25,7 @@ jobs:
       - run: cargo +stable run --locked -- --check samples/FirstLight
       - name: Install Linux virtual-display smoke tools
         if: runner.os == 'Linux'
-        run: sudo apt-get install -y xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng mesa-vulkan-drivers
+        run: sudo apt-get install -y xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng mesa-vulkan-drivers libxkbcommon-x11-0
       - name: Open editor, preview with F5, and open the relocated export
         if: runner.os == 'Linux'
         timeout-minutes: 5
