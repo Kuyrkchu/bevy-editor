@@ -11,6 +11,7 @@ $out = (New-Item -ItemType Directory -Force -Path $Output).FullName
 $root = Join-Path ([System.IO.Path]::GetTempPath()) "BevyWindow-$([Guid]::NewGuid())"
 $project = Join-Path $root 'WindowSmoke'
 $editor = $null
+$portable = $null
 $oldDpi = [IntPtr]::Zero
 $editorFrame = $null
 function Report([string]$Message) {
@@ -87,6 +88,120 @@ function Save-EditorProject([IntPtr]$Window, $Editor, [string]$Project) {
     if ($check.ExitCode -ne 0) { throw "Ctrl+S: saved project failed --check ($($check.ExitCode))." }
     Report 'Ctrl+S: project.json rewritten, scenes unchanged, and --check passed.'
 }
+function Invoke-PortableSmoke {
+    # The source and exported directory no longer exist under their old
+    # paths, the editor has exited, and the game starts from an unrelated cwd.
+    $export = Join-Path $root 'ExportBeforeMove'
+    $relocated = Join-Path $root 'PortableMoved'
+    $sourceMoved = Join-Path $root 'OriginalMoved'
+    $cwd = (New-Item -ItemType Directory -Path (Join-Path $root 'UnrelatedCwd')).FullName
+    $exporter = Start-Process -FilePath $Binary -ArgumentList "--export ""$project"" ""$export""" -PassThru -Wait
+    if ($exporter.ExitCode -ne 0) { throw "Portable: --export failed ($($exporter.ExitCode))." }
+    $gameName = 'Game.exe'
+    $projectHash = (Get-FileHash -LiteralPath (Join-Path $project 'project.json')).Hash
+    Move-Item -LiteralPath $project -Destination $sourceMoved
+    Move-Item -LiteralPath $export -Destination $relocated
+    if ((Test-Path -LiteralPath $project) -or (Test-Path -LiteralPath $export)) {
+        throw 'Portable: old path still resolves.'
+    }
+    $exe = Join-Path $relocated $gameName
+    if (-not (Test-Path -LiteralPath (Join-Path $relocated 'run.rill') -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $exe).Hash -ne (Get-FileHash -LiteralPath $Binary).Hash -or
+        (Get-FileHash -LiteralPath (Join-Path $relocated 'project.json')).Hash -ne $projectHash) {
+        throw 'Portable: incomplete package or unexpected export bytes.'
+    }
+    $script:portable = Start-Process -FilePath $exe -WorkingDirectory $cwd -PassThru `
+        -RedirectStandardOutput (Join-Path $out 'portable.stdout.txt') `
+        -RedirectStandardError (Join-Path $out 'portable.stderr.txt')
+    Report "Portable: relocated Game.exe PID=$($portable.Id); source moved; unrelated cwd."
+    $until = [DateTime]::UtcNow.AddSeconds(55)
+    $last = [IntPtr]::Zero
+    $candidate = Join-Path $out 'portable-last-client.png'
+    $hudPath = Join-Path $root 'hud.png'
+    $ocr = Join-Path $PSScriptRoot 'windows-smoke-ocr.ps1'
+    $ocrHost = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+    while ([DateTime]::UtcNow -lt $until) {
+        $portable.Refresh()
+        if ($portable.HasExited) { throw "Portable: exited before Quit ($($portable.ExitCode))." }
+        $win = $portable.MainWindowHandle
+        if ($win -eq [IntPtr]::Zero -or $portable.MainWindowTitle -ne 'WindowSmoke') {
+            Start-Sleep -Milliseconds 400
+            continue
+        }
+        if ($win -ne $last) {
+            [void][BevyWindowSmoke]::ShowWindowAsync($win, 3)
+            $last = $win
+        }
+        [void][BevyWindowSmoke]::SetForegroundWindow($win)
+        Start-Sleep -Milliseconds 400
+        if ([BevyWindowSmoke]::GetForegroundWindow() -ne $win -or
+            [BevyWindowSmoke]::IsIconic($win)) { continue }
+        $rect = [BevyWindowSmoke+Rect]::new()
+        $origin = [BevyWindowSmoke+Point]::new()
+        if (-not [BevyWindowSmoke]::GetClientRect($win,[ref]$rect) -or
+            -not [BevyWindowSmoke]::ClientToScreen($win,[ref]$origin)) {
+            throw 'Portable: could not read focused client geometry.'
+        }
+        $bounds = [System.Drawing.Rectangle]::new($origin.X,$origin.Y,$rect.Right,$rect.Bottom)
+        $visible = [System.Drawing.Rectangle]::Intersect([System.Windows.Forms.Screen]::FromHandle($win).WorkingArea, $bounds)
+        if ($visible.Width -lt 420 -or $visible.Height -lt 300) {
+            throw "Portable: focused client too small: $visible"
+        }
+        $frame = [System.Drawing.Bitmap]::new($visible.Width,$visible.Height)
+        try {
+            $g = [System.Drawing.Graphics]::FromImage($frame)
+            try { $g.CopyFromScreen($visible.Location,[System.Drawing.Point]::Empty,$visible.Size) }
+            finally { $g.Dispose() }
+            if ([BevyWindowSmoke]::GetForegroundWindow() -ne $win) { continue }
+            $frame.Save($candidate,[System.Drawing.Imaging.ImageFormat]::Png)
+            if ((Count-FrameColors $frame 8 100) -lt 12) { continue }
+            # At 3x scale OCR can identify the small HUD words; only analyze
+            # the top of our captured client, never the desktop or runner UI.
+            $hudHeight = [Math]::Min(164,$frame.Height)
+            $scaled = [System.Drawing.Bitmap]::new($frame.Width*3,$hudHeight*3)
+            try {
+                $g = [System.Drawing.Graphics]::FromImage($scaled)
+                try {
+                    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+                    $g.DrawImage($frame, [System.Drawing.Rectangle]::new(0,0,$scaled.Width,$scaled.Height),
+                        [System.Drawing.Rectangle]::new(0,0,$frame.Width,$hudHeight),[System.Drawing.GraphicsUnit]::Pixel)
+                } finally { $g.Dispose() }
+                $scaled.Save($hudPath,[System.Drawing.Imaging.ImageFormat]::Png)
+            } finally { $scaled.Dispose() }
+            $words = & $ocrHost -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $ocr -Png $hudPath
+            if ($LASTEXITCODE -ne 0) { throw "Portable: Windows OCR failed ($LASTEXITCODE)." }
+            $words | Set-Content -LiteralPath (Join-Path $out 'portable-ocr.json') -Encoding utf8
+            $items = @($words | ConvertFrom-Json)
+            $quit = @($items | Where-Object { $_.text -match '^Quit$' })
+            if ($quit.Count -ne 1 -or -not ($items | Where-Object { $_.text -match '^Restart$' }) -or
+                -not ($items | Where-Object { $_.text -match '^Courtyard$' })) { continue }
+            if ($quit[0].x -le 0 -or $quit[0].w -le 0 -or $quit[0].y -le 0 -or $quit[0].h -le 0) {
+                throw 'Portable: invalid Quit word coordinates.'
+            }
+            $x = [int](($quit[0].x+$quit[0].w/2)/3)
+            $y = [int](($quit[0].y+$quit[0].h/2)/3)
+            if ($x -lt 4 -or $x -ge ($frame.Width-4) -or $y -lt 5 -or $y -ge $hudHeight) {
+                throw 'Portable: Quit is outside the expected client HUD.'
+            }
+            $frame.Save((Join-Path $out '05-portable-game.png'),[System.Drawing.Imaging.ImageFormat]::Png)
+            if ([BevyWindowSmoke]::GetForegroundWindow() -ne $win) { throw 'Portable: lost focus before Quit.' }
+            if (-not [BevyWindowSmoke]::SetCursorPos($visible.X+$x,$visible.Y+$y) -or
+                [BevyWindowSmoke]::GetForegroundWindow() -ne $win) {
+                throw 'Portable: cannot target Quit in the focused window.'
+            }
+            [BevyWindowSmoke]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
+            try { Start-Sleep -Milliseconds 120 }
+            finally { [BevyWindowSmoke]::mouse_event(4,0,0,0,[UIntPtr]::Zero) }
+            if (-not $portable.WaitForExit(5500) -or $portable.ExitCode -ne 0) {
+                throw 'Portable: Quit did not exit with code 0.'
+            }
+            Remove-Item -LiteralPath $candidate -ErrorAction SilentlyContinue
+            Report 'Portable: Courtyard HUD and Quit verified; click exited with code 0.'
+            return
+        } finally { $frame.Dispose() }
+    }
+    throw 'Portable: expected Courtyard, Restart and Quit not observed before timeout.'
+}
 try {
     Report "userInteractive=$([Environment]::UserInteractive) session=$((Get-Process -Id $PID).SessionId)"
     Report "binarySha256=$((Get-FileHash -LiteralPath $Binary).Hash)"
@@ -107,6 +222,8 @@ public static class BevyWindowSmoke {
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr w, int command);
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr w);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 }
 '@
@@ -190,6 +307,9 @@ public static class BevyWindowSmoke {
                     Report "$($names[$phase]): $($editor.MainWindowTitle); $visible; $lastColors"
                     if ($phase -eq 3) {
                         Report "Reopen: fresh editor process $($editor.Id) loaded the saved project and restored the editor header."
+                        Stop-Process -Id $editor.Id
+                        if (-not $editor.WaitForExit(5000)) { throw 'Portable: reopened editor did not exit.' }
+                        Invoke-PortableSmoke
                         return
                     }
                     if ($phase -eq 2) {
@@ -230,6 +350,10 @@ public static class BevyWindowSmoke {
     if ($null -ne $editor -and -not $editor.HasExited) {
         Stop-Process -Id $editor.Id -ErrorAction SilentlyContinue
         [void]$editor.WaitForExit(3000)
+    }
+    if ($null -ne $portable -and -not $portable.HasExited) {
+        Stop-Process -Id $portable.Id -ErrorAction SilentlyContinue
+        [void]$portable.WaitForExit(3000)
     }
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
 }
