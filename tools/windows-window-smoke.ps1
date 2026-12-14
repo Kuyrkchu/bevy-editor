@@ -53,6 +53,40 @@ function Send-EditorKey([IntPtr]$Window, [byte]$Key) {
     try { Start-Sleep -Milliseconds 180 }
     finally { [BevyWindowSmoke]::keybd_event($Key, 0, 2, [UIntPtr]::Zero) }
 }
+function Save-EditorProject([IntPtr]$Window, $Editor, [string]$Project) {
+    $projectFile = Join-Path $Project 'project.json'
+    $beforeScene = (Get-Content -LiteralPath $projectFile -Raw | ConvertFrom-Json).scenes |
+        ConvertTo-Json -Depth 100 -Compress
+    # A quiet no-op save must still touch the project file. Never infer a
+    # write from a GUI toast or its text.
+    $stale = [DateTime]::new(2000,1,1,0,0,0,[DateTimeKind]::Utc)
+    [System.IO.File]::SetLastWriteTimeUtc($projectFile, $stale)
+    if ([BevyWindowSmoke]::GetForegroundWindow() -ne $Window) {
+        throw 'Ctrl+S: editor lost focus before the save.'
+    }
+    [BevyWindowSmoke]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero) # Ctrl down
+    try {
+        Start-Sleep -Milliseconds 400
+        Send-EditorKey $Window 0x53 # S
+        $deadline = [DateTime]::UtcNow.AddSeconds(12)
+        do {
+            $Editor.Refresh()
+            if ($Editor.HasExited) { throw 'Ctrl+S: editor closed before saving.' }
+            if ([DateTime]::UtcNow -gt $deadline) {
+                throw 'Ctrl+S: project.json was not rewritten.'
+            }
+            Start-Sleep -Milliseconds 150
+        } until ([System.IO.File]::GetLastWriteTimeUtc($projectFile) -gt $stale.AddDays(1))
+    } finally { [BevyWindowSmoke]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero) }
+    $afterScene = (Get-Content -LiteralPath $projectFile -Raw | ConvertFrom-Json).scenes |
+        ConvertTo-Json -Depth 100 -Compress
+    if ($afterScene -cne $beforeScene) {
+        throw 'Ctrl+S: saved project altered the scene data.'
+    }
+    $check = Start-Process -FilePath $Binary -ArgumentList "--check ""$Project""" -PassThru -Wait
+    if ($check.ExitCode -ne 0) { throw "Ctrl+S: saved project failed --check ($($check.ExitCode))." }
+    Report 'Ctrl+S: project.json rewritten, scenes unchanged, and --check passed.'
+}
 try {
     Report "userInteractive=$([Environment]::UserInteractive) session=$((Get-Process -Id $PID).SessionId)"
     Report "binarySha256=$((Get-FileHash -LiteralPath $Binary).Hash)"
@@ -153,7 +187,10 @@ public static class BevyWindowSmoke {
                     $frame.Save((Join-Path $out ($names[$phase] + '.png')), [System.Drawing.Imaging.ImageFormat]::Png)
                     Remove-Item -LiteralPath (Join-Path $out 'last-client.png') -ErrorAction SilentlyContinue
                     Report "$($names[$phase]): $($editor.MainWindowTitle); $visible; $lastColors"
-                    if ($phase -eq 2) { return }
+                    if ($phase -eq 2) {
+                        Save-EditorProject $window $editor $project
+                        return
+                    }
                     if ($phase -eq 0) {
                         $editorFrame = [System.Drawing.Bitmap]::new($frame)
                         Send-EditorKey $window 0x74 # F5
