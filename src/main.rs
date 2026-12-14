@@ -389,6 +389,7 @@ fn panels(
     mut contexts: EguiContexts,
     mut ed: ResMut<Editor>,
     mut exit: MessageWriter<AppExit>,
+    mut smoke_trace: Local<PortableUiTrace>,
     nodes: Query<(
         Entity,
         &StableNode,
@@ -424,11 +425,79 @@ fn panels(
             },
         )
     });
-    if ui::draw(contexts.ctx_mut()?, &mut ed) {
+    let ctx = contexts.ctx_mut()?;
+    if ed.standalone && smoke_trace.enabled {
+        smoke_trace.sample(ctx);
+    }
+    if ui::draw(ctx, &mut ed) {
+        if ed.standalone && smoke_trace.enabled {
+            eprintln!("PORTABLE_UI_TRACE app_exit frame={}", smoke_trace.frame);
+        }
         exit.write(AppExit::Success);
     }
     Ok(())
 }
+// Bounded diagnostics for the interactive Windows CI smoke, not normal exports.
+struct PortableUiTrace {
+    enabled: bool,
+    frame: u64,
+    last_heartbeat: Option<std::time::Instant>,
+}
+
+impl Default for PortableUiTrace {
+    fn default() -> Self {
+        Self {
+            enabled: cfg!(windows) && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true"),
+            frame: 0,
+            last_heartbeat: None,
+        }
+    }
+}
+
+impl PortableUiTrace {
+    fn sample(&mut self, ctx: &bevy_egui::egui::Context) {
+        use bevy_egui::egui::{Event, Key};
+        use std::time::{Duration, Instant};
+        self.frame += 1;
+        let now = Instant::now();
+        let heartbeat = self
+            .last_heartbeat
+            .is_none_or(|last| now.duration_since(last) >= Duration::from_secs(2));
+        if heartbeat {
+            self.last_heartbeat = Some(now);
+        }
+        let (button_events, escape_events) = ctx.input(|input| {
+            (
+                input
+                    .events
+                    .iter()
+                    .filter(|e| matches!(e, Event::PointerButton { .. }))
+                    .count(),
+                input
+                    .events
+                    .iter()
+                    .filter(|e| {
+                        matches!(
+                            e,
+                            Event::Key {
+                                key: Key::Escape,
+                                ..
+                            }
+                        )
+                    })
+                    .count(),
+            )
+        });
+        if heartbeat || button_events > 0 || escape_events > 0 {
+            eprintln!(
+                "PORTABLE_UI_TRACE frame={} heartbeat={heartbeat} button_events={button_events} escape_events={escape_events} wants_keyboard={}",
+                self.frame,
+                ctx.egui_wants_keyboard_input(),
+            );
+        }
+    }
+}
+
 fn maintenance(
     mut events: MessageReader<FileDragAndDrop>,
     mut ed: ResMut<Editor>,
