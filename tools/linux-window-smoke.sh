@@ -144,5 +144,39 @@ mkdir "$root/unrelated-cwd"
 (cd "$root/unrelated-cwd" && exec "$root/RelocatedGame/Game") >"$out/exported-game.log" 2>&1 &
 pid=$!
 wid=$(window '^WindowSmoke$')
-capture 05-exported-game Restart Exit
+capture 05-exported-game Restart Quit
+
+# The captured header is the window origin cropped and scaled by 2.
+# Click the English test fixture's Quit label by OCR position.
+if ! read -r quit_x quit_y < <(
+    tesseract "$root/header.png" stdout --psm 11 -l eng tsv 2>/dev/null |
+        awk -F '\t' '$1 == 5 && $12 == "Quit" && $9 > 0 && $10 > 0 {
+            x = int(($7 + $9 / 2) / 2)
+            y = int(($8 + $10 / 2) / 2)
+            count++
+        }
+        END { if (count == 1) print x, y; else exit 1 }'
+); then
+    echo '05-exported-game: could not locate one Quit button' | tee -a "$out/checks.txt" >&2
+    exit 1
+fi
+timeout 5s xdotool windowfocus --sync "$wid"
+timeout 5s xdotool mousemove --window "$wid" "$quit_x" "$quit_y" click 1
+for _ in {1..60}; do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.25
+done
+if kill -0 "$pid" 2>/dev/null; then
+    echo '05-exported-game: still running after clicking Quit' | tee -a "$out/checks.txt" >&2
+    exit 1
+fi
+quit_status=0
+wait "$pid" || quit_status=$?
+pid=
+if (( quit_status != 0 )); then
+    printf '05-exported-game: Quit exited with status %s\n' "$quit_status" |
+        tee -a "$out/checks.txt" >&2
+    exit 1
+fi
+echo '05-exported-game: clicked Quit; standalone process exited cleanly' | tee -a "$out/checks.txt"
 rm -f -- "$out/last-frame.png"
