@@ -12,6 +12,7 @@ $root = Join-Path ([System.IO.Path]::GetTempPath()) "BevyWindow-$([Guid]::NewGui
 $project = Join-Path $root 'WindowSmoke'
 $editor = $null
 $oldDpi = [IntPtr]::Zero
+$editorFrame = $null
 function Report([string]$Message) {
     $Message | Tee-Object -FilePath (Join-Path $out 'checks.txt') -Append
 }
@@ -23,6 +24,34 @@ function Count-FrameColors($Frame, [int]$FirstRow, [int]$LastRow) {
         }
     }
     return $colors.Count
+}
+function Measure-HeaderDifference($Reference, $Frame) {
+    if ($Reference.Width -ne $Frame.Width -or $Reference.Height -ne $Frame.Height) {
+        throw 'Editor client size changed between keyboard checkpoints.'
+    }
+    $changed = 0
+    $samples = 0
+    # Compare only the editor's upper-left chrome, not animated scene pixels.
+    for ($y=8; $y -lt 116; $y+=4) {
+        for ($x=10; $x -lt 230; $x+=4) {
+            $a = $Reference.GetPixel($x, $y)
+            $b = $Frame.GetPixel($x, $y)
+            $delta = [Math]::Abs([int]$a.R - [int]$b.R) +
+                [Math]::Abs([int]$a.G - [int]$b.G) +
+                [Math]::Abs([int]$a.B - [int]$b.B)
+            if ($delta -ge 45) { $changed++ }
+            $samples++
+        }
+    }
+    return $changed / $samples
+}
+function Send-EditorKey([IntPtr]$Window, [byte]$Key) {
+    if ([BevyWindowSmoke]::GetForegroundWindow() -ne $Window) {
+        throw 'Editor lost focus before the keyboard event.'
+    }
+    [BevyWindowSmoke]::keybd_event($Key, 0, 0, [UIntPtr]::Zero)
+    try { Start-Sleep -Milliseconds 180 }
+    finally { [BevyWindowSmoke]::keybd_event($Key, 0, 2, [UIntPtr]::Zero) }
 }
 try {
     Report "userInteractive=$([Environment]::UserInteractive) session=$((Get-Process -Id $PID).SessionId)"
@@ -44,6 +73,7 @@ public static class BevyWindowSmoke {
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr w, int command);
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr w);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 }
 '@
     # Use physical pixels for both Win32 coordinates and the screen copy.
@@ -66,6 +96,8 @@ public static class BevyWindowSmoke {
     $lastWindow = [IntPtr]::Zero
     $renderedFrames = 0
     $lastColors = 'not captured'
+    $phase = 0
+    $names = @('01-editor','02-f5','03-escape')
     while ([DateTime]::UtcNow -lt $deadline) {
         $editor.Refresh()
         if ($editor.HasExited) { throw "Editor exited before capture: $($editor.ExitCode)." }
@@ -100,33 +132,50 @@ public static class BevyWindowSmoke {
                         $renderedFrames = 0
                         continue
                     }
-                    # Two interior bands must each show nonuniform content. A white
-                    # client, its title bar, or the taskbar cannot by itself pass.
+                    # Reject blank captures at all stages. F5 needs a different
+                    # upper-left header, then Escape must restore the baseline.
                     $topColors = Count-FrameColors $frame 16 114
                     $middleColors = Count-FrameColors $frame ([int]($frame.Height / 3)) ([int]($frame.Height * 2 / 3))
-                    $lastColors = "upper=$topColors middle=$middleColors"
-                    if ($topColors -lt 12 -or $middleColors -lt 12) {
+                    $delta = if ($phase -eq 0) { 0.0 } else { Measure-HeaderDifference $editorFrame $frame }
+                    $lastColors = "upper=$topColors middle=$middleColors headerDiff=$delta"
+                    $frameMatches = switch ($phase) {
+                        0 { $topColors -ge 12 -and $middleColors -ge 12 }
+                        1 { $middleColors -ge 12 -and $delta -ge 0.18 }
+                        2 { $topColors -ge 12 -and $middleColors -ge 12 -and $delta -le 0.06 }
+                    }
+                    if (-not $frameMatches) {
                         $renderedFrames = 0
                         $frame.Save((Join-Path $out 'last-client.png'), [System.Drawing.Imaging.ImageFormat]::Png)
                         continue
                     }
                     $renderedFrames++
                     if ($renderedFrames -lt 2) { continue }
-                    $frame.Save((Join-Path $out '01-editor.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+                    $frame.Save((Join-Path $out ($names[$phase] + '.png')), [System.Drawing.Imaging.ImageFormat]::Png)
                     Remove-Item -LiteralPath (Join-Path $out 'last-client.png') -ErrorAction SilentlyContinue
-                    Report "Focused Windows editor client captured: $($editor.MainWindowTitle); $visible; $lastColors"
-                    return
+                    Report "$($names[$phase]): $($editor.MainWindowTitle); $visible; $lastColors"
+                    if ($phase -eq 2) { return }
+                    if ($phase -eq 0) {
+                        $editorFrame = [System.Drawing.Bitmap]::new($frame)
+                        Send-EditorKey $window 0x74 # F5
+                    } else {
+                        Send-EditorKey $window 0x1B # Escape
+                    }
+                    $phase++
+                    $renderedFrames = 0
+                    $deadline = [DateTime]::UtcNow.AddSeconds(35)
+                    continue
                 } finally { $frame.Dispose() }
             }
         }
         $renderedFrames = 0
         Start-Sleep -Milliseconds 250
     }
-    throw "Timed out before two nonblank focused client frames ($lastColors); see runner diagnostics."
+    throw "Timed out at $($names[$phase]) before two matching client frames ($lastColors); see runner diagnostics."
 } catch {
     Report "FAIL: $($_.Exception.Message)"
     throw
 } finally {
+    if ($null -ne $editorFrame) { $editorFrame.Dispose() }
     if ($oldDpi -ne [IntPtr]::Zero) { [void][BevyWindowSmoke]::SetThreadDpiAwarenessContext($oldDpi) }
     if ($null -ne $editor -and -not $editor.HasExited) {
         Stop-Process -Id $editor.Id -ErrorAction SilentlyContinue
