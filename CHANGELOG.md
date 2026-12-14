@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a Linux virtual-window smoke check for F5, Esc, save/reopen, and a relocated standalone export, with real window captures from the CI runner.
+
 ## 0.11.3 desktop preview
 
 - New launcher panorama, navigation rail, recent timestamps and project search shortcut.
