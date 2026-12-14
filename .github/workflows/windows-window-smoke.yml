@@ -1,0 +1,25 @@
+name: Windows window smoke
+on:
+  push:
+    branches: ['automation/windows-window-smoke']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  editor-window:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update
+      - run: cargo +stable build --locked
+      - name: Capture the Windows editor window
+        timeout-minutes: 3
+        shell: pwsh
+        run: ./tools/windows-window-smoke.ps1 -Binary ./target/debug/rill.exe -Output ./target/windows-window-smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bevy-editor-windows-window-smoke
+          path: target/windows-window-smoke/
+          if-no-files-found: warn
