@@ -185,15 +185,31 @@ function Invoke-PortableSmoke {
             }
             $frame.Save((Join-Path $out '05-portable-game.png'),[System.Drawing.Imaging.ImageFormat]::Png)
             if ([BevyWindowSmoke]::GetForegroundWindow() -ne $win) { throw 'Portable: lost focus before Quit.' }
-            if (-not [BevyWindowSmoke]::SetCursorPos($visible.X+$x,$visible.Y+$y) -or
-                [BevyWindowSmoke]::GetForegroundWindow() -ne $win) {
-                throw 'Portable: cannot target Quit in the focused window.'
+            $target = [BevyWindowSmoke+Point]::new()
+            $target.X = $visible.X + $x
+            $target.Y = $visible.Y + $y
+            if (-not [BevyWindowSmoke]::SetCursorPos($target.X,$target.Y)) {
+                throw 'Portable: could not move the pointer to Quit.'
             }
+            # Let the software renderer and event loop process the cursor move
+            # before sending a distinct down/up to the HUD.
+            Start-Sleep -Milliseconds 600
+            $cursor = [BevyWindowSmoke+Point]::new()
+            if ([BevyWindowSmoke]::GetForegroundWindow() -ne $win -or
+                -not [BevyWindowSmoke]::GetCursorPos([ref]$cursor) -or
+                $cursor.X -ne $target.X -or $cursor.Y -ne $target.Y -or
+                [BevyWindowSmoke]::WindowFromPoint($cursor) -ne $win) {
+                throw 'Portable: cursor is not over Quit in the focused game window.'
+            }
+            Report "Portable: Quit hit location verified at screen ($($cursor.X),$($cursor.Y))."
             [BevyWindowSmoke]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
-            try { Start-Sleep -Milliseconds 120 }
+            try { Start-Sleep -Milliseconds 350 }
             finally { [BevyWindowSmoke]::mouse_event(4,0,0,0,[UIntPtr]::Zero) }
-            if (-not $portable.WaitForExit(5500) -or $portable.ExitCode -ne 0) {
-                throw 'Portable: Quit did not exit with code 0.'
+            if (-not $portable.WaitForExit(12000)) {
+                throw 'Portable: click was sent to Quit; game process did not exit within 12 seconds.'
+            }
+            if ($portable.ExitCode -ne 0) {
+                throw "Portable: game exited after Quit with code $($portable.ExitCode)."
             }
             Remove-Item -LiteralPath $candidate -ErrorAction SilentlyContinue
             Report 'Portable: Courtyard HUD and Quit verified; click exited with code 0.'
@@ -223,6 +239,8 @@ public static class BevyWindowSmoke {
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr w);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out Point point);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 }
