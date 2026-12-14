@@ -2,6 +2,10 @@ name: Windows window smoke
 on:
   push:
     branches: ['automation/windows-window-smoke']
+  pull_request:
+    paths:
+      - '.github/workflows/windows-window-smoke.yml'
+      - 'tools/windows-window-smoke.ps1'
   workflow_dispatch:
 permissions:
   contents: read
