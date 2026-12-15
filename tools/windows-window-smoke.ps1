@@ -172,6 +172,23 @@ function Invoke-PortableSmoke {
             if ([BevyWindowSmoke]::GetForegroundWindow() -ne $win) { continue }
             $frame.Save($candidate,[System.Drawing.Imaging.ImageFormat]::Png)
             if ((Count-FrameColors $frame 8 100) -lt 12) { continue }
+            # Require visible scene pixels as well as a readable HUD. Count
+            # Courtyard's warm pickups and cool floor well below the HUD.
+            $gold = 0; $floor = 0
+            for ($sy = [int][Math]::Floor($frame.Height*0.22); $sy -lt ($frame.Height*0.82); $sy += 8) {
+                for ($sx = [int][Math]::Floor($frame.Width*0.10); $sx -lt ($frame.Width*0.90); $sx += 8) {
+                    $c = $frame.GetPixel($sx,$sy)
+                    if ($c.R -ge 145 -and $c.G -ge 105 -and
+                        ([int]$c.R-[int]$c.G) -ge 18 -and ([int]$c.G-[int]$c.B) -ge 22) { $gold++ }
+                    if ($c.G -ge 120 -and $c.B -ge 105 -and
+                        ([int]$c.G-[int]$c.R) -ge 22 -and ([int]$c.B-[int]$c.R) -ge 18) { $floor++ }
+                }
+            }
+            if ($gold -lt 12 -or $floor -lt 100) {
+                Report "Portable: scene not visible yet (pickup samples=$gold; floor samples=$floor)."
+                continue
+            }
+            Report "Portable: scene pixels detected (pickup samples=$gold; floor samples=$floor)."
             # At 3x scale OCR can identify the small HUD words; only analyze
             # the top of our captured client, never the desktop or runner UI.
             $hudHeight = [Math]::Min(164,$frame.Height)
@@ -261,7 +278,7 @@ function Invoke-PortableSmoke {
             return
         } finally { $frame.Dispose() }
     }
-    throw 'Portable: expected Courtyard, Restart and Quit not observed before timeout.'
+    throw 'Portable: visible Courtyard geometry and its Restart/Quit HUD not observed before timeout.'
 }
 try {
     Report "userInteractive=$([Environment]::UserInteractive) session=$((Get-Process -Id $PID).SessionId)"
