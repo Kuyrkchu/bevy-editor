@@ -1368,13 +1368,15 @@ fn trace_quit_hit(response: &e::Response) {
     {
         return;
     }
+    // `clicked` can query egui input again; evaluate it before taking the input lock.
+    let clicked = response.clicked();
     response.ctx.input(|input| {
         for event in &input.events {
             if let e::Event::PointerButton { pos, button: e::PointerButton::Primary, pressed, .. } = event {
                 eprintln!(
                     "PORTABLE_QUIT_HIT pressed={pressed} inside={} contains_pointer={} hovered={} down_on={} clicked={}",
                     response.rect.contains(*pos), response.contains_pointer(), response.hovered(),
-                    response.is_pointer_button_down_on(), response.clicked(),
+                    response.is_pointer_button_down_on(), clicked,
                 );
             }
         }
