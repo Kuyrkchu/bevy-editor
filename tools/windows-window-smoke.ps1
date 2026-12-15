@@ -233,21 +233,26 @@ function Invoke-PortableSmoke {
             try { Start-Sleep -Milliseconds 70 }
             finally { [BevyWindowSmoke]::SendLeftButton($false) }
             $click.Stop()
+            Report "Portable: click_up utc_ms=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())"
             Report "Portable: SendInput accepted both mouse events; down/up elapsed $($click.ElapsedMilliseconds) ms."
             if (-not $portable.WaitForExit(12000)) {
+                Report "Portable: quit_timeout utc_ms=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())"
                 Save-QuitState $win $visible $x $y 'timeout'
                 # Escape reaches the same AppExit branch through keyboard input.
                 # This is diagnostic only: a failed Quit click cannot pass.
                 if ([BevyWindowSmoke]::GetForegroundWindow() -ne $win) {
                     throw 'Portable: Quit click did not exit; cannot diagnose Escape because focus changed.'
                 }
+                Report "Portable: escape_sent utc_ms=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())"
                 Send-EditorKey $win 0x1B
                 if ($portable.WaitForExit(12000)) {
                     $portable.Refresh()
+                    Report "Portable: exit_after_timeout utc_ms=$(([DateTimeOffset]($portable.ExitTime)).ToUnixTimeMilliseconds())"
                     throw "Portable: Quit click timed out; Escape exited with code $($portable.ExitCode)."
                 }
                 throw 'Portable: neither the Quit click nor Escape exited within their timeouts.'
             }
+            Report "Portable: exit_after_quit utc_ms=$(([DateTimeOffset]($portable.ExitTime)).ToUnixTimeMilliseconds())"
             if ($portable.ExitCode -ne 0) {
                 throw "Portable: game exited after Quit with code $($portable.ExitCode)."
             }

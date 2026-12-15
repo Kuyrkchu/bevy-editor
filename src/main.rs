@@ -331,22 +331,39 @@ fn main() -> std::result::Result<(), String> {
     }
     let standalone = packaged || cmd == "--play";
     let mut app = build_app(p, dir, standalone);
-    let trace_shutdown = standalone
-        && cfg!(windows)
-        && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true");
+    let trace_shutdown =
+        standalone && cfg!(windows) && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true");
     if trace_shutdown {
         app.add_systems(Last, trace_portable_exit_at_last);
     }
     let result = app.run();
     if trace_shutdown {
-        eprintln!("PORTABLE_UI_TRACE runner_return result={result:?}");
+        eprintln!(
+            "PORTABLE_UI_TRACE runner_return result={result:?} utc_ms={}",
+            trace_utc_ms()
+        );
+        drop(app);
+        eprintln!(
+            "PORTABLE_UI_TRACE app_drop_complete utc_ms={}",
+            trace_utc_ms()
+        );
     }
     Ok(())
 }
 
+fn trace_utc_ms() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis()
+}
+
 fn trace_portable_exit_at_last(mut messages: MessageReader<AppExit>) {
     for exit in messages.read() {
-        eprintln!("PORTABLE_UI_TRACE last_observed_exit result={exit:?}");
+        eprintln!(
+            "PORTABLE_UI_TRACE last_observed_exit result={exit:?} utc_ms={}",
+            trace_utc_ms()
+        );
     }
 }
 
@@ -447,7 +464,11 @@ fn panels(
     }
     if ui::draw(ctx, &mut ed) {
         if ed.standalone && smoke_trace.enabled {
-            eprintln!("PORTABLE_UI_TRACE app_exit frame={}", smoke_trace.frame);
+            eprintln!(
+                "PORTABLE_UI_TRACE app_exit frame={} utc_ms={}",
+                smoke_trace.frame,
+                trace_utc_ms()
+            );
         }
         exit.write(AppExit::Success);
     }
