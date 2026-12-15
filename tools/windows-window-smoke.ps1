@@ -165,6 +165,16 @@ function Set-CourtyardMovementFixture([string]$Project) {
     $pickups[0].pos[0] = $player[0].pos[0]
     $fixture | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $path -Encoding utf8
 }
+# Distinguish an accepted Quit with slow shutdown from an unhandled click.
+function Find-PortableExitRequest([string]$Log, [long]$NotBefore, [long]$NotAfter) {
+    if (-not (Test-Path -LiteralPath $Log -PathType Leaf)) { return }
+    foreach ($line in (Get-Content -LiteralPath $Log -ErrorAction SilentlyContinue)) {
+        if ($line -match 'PORTABLE_UI_TRACE app_exit frame=\d+ utc_ms=(\d+)') {
+            $ms = [long]$Matches[1]
+            if ($ms -ge $NotBefore -and $ms -le $NotAfter) { return $ms }
+        }
+    }
+}
 function Invoke-PortableSmoke {
     # The source and exported directory no longer exist under their old
     # paths, the editor has exited, and the game starts from an unrelated cwd.
@@ -355,11 +365,23 @@ function Invoke-PortableSmoke {
             try { Start-Sleep -Milliseconds 70 }
             finally { [BevyWindowSmoke]::SendLeftButton($false) }
             $click.Stop()
-            Report "Portable: click_up utc_ms=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())"
+            $quitUp = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+            Report "Portable: click_up utc_ms=$quitUp"
             Report "Portable: SendInput accepted both mouse events; down/up elapsed $($click.ElapsedMilliseconds) ms."
             if (-not $portable.WaitForExit(12000)) {
-                Report "Portable: quit_timeout utc_ms=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())"
+                $quitTimeout = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                Report "Portable: quit_timeout utc_ms=$quitTimeout"
                 Save-QuitState $win $visible $x $y 'timeout'
+                $request = Find-PortableExitRequest (Join-Path $out 'portable.stderr.txt') ($quitUp - $click.ElapsedMilliseconds - 20) $quitTimeout
+                if ($null -ne $request) {
+                    Report "Portable: accepted Quit requested AppExit at $request before the timeout; no Escape sent."
+                    if ($portable.WaitForExit(12000)) {
+                        $portable.Refresh()
+                        $ended = ([DateTimeOffset]($portable.ExitTime)).ToUnixTimeMilliseconds()
+                        throw "Portable: accepted Quit exceeded the 12 s budget; exit code $($portable.ExitCode) after $($ended - $quitUp) ms without Escape."
+                    }
+                    throw 'Portable: accepted Quit requested AppExit but the process remained active after diagnostic wait.'
+                }
                 # Escape reaches the same AppExit branch through keyboard input.
                 # This is diagnostic only: a failed Quit click cannot pass.
                 if ([BevyWindowSmoke]::GetForegroundWindow() -ne $win) {
@@ -370,7 +392,7 @@ function Invoke-PortableSmoke {
                 if ($portable.WaitForExit(12000)) {
                     $portable.Refresh()
                     Report "Portable: exit_after_timeout utc_ms=$(([DateTimeOffset]($portable.ExitTime)).ToUnixTimeMilliseconds())"
-                    throw "Portable: Quit click timed out; Escape exited with code $($portable.ExitCode)."
+                    throw "Portable: No AppExit was observed before the Quit timeout; process exited after diagnostic Escape with code $($portable.ExitCode)."
                 }
                 throw 'Portable: neither the Quit click nor Escape exited within their timeouts.'
             }
