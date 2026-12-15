@@ -330,8 +330,24 @@ fn main() -> std::result::Result<(), String> {
         return Ok(());
     }
     let standalone = packaged || cmd == "--play";
-    build_app(p, dir, standalone).run();
+    let mut app = build_app(p, dir, standalone);
+    let trace_shutdown = standalone
+        && cfg!(windows)
+        && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true");
+    if trace_shutdown {
+        app.add_systems(Last, trace_portable_exit_at_last);
+    }
+    let result = app.run();
+    if trace_shutdown {
+        eprintln!("PORTABLE_UI_TRACE runner_return result={result:?}");
+    }
     Ok(())
+}
+
+fn trace_portable_exit_at_last(mut messages: MessageReader<AppExit>) {
+    for exit in messages.read() {
+        eprintln!("PORTABLE_UI_TRACE last_observed_exit result={exit:?}");
+    }
 }
 
 pub(crate) fn build_app(p: Project, dir: PathBuf, standalone: bool) -> App {
