@@ -335,13 +335,24 @@ fn main() -> std::result::Result<(), String> {
         standalone && cfg!(windows) && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true");
     if trace_shutdown {
         app.add_systems(Last, trace_portable_exit_at_last);
+        use bevy::render::renderer::{RenderGraph, RenderGraphSystems};
         use bevy::render::{Render, RenderApp, RenderSystems};
         if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
             render_app.add_systems(
                 Render,
                 (
                     trace_portable_render_submit.before(RenderSystems::Render),
+                    trace_portable_render_tail
+                        .after(RenderSystems::Render)
+                        .before(RenderSystems::Cleanup),
                     trace_portable_render_done.after(RenderSystems::PostCleanup),
+                ),
+            );
+            render_app.add_systems(
+                RenderGraph,
+                (
+                    trace_portable_graph_begin.before(RenderGraphSystems::Begin),
+                    trace_portable_graph_end.after(RenderGraphSystems::Finish),
                 ),
             );
         }
@@ -384,6 +395,28 @@ impl Drop for PortableShutdownProbe {
 fn trace_portable_render_submit() {
     if TRACE_PORTABLE_EXIT.load(std::sync::atomic::Ordering::Relaxed) {
         eprintln!("PORTABLE_UI_TRACE render_submit utc_ms={}", trace_utc_ms());
+    }
+}
+
+fn trace_portable_graph_begin(cameras: Query<&bevy::render::camera::ExtractedCamera>) {
+    if TRACE_PORTABLE_EXIT.load(std::sync::atomic::Ordering::Relaxed) {
+        eprintln!(
+            "PORTABLE_UI_TRACE graph_begin cameras={} utc_ms={}",
+            cameras.iter().count(),
+            trace_utc_ms()
+        );
+    }
+}
+
+fn trace_portable_graph_end() {
+    if TRACE_PORTABLE_EXIT.load(std::sync::atomic::Ordering::Relaxed) {
+        eprintln!("PORTABLE_UI_TRACE graph_end utc_ms={}", trace_utc_ms());
+    }
+}
+
+fn trace_portable_render_tail() {
+    if TRACE_PORTABLE_EXIT.load(std::sync::atomic::Ordering::Relaxed) {
+        eprintln!("PORTABLE_UI_TRACE render_tail utc_ms={}", trace_utc_ms());
     }
 }
 
