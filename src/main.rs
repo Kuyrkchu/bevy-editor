@@ -330,8 +330,120 @@ fn main() -> std::result::Result<(), String> {
         return Ok(());
     }
     let standalone = packaged || cmd == "--play";
-    build_app(p, dir, standalone).run();
+    let mut app = build_app(p, dir, standalone);
+    let trace_shutdown =
+        standalone && cfg!(windows) && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true");
+    if trace_shutdown {
+        app.add_systems(Last, trace_portable_exit_at_last);
+        use bevy::render::renderer::{RenderGraph, RenderGraphSystems};
+        use bevy::render::{Render, RenderApp, RenderSystems};
+        if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
+            render_app.add_systems(
+                Render,
+                (
+                    trace_portable_render_submit.before(RenderSystems::Render),
+                    trace_portable_render_tail
+                        .after(RenderSystems::Render)
+                        .before(RenderSystems::Cleanup),
+                    trace_portable_render_done.after(RenderSystems::PostCleanup),
+                ),
+            );
+            render_app.add_systems(
+                RenderGraph,
+                (
+                    trace_portable_graph_begin.before(RenderGraphSystems::Begin),
+                    trace_portable_graph_end.after(RenderGraphSystems::Finish),
+                ),
+            );
+        }
+        app.insert_resource(PortableShutdownProbe("main_world_drop"));
+    }
+    let result = app.run();
+    if trace_shutdown {
+        eprintln!(
+            "PORTABLE_UI_TRACE runner_return result={result:?} utc_ms={}",
+            trace_utc_ms()
+        );
+        drop(app);
+        eprintln!(
+            "PORTABLE_UI_TRACE app_drop_complete utc_ms={}",
+            trace_utc_ms()
+        );
+    }
     Ok(())
+}
+
+fn trace_utc_ms() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis()
+}
+
+static TRACE_PORTABLE_EXIT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+#[derive(Resource)]
+struct PortableShutdownProbe(&'static str);
+
+impl Drop for PortableShutdownProbe {
+    fn drop(&mut self) {
+        eprintln!("PORTABLE_UI_TRACE {} utc_ms={}", self.0, trace_utc_ms());
+    }
+}
+
+fn trace_portable_render_submit(cache: Res<bevy::render::render_resource::PipelineCache>) {
+    if TRACE_PORTABLE_EXIT.load(std::sync::atomic::Ordering::Relaxed) {
+        // This public counter covers retained waiting entries, not the private
+        // new-pipeline queue. Zero is not evidence that no pipeline work ran.
+        eprintln!(
+            "PORTABLE_UI_TRACE render_submit utc_ms={} waiting_pipelines={}",
+            trace_utc_ms(),
+            cache.waiting_pipelines().count()
+        );
+    }
+}
+
+fn trace_portable_graph_begin(
+    cameras: Query<&bevy::render::camera::ExtractedCamera>,
+    cache: Res<bevy::render::render_resource::PipelineCache>,
+) {
+    if TRACE_PORTABLE_EXIT.load(std::sync::atomic::Ordering::Relaxed) {
+        eprintln!(
+            "PORTABLE_UI_TRACE graph_begin cameras={} utc_ms={} waiting_pipelines={}",
+            cameras.iter().count(),
+            trace_utc_ms(),
+            cache.waiting_pipelines().count()
+        );
+    }
+}
+
+fn trace_portable_graph_end() {
+    if TRACE_PORTABLE_EXIT.load(std::sync::atomic::Ordering::Relaxed) {
+        eprintln!("PORTABLE_UI_TRACE graph_end utc_ms={}", trace_utc_ms());
+    }
+}
+
+fn trace_portable_render_tail() {
+    if TRACE_PORTABLE_EXIT.load(std::sync::atomic::Ordering::Relaxed) {
+        eprintln!("PORTABLE_UI_TRACE render_tail utc_ms={}", trace_utc_ms());
+    }
+}
+
+fn trace_portable_render_done() {
+    if TRACE_PORTABLE_EXIT.load(std::sync::atomic::Ordering::Relaxed) {
+        eprintln!("PORTABLE_UI_TRACE render_done utc_ms={}", trace_utc_ms());
+    }
+}
+
+fn trace_portable_exit_at_last(mut messages: MessageReader<AppExit>) {
+    for exit in messages.read() {
+        TRACE_PORTABLE_EXIT.store(true, std::sync::atomic::Ordering::Relaxed);
+        eprintln!(
+            "PORTABLE_UI_TRACE last_observed_exit result={exit:?} utc_ms={}",
+            trace_utc_ms()
+        );
+    }
 }
 
 pub(crate) fn build_app(p: Project, dir: PathBuf, standalone: bool) -> App {
@@ -389,6 +501,8 @@ fn panels(
     mut contexts: EguiContexts,
     mut ed: ResMut<Editor>,
     mut exit: MessageWriter<AppExit>,
+    mut smoke_trace: Local<PortableUiTrace>,
+    mut views: Query<&mut Camera, With<temporal::GameView>>,
     nodes: Query<(
         Entity,
         &StableNode,
@@ -424,11 +538,88 @@ fn panels(
             },
         )
     });
-    if ui::draw(contexts.ctx_mut()?, &mut ed) {
+    let ctx = contexts.ctx_mut()?;
+    if ed.standalone && smoke_trace.enabled {
+        smoke_trace.sample(ctx);
+    }
+    if ui::draw(ctx, &mut ed) {
+        // AppExit is observed after this update. Do not extract another game
+        // view while the window is already closing; in-flight work still drains.
+        for mut camera in &mut views {
+            camera.is_active = false;
+        }
+        if ed.standalone && smoke_trace.enabled {
+            eprintln!(
+                "PORTABLE_UI_TRACE app_exit frame={} utc_ms={}",
+                smoke_trace.frame,
+                trace_utc_ms()
+            );
+        }
         exit.write(AppExit::Success);
     }
     Ok(())
 }
+// Bounded diagnostics for the interactive Windows CI smoke, not normal exports.
+struct PortableUiTrace {
+    enabled: bool,
+    frame: u64,
+    last_heartbeat: Option<std::time::Instant>,
+}
+
+impl Default for PortableUiTrace {
+    fn default() -> Self {
+        Self {
+            enabled: cfg!(windows) && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true"),
+            frame: 0,
+            last_heartbeat: None,
+        }
+    }
+}
+
+impl PortableUiTrace {
+    fn sample(&mut self, ctx: &bevy_egui::egui::Context) {
+        use bevy_egui::egui::{Event, Key};
+        use std::time::{Duration, Instant};
+        self.frame += 1;
+        let now = Instant::now();
+        let heartbeat = self
+            .last_heartbeat
+            .is_none_or(|last| now.duration_since(last) >= Duration::from_secs(2));
+        if heartbeat {
+            self.last_heartbeat = Some(now);
+        }
+        let (button_events, escape_events) = ctx.input(|input| {
+            (
+                input
+                    .events
+                    .iter()
+                    .filter(|e| matches!(e, Event::PointerButton { .. }))
+                    .count(),
+                input
+                    .events
+                    .iter()
+                    .filter(|e| {
+                        matches!(
+                            e,
+                            Event::Key {
+                                key: Key::Escape,
+                                ..
+                            }
+                        )
+                    })
+                    .count(),
+            )
+        });
+        if heartbeat || button_events > 0 || escape_events > 0 {
+            eprintln!(
+                "PORTABLE_UI_TRACE frame={} heartbeat={heartbeat} button_events={button_events} escape_events={escape_events} wants_keyboard={}",
+                self.frame,
+                ctx.egui_wants_keyboard_input(),
+            );
+        }
+    }
+}
+
 fn maintenance(
     mut events: MessageReader<FileDragAndDrop>,
     mut ed: ResMut<Editor>,

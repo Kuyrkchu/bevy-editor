@@ -1360,6 +1360,30 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
     }
 }
 
+// CI only: compare native button edges with the actual egui widget response.
+fn trace_quit_hit(response: &e::Response) {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ENABLED
+        .get_or_init(|| cfg!(windows) && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true"))
+    {
+        return;
+    }
+    // `clicked` can query egui input again; evaluate it before taking the input lock.
+    let clicked = response.clicked();
+    response.ctx.input(|input| {
+        for event in &input.events {
+            if let e::Event::PointerButton { pos, button: e::PointerButton::Primary, pressed, .. } = event {
+                eprintln!(
+                    "PORTABLE_QUIT_HIT pressed={pressed} inside={} contains_pointer={} hovered={} down_on={} clicked={} input_time={:.6} pos_x={:.2} pos_y={:.2} pointer_clicked={}",
+                    response.rect.contains(*pos), response.contains_pointer(), response.hovered(),
+                    response.is_pointer_button_down_on(), clicked, input.time, pos.x, pos.y,
+                    input.pointer.button_clicked(e::PointerButton::Primary),
+                );
+            }
+        }
+    });
+}
+
 pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     locale::ensure_fonts(ctx);
     if !ed.styled {
@@ -1439,16 +1463,18 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                             .add(e::Button::image_and_text(ico!(u, "Reload"), tr("Заново")))
                             .on_hover_text("R")
                             .clicked();
-                        stop |= u
-                            .add(e::Button::image_and_text(
-                                ico!(u, "Stop"),
-                                if ed.standalone {
-                                    tr("Выход")
-                                } else {
-                                    tr("Стоп  Esc")
-                                },
-                            ))
-                            .clicked();
+                        let quit = u.add(e::Button::image_and_text(
+                            ico!(u, "Stop"),
+                            if ed.standalone {
+                                tr("Выход")
+                            } else {
+                                tr("Стоп  Esc")
+                            },
+                        ));
+                        if ed.standalone {
+                            trace_quit_hit(&quit);
+                        }
+                        stop |= quit.clicked();
                     });
                 });
             });
