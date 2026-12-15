@@ -335,6 +335,17 @@ fn main() -> std::result::Result<(), String> {
         standalone && cfg!(windows) && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true");
     if trace_shutdown {
         app.add_systems(Last, trace_portable_exit_at_last);
+        use bevy::render::{Render, RenderApp, RenderSystems};
+        if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
+            render_app.add_systems(
+                Render,
+                (
+                    trace_portable_render_submit.before(RenderSystems::Render),
+                    trace_portable_render_done.after(RenderSystems::PostCleanup),
+                ),
+            );
+        }
+        app.insert_resource(PortableShutdownProbe("main_world_drop"));
     }
     let result = app.run();
     if trace_shutdown {
@@ -358,8 +369,33 @@ fn trace_utc_ms() -> u128 {
         .as_millis()
 }
 
+static TRACE_PORTABLE_EXIT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+#[derive(Resource)]
+struct PortableShutdownProbe(&'static str);
+
+impl Drop for PortableShutdownProbe {
+    fn drop(&mut self) {
+        eprintln!("PORTABLE_UI_TRACE {} utc_ms={}", self.0, trace_utc_ms());
+    }
+}
+
+fn trace_portable_render_submit() {
+    if TRACE_PORTABLE_EXIT.load(std::sync::atomic::Ordering::Relaxed) {
+        eprintln!("PORTABLE_UI_TRACE render_submit utc_ms={}", trace_utc_ms());
+    }
+}
+
+fn trace_portable_render_done() {
+    if TRACE_PORTABLE_EXIT.load(std::sync::atomic::Ordering::Relaxed) {
+        eprintln!("PORTABLE_UI_TRACE render_done utc_ms={}", trace_utc_ms());
+    }
+}
+
 fn trace_portable_exit_at_last(mut messages: MessageReader<AppExit>) {
     for exit in messages.read() {
+        TRACE_PORTABLE_EXIT.store(true, std::sync::atomic::Ordering::Relaxed);
         eprintln!(
             "PORTABLE_UI_TRACE last_observed_exit result={exit:?} utc_ms={}",
             trace_utc_ms()
