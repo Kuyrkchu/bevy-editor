@@ -3,7 +3,7 @@
 set -euo pipefail
 
 if [[ $# -lt 2 || $# -gt 3 || -z "${DISPLAY:-}" || "${BEVY_SMOKE_PRIVATE_X11:-}" != 1 ]]; then
-    echo "Usage: BEVY_SMOKE_PRIVATE_X11=1 xvfb-run -a bash $0 RILL OUTPUT [SKYLINE_PROJECT_JSON]" >&2
+    echo "Usage: BEVY_SMOKE_PRIVATE_X11=1 xvfb-run -a bash $0 RILL OUTPUT [SKYLINE_OR_DELAY_PROJECT_JSON]" >&2
     exit 2
 fi
 binary=$(realpath "$1")
@@ -22,6 +22,7 @@ root=$(mktemp -d)
 pid=
 ctrl_down=0
 space_down=0
+d_down=0
 stop_game() {
     if [[ -n "$pid" ]]; then
         kill "$pid" 2>/dev/null || true
@@ -35,6 +36,9 @@ cleanup() {
     fi
     if (( space_down )); then
         xdotool keyup space 2>/dev/null || true
+    fi
+    if (( d_down )); then
+        xdotool keyup d 2>/dev/null || true
     fi
     stop_game
     rm -rf -- "$root"
@@ -124,10 +128,23 @@ skyline_jump() {
     capture "$name-landed" SKYLINE LANDED footer
 }
 
+delay_cross() {
+    local name=$1
+    timeout 5s xdotool windowfocus --sync "$wid"
+    capture "$name-signal" DELAY SIGNAL footer
+    # Hold D through the real gate and the far collectible, not just the hint.
+    d_down=1
+    timeout 5s xdotool keydown d
+    capture "$name-done" Done Restart
+    timeout 5s xdotool keyup d
+    d_down=0
+}
+
 sha256sum "$binary" >"$out/checks.txt"
 title=WindowSmoke
 if [[ -n "$fixture" ]]; then
-    title=Skyline
+    title=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["title"])' "$fixture")
+    [[ "$title" == Skyline || "$title" == Delay ]]
 fi
 project="$root/$title"
 if [[ -n "$fixture" ]]; then
@@ -139,22 +156,31 @@ import sys
 from pathlib import Path
 source, target = map(Path, sys.argv[1:])
 project = json.loads(source.read_text(encoding="utf-8"))
-assert project["title"] == "Skyline"
 scene, = project["scenes"]
-assert scene["platform"]
-# Old Skyline omits this serde default; save writes it for every actor.
-# Make it explicit in the test copy so the strict scene diff stays useful.
+# Old samples omit this serde default; normalize only the disposable copy.
 for actor in scene["actors"]:
     actor.setdefault("model_animation_loop", True)
 pilot, = (a for a in scene["actors"] if a["role"] == "Player")
 assert pilot["name"] == "Pilot"
-pilot["script"] = """
+if project["title"] == "Skyline":
+    assert scene["platform"]
+    pilot["script"] = """
 if state == 0 && grounded { state = 1; }
 if state == 1 && vy > 1.0 { state = 2; }
 if state == 2 && landed { state = 3; log = "SKYLINE LANDED"; }
 if state == 1 { hint = "SKYLINE READY"; }
 if state == 3 { hint = "SKYLINE LANDED"; }
 """.strip()
+else:
+    assert project["title"] == "Delay"
+    plate, = (a for a in scene["actors"] if a["name"] == "Switch")
+    near, far = sorted((a for a in scene["actors"] if a["role"] == "Pickup"), key=lambda a: a["pos"][0])
+    assert near["pos"][0] < plate["pos"][0] < 0 < far["pos"][0]
+    # Start on the plate in this test only; timing and gate animation are stock.
+    pilot["pos"] = [plate["pos"][0], pilot["pos"][1], plate["pos"][2]]
+    near["pos"] = pilot["pos"][:]
+    assert "timer + 0.000001 >= 2.0" in plate["script"] and "emit = true" in plate["script"]
+    plate["script"] += '\nif state == 1 { hint = "DELAY SIGNAL"; }\n'
 target.write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
 PYFIX
 else
@@ -168,7 +194,10 @@ xdotool windowfocus --sync "$wid"
 capture 01-editor File Project
 xdotool key F5
 capture 02-f5 Pause Restart
-if [[ -n "$fixture" ]]; then skyline_jump 02a-f5; fi
+case "$title" in
+    Skyline) skyline_jump 02a-f5 ;;
+    Delay) delay_cross 02a-f5 ;;
+esac
 xdotool key Escape
 capture 03-escape File Project
 
@@ -226,9 +255,12 @@ mkdir "$root/unrelated-cwd"
 pid=$!
 wid=$(window "^$title$")
 capture 05-exported-game Restart Quit
+case "$title" in
+    Skyline) skyline_jump 05a-exported ;;
+    Delay) delay_cross 05a-exported ;;
+esac
 if [[ -n "$fixture" ]]; then
-    skyline_jump 05a-exported
-    # Footer captures reuse the OCR temporary file. Refresh the header for Quit.
+    # Reading a game stage may overwrite the OCR crop; get a fresh header for Quit.
     capture 05-exported-game Restart Quit
 fi
 
