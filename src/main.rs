@@ -392,18 +392,28 @@ impl Drop for PortableShutdownProbe {
     }
 }
 
-fn trace_portable_render_submit() {
+fn trace_portable_render_submit(cache: Res<bevy::render::render_resource::PipelineCache>) {
     if TRACE_PORTABLE_EXIT.load(std::sync::atomic::Ordering::Relaxed) {
-        eprintln!("PORTABLE_UI_TRACE render_submit utc_ms={}", trace_utc_ms());
+        // This public counter covers retained waiting entries, not the private
+        // new-pipeline queue. Zero is not evidence that no pipeline work ran.
+        eprintln!(
+            "PORTABLE_UI_TRACE render_submit utc_ms={} waiting_pipelines={}",
+            trace_utc_ms(),
+            cache.waiting_pipelines().count()
+        );
     }
 }
 
-fn trace_portable_graph_begin(cameras: Query<&bevy::render::camera::ExtractedCamera>) {
+fn trace_portable_graph_begin(
+    cameras: Query<&bevy::render::camera::ExtractedCamera>,
+    cache: Res<bevy::render::render_resource::PipelineCache>,
+) {
     if TRACE_PORTABLE_EXIT.load(std::sync::atomic::Ordering::Relaxed) {
         eprintln!(
-            "PORTABLE_UI_TRACE graph_begin cameras={} utc_ms={}",
+            "PORTABLE_UI_TRACE graph_begin cameras={} utc_ms={} waiting_pipelines={}",
             cameras.iter().count(),
-            trace_utc_ms()
+            trace_utc_ms(),
+            cache.waiting_pipelines().count()
         );
     }
 }
