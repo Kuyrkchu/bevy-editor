@@ -94,13 +94,52 @@ fn relocated_scripted_export_replays_timer() {
         );
         String::from_utf8(output.stdout).unwrap()
     };
+    // The trigger counts only uninterrupted time on the plate and fires once.
     let cases = [
-        ("right=36,idle=100", "ticks=136 score=1 events=0 won=false"),
-        ("right=36,idle=125,right=180", "score=2 events=1 won=true"),
+        (
+            "right=36,idle=105",
+            "ticks=141 score=1 events=0 won=false",
+            None,
+        ),
+        (
+            "right=36,idle=106",
+            "ticks=142 score=1 events=1 won=false",
+            Some(142),
+        ),
+        (
+            "right=36,idle=60,left=36,right=36,idle=105",
+            "ticks=273 score=1 events=0 won=false",
+            None,
+        ),
+        (
+            "right=36,idle=60,left=36,right=36,idle=106",
+            "ticks=274 score=1 events=1 won=false",
+            Some(274),
+        ),
+        (
+            "right=36,idle=125,left=36,right=36,idle=125,right=180",
+            "ticks=452 score=2 events=1 won=true",
+            Some(142),
+        ),
+        (
+            "right=36,idle=125,right=180",
+            "score=2 events=1 won=true",
+            Some(142),
+        ),
     ];
-    let source_logs = cases.map(|(actions, expected)| {
+    let source_logs = cases.map(|(actions, expected, door_tick)| {
         let log = replay(Path::new(bin), Some(&game), actions);
-        assert!(log.trim_end().ends_with(expected), "{log}");
+        assert!(log.trim_end().ends_with(expected), "{actions}: {log}");
+        let mut door_events = log.lines().filter(|line| line.contains("Дверь запущена"));
+        match door_tick {
+            Some(tick) => assert_eq!(
+                door_events.next(),
+                Some(format!("[{tick}] Switch · Дверь запущена").as_str()),
+                "{actions}: {log}"
+            ),
+            None => (),
+        }
+        assert!(door_events.next().is_none(), "{actions}: {log}");
         log
     });
     assert!(
@@ -116,7 +155,7 @@ fn relocated_scripted_export_replays_timer() {
     fs::rename(&build, &relocated).unwrap();
     assert!(relocated.join("Godot-LICENSE.txt").is_file());
     let exe = relocated.join(format!("Game{}", std::env::consts::EXE_SUFFIX));
-    for ((actions, _), source_log) in cases.into_iter().zip(source_logs) {
+    for ((actions, _, _), source_log) in cases.into_iter().zip(source_logs) {
         assert_eq!(replay(&exe, None, actions), source_log);
     }
     fs::remove_dir_all(&temp).unwrap();
