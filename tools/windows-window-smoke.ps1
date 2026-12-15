@@ -105,6 +105,66 @@ function Save-EditorProject([IntPtr]$Window, $Editor, [string]$Project) {
     if ($check.ExitCode -ne 0) { throw "Ctrl+S: saved project failed --check ($($check.ExitCode))." }
     Report 'Ctrl+S: project.json rewritten, scenes unchanged, and --check passed.'
 }
+# WinRT OCR can return the score as one word or several. Parse only the
+# Courtyard HUD row to the left of Restart, never digits elsewhere on screen.
+function Read-CourtyardScore($Items, $Courtyard, $Restart) {
+    $row = @($Items | Where-Object {
+        $_.x -ge ($Courtyard.x + $Courtyard.w - 6) -and $_.x -lt $Restart.x -and
+        [Math]::Abs(($_.y + $_.h/2) - ($Courtyard.y + $Courtyard.h/2)) -le ($Courtyard.h * 0.65)
+    } | Sort-Object x)
+    $found = [regex]::Matches(($row.text -join ' '), '(?<!\S)([0-3])\s*/\s*3(?!\S)')
+    if ($found.Count -eq 1) { return [int]$found[0].Groups[1].Value }
+    return -1
+}
+function Move-PortablePlayer([IntPtr]$Window) {
+    if ([BevyWindowSmoke]::GetForegroundWindow() -ne $Window) {
+        throw 'Portable: focus lost before movement.'
+    }
+    # The disposable fixture lines up one pickup with the spawn on the +Z
+    # axis. Holding S may overshoot, but it cannot skip the fixed-tick pickup.
+    [BevyWindowSmoke]::keybd_event(0x53, 0, 0, [UIntPtr]::Zero)
+    try { Start-Sleep -Milliseconds 3600 }
+    finally { [BevyWindowSmoke]::keybd_event(0x53, 0, 2, [UIntPtr]::Zero) }
+    if ([BevyWindowSmoke]::GetForegroundWindow() -ne $Window) {
+        throw 'Portable: focus lost during movement.'
+    }
+}
+function Click-PortableRestart([IntPtr]$Window, $Visible, $Word, [int]$HudHeight) {
+    $x = [int](($Word.x+$Word.w/2)/3)
+    $y = [int](($Word.y+$Word.h/2)/3)
+    if ($Word.w -le 0 -or $Word.h -le 0 -or $x -lt 4 -or $x -ge ($Visible.Width-4) -or
+        $y -lt 5 -or $y -ge $HudHeight -or [BevyWindowSmoke]::GetForegroundWindow() -ne $Window -or
+        -not [BevyWindowSmoke]::SetCursorPos(($Visible.X+$x),($Visible.Y+$y))) {
+        throw 'Portable: invalid Restart hit location.'
+    }
+    Start-Sleep -Milliseconds 600
+    $cursor = [BevyWindowSmoke+Point]::new()
+    if ([BevyWindowSmoke]::GetForegroundWindow() -ne $Window -or
+        -not [BevyWindowSmoke]::GetCursorPos([ref]$cursor) -or
+        $cursor.X -ne ($Visible.X+$x) -or $cursor.Y -ne ($Visible.Y+$y) -or
+        [BevyWindowSmoke]::WindowFromPoint($cursor) -ne $Window) {
+        throw 'Portable: cursor is not over Restart in the focused game window.'
+    }
+    [BevyWindowSmoke]::SendLeftButton($true)
+    try { Start-Sleep -Milliseconds 70 }
+    finally { [BevyWindowSmoke]::SendLeftButton($false) }
+}
+function Set-CourtyardMovementFixture([string]$Project) {
+    $path = Join-Path $Project 'project.json'
+    $fixture = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
+    $scene = $fixture.scenes[$fixture.start]
+    $player = @($scene.actors | Where-Object { $_.role -eq 'Player' })
+    $pickups = @($scene.actors | Where-Object { $_.role -eq 'Pickup' })
+    if ($scene.name -cne 'Courtyard' -or ($fixture.bindings -join '') -cne 'WASD' -or
+        $player.Count -ne 1 -or $pickups.Count -ne 3 -or $player[0].pos[0] -ne -6 -or
+        $player[0].pos[2] -ne 0 -or $pickups[0].pos[0] -ne -5 -or $pickups[0].pos[2] -ne 3) {
+        throw 'Courtyard: template changed; review the portable movement route.'
+    }
+    # Move only the first Star in the temporary project, before any save or
+    # export checks. Do not edit the shipped demo or the installed editor.
+    $pickups[0].pos[0] = $player[0].pos[0]
+    $fixture | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $path -Encoding utf8
+}
 function Invoke-PortableSmoke {
     # The source and exported directory no longer exist under their old
     # paths, the editor has exited, and the game starts from an unrelated cwd.
@@ -132,6 +192,10 @@ function Invoke-PortableSmoke {
         -RedirectStandardError (Join-Path $out 'portable.stderr.txt')
     Report "Portable: relocated Game.exe PID=$($portable.Id); source moved; unrelated cwd."
     $until = [DateTime]::UtcNow.AddSeconds(55)
+    $stage = 'initial'
+    $retryAt = [DateTime]::MinValue
+    $attempts = 0
+    $lastScore = -1
     $last = [IntPtr]::Zero
     $candidate = Join-Path $out 'portable-last-client.png'
     $hudPath = Join-Path $root 'hud.png'
@@ -207,8 +271,50 @@ function Invoke-PortableSmoke {
             $words | Set-Content -LiteralPath (Join-Path $out 'portable-ocr.json') -Encoding utf8
             $items = @($words | ConvertFrom-Json)
             $quit = @($items | Where-Object { $_.text -match '^Quit$' })
-            if ($quit.Count -ne 1 -or -not ($items | Where-Object { $_.text -match '^Restart$' }) -or
-                -not ($items | Where-Object { $_.text -match '^Courtyard$' })) { continue }
+            $restart = @($items | Where-Object { $_.text -match '^Restart$' })
+            $courtyard = @($items | Where-Object { $_.text -match '^Courtyard$' })
+            if ($quit.Count -ne 1 -or $restart.Count -ne 1 -or $courtyard.Count -ne 1) { continue }
+            $score = Read-CourtyardScore $items $courtyard[0] $restart[0]
+            if ($score -ne $lastScore) {
+                Report "Portable: stage=$stage OCR score=$score (unreadable=-1)."
+                $lastScore = $score
+            }
+            if ($stage -eq 'initial') {
+                if ($score -ne 0) { continue }
+                $frame.Save((Join-Path $out '05-portable-game.png'),[System.Drawing.Imaging.ImageFormat]::Png)
+                Copy-Item -LiteralPath $hudPath -Destination (Join-Path $out '05-portable-hud.png')
+                $stage = 'pickup'
+                $until = [DateTime]::UtcNow.AddSeconds(35)
+                $retryAt = [DateTime]::MinValue
+                $attempts = 0
+            }
+            if ($stage -eq 'pickup') {
+                if ($score -eq 0 -and $attempts -lt 3 -and [DateTime]::UtcNow -ge $retryAt) {
+                    $attempts++
+                    Report "Portable: holding S in Game.exe (attempt $attempts)."
+                    Move-PortablePlayer $win
+                    $retryAt = [DateTime]::UtcNow.AddSeconds(4)
+                }
+                if ($score -ne 1) { continue }
+                $frame.Save((Join-Path $out '06-portable-pickup.png'),[System.Drawing.Imaging.ImageFormat]::Png)
+                Copy-Item -LiteralPath $hudPath -Destination (Join-Path $out '06-portable-hud.png')
+                $stage = 'restart'
+                $until = [DateTime]::UtcNow.AddSeconds(32)
+                $retryAt = [DateTime]::MinValue
+                $attempts = 0
+            }
+            if ($stage -eq 'restart') {
+                if ($score -eq 1 -and $attempts -lt 2 -and [DateTime]::UtcNow -ge $retryAt) {
+                    $attempts++
+                    Report "Portable: clicking Restart in Game.exe (attempt $attempts)."
+                    Click-PortableRestart $win $visible $restart[0] $hudHeight
+                    $retryAt = [DateTime]::UtcNow.AddSeconds(8)
+                }
+                if ($score -ne 0 -or $attempts -eq 0) { continue }
+                $frame.Save((Join-Path $out '07-portable-restart.png'),[System.Drawing.Imaging.ImageFormat]::Png)
+                Copy-Item -LiteralPath $hudPath -Destination (Join-Path $out '07-portable-hud.png')
+                Report 'Portable: observed score 0/3 -> 1/3 via S -> 0/3 via Restart.'
+            }
             if ($quit[0].x -le 0 -or $quit[0].w -le 0 -or $quit[0].y -le 0 -or $quit[0].h -le 0) {
                 throw 'Portable: invalid Quit word coordinates.'
             }
@@ -217,7 +323,6 @@ function Invoke-PortableSmoke {
             if ($x -lt 4 -or $x -ge ($frame.Width-4) -or $y -lt 5 -or $y -ge $hudHeight) {
                 throw 'Portable: Quit is outside the expected client HUD.'
             }
-            $frame.Save((Join-Path $out '05-portable-game.png'),[System.Drawing.Imaging.ImageFormat]::Png)
             if ([BevyWindowSmoke]::GetForegroundWindow() -ne $win) { throw 'Portable: lost focus before Quit.' }
             $target = [BevyWindowSmoke+Point]::new()
             $target.X = $visible.X + $x
@@ -274,11 +379,11 @@ function Invoke-PortableSmoke {
                 throw "Portable: game exited after Quit with code $($portable.ExitCode)."
             }
             Remove-Item -LiteralPath $candidate -ErrorAction SilentlyContinue
-            Report 'Portable: Courtyard HUD and Quit verified; click exited with code 0.'
+            Report 'Portable: Courtyard movement, pickup, Restart and Quit verified; Quit exited with code 0.'
             return
         } finally { $frame.Dispose() }
     }
-    throw 'Portable: visible Courtyard geometry and its Restart/Quit HUD not observed before timeout.'
+    throw "Portable: timed out at stage=$stage; last HUD score=$lastScore (unreadable=-1)."
 }
 try {
     Report "userInteractive=$([Environment]::UserInteractive) session=$((Get-Process -Id $PID).SessionId)"
@@ -336,6 +441,7 @@ public static class BevyWindowSmoke {
     if ($demo.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $project 'project.json'))) {
         throw "Demo creation failed with exit $($demo.ExitCode)."
     }
+    Set-CourtyardMovementFixture $project
     $launch = @{
         FilePath = $Binary
         ArgumentList = "--edit ""$project"""
