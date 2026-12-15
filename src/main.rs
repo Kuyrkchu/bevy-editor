@@ -459,6 +459,7 @@ fn panels(
     mut ed: ResMut<Editor>,
     mut exit: MessageWriter<AppExit>,
     mut smoke_trace: Local<PortableUiTrace>,
+    mut views: Query<&mut Camera, With<temporal::GameView>>,
     nodes: Query<(
         Entity,
         &StableNode,
@@ -499,6 +500,11 @@ fn panels(
         smoke_trace.sample(ctx);
     }
     if ui::draw(ctx, &mut ed) {
+        // AppExit is observed after this update. Do not extract another game
+        // view while the window is already closing; in-flight work still drains.
+        for mut camera in &mut views {
+            camera.is_active = false;
+        }
         if ed.standalone && smoke_trace.enabled {
             eprintln!(
                 "PORTABLE_UI_TRACE app_exit frame={} utc_ms={}",
