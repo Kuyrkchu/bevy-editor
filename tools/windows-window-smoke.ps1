@@ -226,13 +226,14 @@ function Invoke-PortableSmoke {
             }
             Report "Portable: Quit hit location verified at screen ($($cursor.X),$($cursor.Y))."
             Save-QuitState $win $visible $x $y 'hover'
+            # Keep capture I/O outside the down/up interval: this is a click,
+            # not a hold, even when the software renderer is under load.
+            $click = [System.Diagnostics.Stopwatch]::StartNew()
             [BevyWindowSmoke]::SendLeftButton($true)
-            try {
-                Start-Sleep -Milliseconds 350
-                Save-QuitState $win $visible $x $y 'held'
-            }
+            try { Start-Sleep -Milliseconds 70 }
             finally { [BevyWindowSmoke]::SendLeftButton($false) }
-            Report 'Portable: SendInput accepted both mouse events.'
+            $click.Stop()
+            Report "Portable: SendInput accepted both mouse events; down/up elapsed $($click.ElapsedMilliseconds) ms."
             if (-not $portable.WaitForExit(12000)) {
                 Save-QuitState $win $visible $x $y 'timeout'
                 # Escape reaches the same AppExit branch through keyboard input.
