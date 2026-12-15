@@ -142,6 +142,10 @@ project = json.loads(source.read_text(encoding="utf-8"))
 assert project["title"] == "Skyline"
 scene, = project["scenes"]
 assert scene["platform"]
+# Old Skyline omits this serde default; save writes it for every actor.
+# Make it explicit in the test copy so the strict scene diff stays useful.
+for actor in scene["actors"]:
+    actor.setdefault("model_animation_loop", True)
 pilot, = (a for a in scene["actors"] if a["role"] == "Player")
 assert pilot["name"] == "Pilot"
 pilot["script"] = """
