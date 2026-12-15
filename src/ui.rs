@@ -1374,9 +1374,10 @@ fn trace_quit_hit(response: &e::Response) {
         for event in &input.events {
             if let e::Event::PointerButton { pos, button: e::PointerButton::Primary, pressed, .. } = event {
                 eprintln!(
-                    "PORTABLE_QUIT_HIT pressed={pressed} inside={} contains_pointer={} hovered={} down_on={} clicked={}",
+                    "PORTABLE_QUIT_HIT pressed={pressed} inside={} contains_pointer={} hovered={} down_on={} clicked={} input_time={:.6} pos_x={:.2} pos_y={:.2} pointer_clicked={}",
                     response.rect.contains(*pos), response.contains_pointer(), response.hovered(),
-                    response.is_pointer_button_down_on(), clicked,
+                    response.is_pointer_button_down_on(), clicked, input.time, pos.x, pos.y,
+                    input.pointer.button_clicked(e::PointerButton::Primary),
                 );
             }
         }
