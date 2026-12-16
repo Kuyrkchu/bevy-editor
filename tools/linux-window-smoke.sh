@@ -92,7 +92,9 @@ capture() {
             cp "$candidate" "$out/last-frame.png"
             printf '%s\n' "$found" >"$out/$name.ocr.txt"
             if grep -Fqw "$first" <<<"$found" && grep -Fqw "$second" <<<"$found" &&
-                { [[ "$require_scene" == 0 ]] || skyline_frame "$candidate" "$name"; } &&
+                { [[ "$require_scene" == 0 ]] ||
+                    { [[ "$require_scene" == native ]] && native_scene_colors "$candidate" >/dev/null; } ||
+                    { [[ "$require_scene" == 1 ]] && skyline_frame "$candidate" "$name"; }; } &&
                 { [[ "$first" != Done ]] || grep -Eq '(^|[^0-9])2[[:space:]]*/[[:space:]]*2([^0-9]|$)' <<<"$found"; }; then
                 cp "$candidate" "$out/$name.png"
                 printf '%s: visible %s and %s\n' "$name" "$first" "$second" | tee -a "$out/checks.txt"
@@ -103,6 +105,15 @@ capture() {
     done
     echo "$name: did not see '$first' and '$second'" >&2
     return 1
+}
+
+# The HUD can finish a frame before the camera's first 3D draw.
+# Retry capture until the scene interior has meaningful pixel variation.
+native_scene_colors() {
+    local colors
+    colors=$(convert "$1" -gravity Center -crop 70%x55%+0+0 +repage -format '%k' info:) || return 1
+    [[ "$colors" =~ ^[0-9]+$ ]] && (( colors >= 64 )) || return 1
+    printf '%s\n' "$colors"
 }
 
 # Separate detection of scene pixels from chrome and the scripted HUD marker.
@@ -339,7 +350,7 @@ if [[ -n "${BEVY_SMOKE_NATIVE:-}" ]]; then
         (cd "$root/unrelated-cwd" && exec "$executable" "$@") >"$out/$phase.log" 2>&1 &
         pid=$!
         wid=$(window "^$title$")
-        capture "$phase" Restart Quit native-topbar
+        capture "$phase" Restart Quit native-topbar native
         for _ in {1..40}; do
             grep -Fxq "$marker" "$out/$phase.log" && break
             kill -0 "$pid" 2>/dev/null || break
@@ -347,8 +358,8 @@ if [[ -n "${BEVY_SMOKE_NATIVE:-}" ]]; then
         done
         [[ $(grep -Fxc "$marker" "$out/$phase.log") == 1 ]]
         # Exclude the header and look for a rendered scene, not only UI.
-        colors=$(convert "$out/$phase.png" -gravity Center -crop 70%x55%+0+0 +repage -format '%k' info:)
-        if ! [[ "$colors" =~ ^[0-9]+$ ]] || (( colors < 64 )); then
+        local colors
+        if ! colors=$(native_scene_colors "$out/$phase.png"); then
             echo "$phase: scene was not rendered" >&2
             exit 1
         fi
