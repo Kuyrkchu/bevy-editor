@@ -19,9 +19,13 @@ fn attach_counter(mut commands: Commands, nodes: Query<Entity, Added<SceneNode>>
     }
 }
 
-fn tick_counter(mut counters: Query<&mut NativeCounter>) {
+fn tick_counter(mut counters: Query<&mut NativeCounter>, mut reported: Local<bool>) {
     for mut counter in &mut counters {
         counter.0 = counter.0.saturating_add(1);
+        if counter.0 == 3 && !*reported && std::env::var_os("RILL_NATIVE_WINDOW_SMOKE").is_some() {
+            eprintln!("RILL_NATIVE_WINDOW_SMOKE: scene counter advanced");
+            *reported = true;
+        }
     }
 }
 
