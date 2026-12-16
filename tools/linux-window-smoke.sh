@@ -71,18 +71,23 @@ window() {
 capture() {
     local name=$1 first=$2 second=$3 band=${4:-header} require_scene=${5:-0}
     local candidate="$root/snapshot.png" header="$root/header.png" found
-    local crop=1440x110+0+0 gravity=NorthWest
+    local crop=1440x110+0+0 gravity=NorthWest scale=200%
+    local -a ocr_filters=()
     if [[ "$band" == footer ]]; then
         gravity=South
         crop=900x135+0+0
     elif [[ "$band" == delay-topbar ]]; then
         # The arena wall touches the lower part of the old OCR band after victory.
         crop=1440x46+0+0
+    elif [[ "$band" == native-topbar ]]; then
+        # Native example uses a compact Quit label beside an icon. Suppress the button outline for OCR.
+        scale=300%
+        ocr_filters=(-colorspace Gray -threshold 42% -negate)
     fi
     for _ in {1..24}; do
         kill -0 "$pid" 2>/dev/null || { echo "$name: application exited" >&2; return 1; }
         if timeout 4s import -window "$wid" "$candidate" 2>/dev/null &&
-            convert "$candidate" -gravity "$gravity" -crop "$crop" +repage -resize 200% "$header" &&
+            convert "$candidate" -gravity "$gravity" -crop "$crop" +repage -resize "$scale" "${ocr_filters[@]}" "$header" &&
             found=$(tesseract "$header" stdout --psm 11 -l eng 2>/dev/null); then
             cp "$candidate" "$out/last-frame.png"
             printf '%s\n' "$found" >"$out/$name.ocr.txt"
@@ -273,18 +278,23 @@ if [[ -n "$fixture" ]]; then
 fi
 
 click_quit() {
-    # The captured header is the window origin cropped and scaled by 2.
+    local phase=${1:-05-exported-game} scale=${2:-2} quit_x quit_y quit_status
+    # The captured header starts at the window origin; undo its OCR scaling.
     # Click the English test fixture's Quit label by OCR position.
     if ! read -r quit_x quit_y < <(
         tesseract "$root/header.png" stdout --psm 11 -l eng tsv 2>/dev/null |
-            awk -F '\t' '$1 == 5 && $12 == "Quit" && $9 > 0 && $10 > 0 {
-                x = int(($7 + $9 / 2) / 2)
-                y = int(($8 + $10 / 2) / 2)
-                count++
+            awk -F '\t' -v scale="$scale" '$1 == 5 && $9 > 0 && $10 > 0 {
+                word = $12
+                gsub(/^[^[:alnum:]]+|[^[:alnum:]]+$/, "", word)
+                if (word == "Quit") {
+                    x = int(($7 + $9 / 2) / scale)
+                    y = int(($8 + $10 / 2) / scale)
+                    count++
+                }
             }
             END { if (count == 1) print x, y; else exit 1 }'
     ); then
-        echo '05-exported-game: could not locate one Quit button' | tee -a "$out/checks.txt" >&2
+        printf '%s: could not locate one Quit button\n' "$phase" | tee -a "$out/checks.txt" >&2
         exit 1
     fi
     timeout 5s xdotool windowfocus --sync "$wid"
@@ -294,18 +304,18 @@ click_quit() {
         sleep 0.25
     done
     if kill -0 "$pid" 2>/dev/null; then
-        echo '05-exported-game: still running after clicking Quit' | tee -a "$out/checks.txt" >&2
+        printf '%s: still running after clicking Quit\n' "$phase" | tee -a "$out/checks.txt" >&2
         exit 1
     fi
     quit_status=0
     wait "$pid" || quit_status=$?
     pid=
     if (( quit_status != 0 )); then
-        printf '05-exported-game: Quit exited with status %s\n' "$quit_status" |
+        printf '%s: Quit exited with status %s\n' "$phase" "$quit_status" |
             tee -a "$out/checks.txt" >&2
         exit 1
     fi
-    echo '05-exported-game: clicked Quit; standalone process exited cleanly' | tee -a "$out/checks.txt"
+    printf '%s: clicked Quit; standalone process exited cleanly\n' "$phase" | tee -a "$out/checks.txt"
     rm -f -- "$out/last-frame.png"
 }
 click_quit
@@ -329,7 +339,7 @@ if [[ -n "${BEVY_SMOKE_NATIVE:-}" ]]; then
         (cd "$root/unrelated-cwd" && exec "$executable" "$@") >"$out/$phase.log" 2>&1 &
         pid=$!
         wid=$(window "^$title$")
-        capture "$phase" Restart Quit
+        capture "$phase" Restart Quit native-topbar
         for _ in {1..40}; do
             grep -Fxq "$marker" "$out/$phase.log" && break
             kill -0 "$pid" 2>/dev/null || break
@@ -344,7 +354,7 @@ if [[ -n "${BEVY_SMOKE_NATIVE:-}" ]]; then
         fi
         printf '%s: native system advanced on an authored scene node; %s scene colors\n' \
             "$phase" "$colors" | tee -a "$out/checks.txt"
-        click_quit
+        click_quit "$phase" 3
     }
 
     native_probe 06-native-project "$native" "$root/native launch"
