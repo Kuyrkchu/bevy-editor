@@ -272,37 +272,87 @@ if [[ -n "$fixture" ]]; then
     fi
 fi
 
-# The captured header is the window origin cropped and scaled by 2.
-# Click the English test fixture's Quit label by OCR position.
-if ! read -r quit_x quit_y < <(
-    tesseract "$root/header.png" stdout --psm 11 -l eng tsv 2>/dev/null |
-        awk -F '\t' '$1 == 5 && $12 == "Quit" && $9 > 0 && $10 > 0 {
-            x = int(($7 + $9 / 2) / 2)
-            y = int(($8 + $10 / 2) / 2)
-            count++
-        }
-        END { if (count == 1) print x, y; else exit 1 }'
-); then
-    echo '05-exported-game: could not locate one Quit button' | tee -a "$out/checks.txt" >&2
-    exit 1
+click_quit() {
+    # The captured header is the window origin cropped and scaled by 2.
+    # Click the English test fixture's Quit label by OCR position.
+    if ! read -r quit_x quit_y < <(
+        tesseract "$root/header.png" stdout --psm 11 -l eng tsv 2>/dev/null |
+            awk -F '\t' '$1 == 5 && $12 == "Quit" && $9 > 0 && $10 > 0 {
+                x = int(($7 + $9 / 2) / 2)
+                y = int(($8 + $10 / 2) / 2)
+                count++
+            }
+            END { if (count == 1) print x, y; else exit 1 }'
+    ); then
+        echo '05-exported-game: could not locate one Quit button' | tee -a "$out/checks.txt" >&2
+        exit 1
+    fi
+    timeout 5s xdotool windowfocus --sync "$wid"
+    timeout 5s xdotool mousemove --window "$wid" "$quit_x" "$quit_y" click 1
+    for _ in {1..60}; do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.25
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+        echo '05-exported-game: still running after clicking Quit' | tee -a "$out/checks.txt" >&2
+        exit 1
+    fi
+    quit_status=0
+    wait "$pid" || quit_status=$?
+    pid=
+    if (( quit_status != 0 )); then
+        printf '05-exported-game: Quit exited with status %s\n' "$quit_status" |
+            tee -a "$out/checks.txt" >&2
+        exit 1
+    fi
+    echo '05-exported-game: clicked Quit; standalone process exited cleanly' | tee -a "$out/checks.txt"
+    rm -f -- "$out/last-frame.png"
+}
+click_quit
+
+if [[ -n "${BEVY_SMOKE_NATIVE:-}" ]]; then
+    [[ -z "$fixture" ]] || { echo 'Native smoke uses the default 3D demo' >&2; exit 2; }
+    native=$(realpath "$BEVY_SMOKE_NATIVE")
+    mkdir "$root/native launch"
+    cp -a "$root/MovedSource/." "$root/native launch/"
+    mv "$root/MovedSource" "$root/Archived editor source"
+    marker='RILL_NATIVE_WINDOW_SMOKE: scene counter advanced'
+    if grep -Fxq "$marker" "$out/exported-game.log"; then
+        echo "Ordinary export unexpectedly ran the native plugin" >&2
+        exit 1
+    fi
+    export RILL_NATIVE_WINDOW_SMOKE=1
+
+    native_probe() {
+        local phase=$1 executable=$2
+        shift 2
+        (cd "$root/unrelated-cwd" && exec "$executable" "$@") >"$out/$phase.log" 2>&1 &
+        pid=$!
+        wid=$(window "^$title$")
+        capture "$phase" Restart Quit
+        for _ in {1..40}; do
+            grep -Fxq "$marker" "$out/$phase.log" && break
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.25
+        done
+        [[ $(grep -Fxc "$marker" "$out/$phase.log") == 1 ]]
+        # Exclude the header and look for a rendered scene, not only UI.
+        colors=$(convert "$out/$phase.png" -gravity Center -crop 70%x55%+0+0 +repage -format '%k' info:)
+        if ! [[ "$colors" =~ ^[0-9]+$ ]] || (( colors < 64 )); then
+            echo "$phase: scene was not rendered" >&2
+            exit 1
+        fi
+        printf '%s: native system advanced on an authored scene node; %s scene colors\n' \
+            "$phase" "$colors" | tee -a "$out/checks.txt"
+        click_quit
+    }
+
+    native_probe 06-native-project "$native" "$root/native launch"
+    "$native" --export "$root/native launch" "$root/NativeExport"
+    cmp "$native" "$root/NativeExport/Game"
+    mv "$root/native launch" "$root/Archived native source"
+    mv "$root/NativeExport" "$root/Relocated native game"
+    test ! -e "$root/native launch"
+    test ! -e "$root/NativeExport"
+    native_probe 07-native-exported "$root/Relocated native game/Game"
 fi
-timeout 5s xdotool windowfocus --sync "$wid"
-timeout 5s xdotool mousemove --window "$wid" "$quit_x" "$quit_y" click 1
-for _ in {1..60}; do
-    kill -0 "$pid" 2>/dev/null || break
-    sleep 0.25
-done
-if kill -0 "$pid" 2>/dev/null; then
-    echo '05-exported-game: still running after clicking Quit' | tee -a "$out/checks.txt" >&2
-    exit 1
-fi
-quit_status=0
-wait "$pid" || quit_status=$?
-pid=
-if (( quit_status != 0 )); then
-    printf '05-exported-game: Quit exited with status %s\n' "$quit_status" |
-        tee -a "$out/checks.txt" >&2
-    exit 1
-fi
-echo '05-exported-game: clicked Quit; standalone process exited cleanly' | tee -a "$out/checks.txt"
-rm -f -- "$out/last-frame.png"
