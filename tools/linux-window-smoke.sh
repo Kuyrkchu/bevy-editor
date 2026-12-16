@@ -75,6 +75,9 @@ capture() {
     if [[ "$band" == footer ]]; then
         gravity=South
         crop=900x135+0+0
+    elif [[ "$band" == delay-topbar ]]; then
+        # The arena wall touches the lower part of the old OCR band after victory.
+        crop=1440x46+0+0
     fi
     for _ in {1..24}; do
         kill -0 "$pid" 2>/dev/null || { echo "$name: application exited" >&2; return 1; }
@@ -84,7 +87,8 @@ capture() {
             cp "$candidate" "$out/last-frame.png"
             printf '%s\n' "$found" >"$out/$name.ocr.txt"
             if grep -Fqw "$first" <<<"$found" && grep -Fqw "$second" <<<"$found" &&
-                { [[ "$require_scene" == 0 ]] || skyline_frame "$candidate" "$name"; }; then
+                { [[ "$require_scene" == 0 ]] || skyline_frame "$candidate" "$name"; } &&
+                { [[ "$first" != Done ]] || grep -Eq '(^|[^0-9])2[[:space:]]*/[[:space:]]*2([^0-9]|$)' <<<"$found"; }; then
                 cp "$candidate" "$out/$name.png"
                 printf '%s: visible %s and %s\n' "$name" "$first" "$second" | tee -a "$out/checks.txt"
                 return
@@ -135,7 +139,7 @@ delay_cross() {
     # Hold D through the real gate and the far collectible, not just the hint.
     d_down=1
     timeout 5s xdotool keydown d
-    capture "$name-done" Done Restart
+    capture "$name-done" Done Restart delay-topbar
     timeout 5s xdotool keyup d
     d_down=0
 }
@@ -261,7 +265,11 @@ case "$title" in
 esac
 if [[ -n "$fixture" ]]; then
     # Reading a game stage may overwrite the OCR crop; get a fresh header for Quit.
-    capture 05-exported-game Restart Quit
+    if [[ "$title" == Delay ]]; then
+        capture 05-exported-game Restart Quit delay-topbar
+    else
+        capture 05-exported-game Restart Quit
+    fi
 fi
 
 # The captured header is the window origin cropped and scaled by 2.
