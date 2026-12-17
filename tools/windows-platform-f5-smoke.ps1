@@ -82,12 +82,48 @@ function Send-PortableJump([IntPtr]$Window) {
         throw 'Portable Space: Windows did not observe a complete stable down/up cycle.'
     }
 }
-function Save-EditorProject([IntPtr]$Window, $Editor, [string]$Project) {
+function Read-SceneField($Frame, [string]$Label) {
+    # Restrict OCR to the Inspector's scene-name field. The Scene Tree and tab
+    # show the same string, but are not the editable field under test.
+    $left = [int]($Frame.Width * 0.70)
+    $top = [int]($Frame.Height * 0.55)
+    $width = [int]($Frame.Width * 0.27)
+    $height = [int]($Frame.Height * 0.041)
+    $region = [System.Drawing.Rectangle]::new($left, $top, $width, $height)
+    $crop = $Frame.Clone($region, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $ocrPath = Join-Path $out 'last-scene-field.png'
+    try { $crop.Save($ocrPath, [System.Drawing.Imaging.ImageFormat]::Png) }
+    finally { $crop.Dispose() }
+    $json = & $ocrHost -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $ocr -Png $ocrPath
+    if ($LASTEXITCODE -ne 0) { throw "Inspector OCR failed ($LASTEXITCODE)." }
+    $words = @($json | ConvertFrom-Json)
+    $hits = @($words | Where-Object { $_.text -ieq $Label })
+    Report "Inspector: expected '$Label'; read '$((@($words | ForEach-Object text)) -join ' ')'."
+    if ($hits.Count -ne 1) { throw "Expected one '$Label' in the Inspector scene-name field." }
+    [System.Drawing.Point]::new($left + [int]($hits[0].x + $hits[0].w / 2),
+        $top + [int]($hits[0].y + $hits[0].h / 2))
+}
+function Edit-SceneName([IntPtr]$Window, $Visible, $Frame, [string]$OldName, [string]$NewName) {
+    $point = Read-SceneField $Frame $OldName
+    if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
+        throw 'Inspector: editor lost focus before the click.'
+    }
+    [System.Windows.Forms.Cursor]::Position =
+        [System.Drawing.Point]::new($Visible.X + $point.X, $Visible.Y + $point.Y)
+    [BevyPlatformSmoke]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    try { Start-Sleep -Milliseconds 100 }
+    finally { [BevyPlatformSmoke]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) }
+    Start-Sleep -Milliseconds 300
+    if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
+        throw 'Inspector: editor lost focus before text input.'
+    }
+    # Home + Shift-End selects only the current field, not the editor Ctrl+A shortcut.
+    [System.Windows.Forms.SendKeys]::SendWait("{HOME}+{END}$NewName{TAB}")
+    Start-Sleep -Milliseconds 300
+}
+function Save-EditorProject([IntPtr]$Window, $Editor, [string]$Project, [string]$ExpectedScenes) {
     $projectFile = Join-Path $Project 'project.json'
-    $beforeScene = (Get-Content -LiteralPath $projectFile -Raw | ConvertFrom-Json).scenes |
-        ConvertTo-Json -Depth 100 -Compress
-    # A quiet no-op save must still touch the project file. Never infer a
-    # write from a GUI toast or its text.
+    # Require a fresh write and compare actual data, not a GUI toast.
     $stale = [DateTime]::new(2000,1,1,0,0,0,[DateTimeKind]::Utc)
     [System.IO.File]::SetLastWriteTimeUtc($projectFile, $stale)
     if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
@@ -109,12 +145,12 @@ function Save-EditorProject([IntPtr]$Window, $Editor, [string]$Project) {
     } finally { [BevyPlatformSmoke]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero) }
     $afterScene = (Get-Content -LiteralPath $projectFile -Raw | ConvertFrom-Json).scenes |
         ConvertTo-Json -Depth 100 -Compress
-    if ($afterScene -cne $beforeScene) {
-        throw 'Ctrl+S: saved project altered the scene data.'
+    if ($afterScene -cne $ExpectedScenes) {
+        throw 'Ctrl+S: saved scenes do not match the single expected Inspector rename.'
     }
     $check = Start-Process -FilePath $Binary -ArgumentList "--check ""$Project""" -PassThru -Wait
     if ($check.ExitCode -ne 0) { throw "Ctrl+S: saved project failed --check ($($check.ExitCode))." }
-    Report 'Ctrl+S: project.json rewritten, scenes unchanged, and --check passed.'
+    Report 'Ctrl+S: project.json rewritten; only the expected scene name changed; --check passed.'
 }
 try {
     Report "userInteractive=$([Environment]::UserInteractive) session=$((Get-Process -Id $PID).SessionId)"
@@ -137,6 +173,7 @@ public static class BevyPlatformSmoke {
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr w);
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 }
 '@
@@ -173,6 +210,9 @@ if state == 3 { hint = "FRESH LANDED"; }
         RedirectStandardOutput = (Join-Path $out 'editor.stdout.txt')
         RedirectStandardError = (Join-Path $out 'editor.stderr.txt')
     }
+    $oldSceneName = [string]$fixture.scenes[0].name
+    $newSceneName = 'Harbor'
+    if ($oldSceneName -cne 'Skyline') { throw 'Expected the Skyline template scene before rename.' }
     $editor = Start-Process @launch
     $deadline = [DateTime]::UtcNow.AddSeconds(65)
     $lastWindow = [IntPtr]::Zero
@@ -272,6 +312,8 @@ if state == 3 { hint = "FRESH LANDED"; }
                         return
                     }
                     if ($phase -eq 4) {
+                        [void](Read-SceneField $frame $newSceneName)
+                        Report "Reopen: renamed scene visible in the Inspector."
                         Report "Reopen: fresh editor process $($editor.Id) loaded the saved project and restored the editor header."
                         Stop-Process -Id $editor.Id
                         if (-not $editor.WaitForExit(5000)) { throw 'Portable: reopened editor did not exit.' }
@@ -292,7 +334,12 @@ if state == 3 { hint = "FRESH LANDED"; }
                             -RedirectStandardError (Join-Path $out 'portable.stderr.txt')
                         $lastWindow = [IntPtr]::Zero
                     } elseif ($phase -eq 3) {
-                        Save-EditorProject $window $editor $project
+                        $expect = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+                        if ($expect.scenes[0].name -cne $oldSceneName) { throw 'Disk scene changed before Inspector edit.' }
+                        $expect.scenes[0].name = $newSceneName
+                        $expectedScenes = $expect.scenes | ConvertTo-Json -Depth 100 -Compress
+                        Edit-SceneName $window $visible $frame $oldSceneName $newSceneName
+                        Save-EditorProject $window $editor $project $expectedScenes
                         # Close the first process before asking a new editor to
                         # load the saved file from disk. Keep separate logs.
                         $firstEditorId = $editor.Id
