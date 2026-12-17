@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Exercise real Windows F5, keyboard jump and landing, Ctrl+S, and reopened editor on a fresh 2D project in CI.
+
 - Verify creation, saving a scripted edit, and replay in a relocated export for a fresh CLI-generated 2D platform project.
 
 - Add a Linux virtual-window smoke check for F5, Esc, save/reopen, and a relocated standalone export, with real window captures from the CI runner.

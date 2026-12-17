@@ -209,3 +209,14 @@ jobs:
           with archive.open("rb") as package:
               digest = hashlib.file_digest(package, "sha256").hexdigest()
           print(f"SHA-256 {digest}  {archive.name} ({archive.stat().st_size} bytes)")
+      - name: Play a fresh 2D project in the Windows editor
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        shell: pwsh
+        run: ./tools/windows-platform-f5-smoke.ps1 -Binary target/debug/rill.exe -Output target/windows-platform-f5-smoke
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: bevy-editor-windows-platform-f5-smoke
+          path: target/windows-platform-f5-smoke/
+          if-no-files-found: ignore

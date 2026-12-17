@@ -1,0 +1,281 @@
+param(
+    [Parameter(Mandatory)][string]$Binary,
+    [Parameter(Mandatory)][string]$Output
+)
+$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
+    throw 'Only run the foreground-window probe on a disposable Windows Actions runner.'
+}
+$Binary = (Resolve-Path -LiteralPath $Binary).Path
+$out = (New-Item -ItemType Directory -Force -Path $Output).FullName
+$root = Join-Path ([System.IO.Path]::GetTempPath()) "BevyWindow-$([Guid]::NewGuid())"
+$project = Join-Path $root 'FreshPlatformSmoke'
+$editor = $null
+$oldDpi = [IntPtr]::Zero
+$editorFrame = $null
+function Report([string]$Message) {
+    $Message | Tee-Object -FilePath (Join-Path $out 'checks.txt') -Append
+}
+function Count-FrameColors($Frame, [int]$FirstRow, [int]$LastRow) {
+    $colors = [System.Collections.Generic.HashSet[int]]::new()
+    for ($y=$FirstRow; $y -lt $LastRow; $y+=7) {
+        for ($x=16; $x -lt ($Frame.Width - 16); $x+=11) {
+            [void]$colors.Add($Frame.GetPixel($x, $y).ToArgb())
+        }
+    }
+    return $colors.Count
+}
+function Measure-HeaderDifference($Reference, $Frame) {
+    if ($Reference.Width -ne $Frame.Width -or $Reference.Height -ne $Frame.Height) {
+        throw 'Editor client size changed between window checkpoints.'
+    }
+    $changed = 0
+    $samples = 0
+    # Compare only the editor's upper-left chrome, not animated scene pixels.
+    for ($y=8; $y -lt 116; $y+=4) {
+        for ($x=10; $x -lt 230; $x+=4) {
+            $a = $Reference.GetPixel($x, $y)
+            $b = $Frame.GetPixel($x, $y)
+            $delta = [Math]::Abs([int]$a.R - [int]$b.R) +
+                [Math]::Abs([int]$a.G - [int]$b.G) +
+                [Math]::Abs([int]$a.B - [int]$b.B)
+            if ($delta -ge 45) { $changed++ }
+            $samples++
+        }
+    }
+    return $changed / $samples
+}
+function Send-EditorKey([IntPtr]$Window, [byte]$Key) {
+    if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
+        throw 'Editor lost focus before the keyboard event.'
+    }
+    [BevyPlatformSmoke]::keybd_event($Key, 0, 0, [UIntPtr]::Zero)
+    try { Start-Sleep -Milliseconds 180 }
+    finally { [BevyPlatformSmoke]::keybd_event($Key, 0, 2, [UIntPtr]::Zero) }
+}
+function Save-EditorProject([IntPtr]$Window, $Editor, [string]$Project) {
+    $projectFile = Join-Path $Project 'project.json'
+    $beforeScene = (Get-Content -LiteralPath $projectFile -Raw | ConvertFrom-Json).scenes |
+        ConvertTo-Json -Depth 100 -Compress
+    # A quiet no-op save must still touch the project file. Never infer a
+    # write from a GUI toast or its text.
+    $stale = [DateTime]::new(2000,1,1,0,0,0,[DateTimeKind]::Utc)
+    [System.IO.File]::SetLastWriteTimeUtc($projectFile, $stale)
+    if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
+        throw 'Ctrl+S: editor lost focus before the save.'
+    }
+    [BevyPlatformSmoke]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero) # Ctrl down
+    try {
+        Start-Sleep -Milliseconds 400
+        Send-EditorKey $Window 0x53 # S
+        $deadline = [DateTime]::UtcNow.AddSeconds(12)
+        do {
+            $Editor.Refresh()
+            if ($Editor.HasExited) { throw 'Ctrl+S: editor closed before saving.' }
+            if ([DateTime]::UtcNow -gt $deadline) {
+                throw 'Ctrl+S: project.json was not rewritten.'
+            }
+            Start-Sleep -Milliseconds 150
+        } until ([System.IO.File]::GetLastWriteTimeUtc($projectFile) -gt $stale.AddDays(1))
+    } finally { [BevyPlatformSmoke]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero) }
+    $afterScene = (Get-Content -LiteralPath $projectFile -Raw | ConvertFrom-Json).scenes |
+        ConvertTo-Json -Depth 100 -Compress
+    if ($afterScene -cne $beforeScene) {
+        throw 'Ctrl+S: saved project altered the scene data.'
+    }
+    $check = Start-Process -FilePath $Binary -ArgumentList "--check ""$Project""" -PassThru -Wait
+    if ($check.ExitCode -ne 0) { throw "Ctrl+S: saved project failed --check ($($check.ExitCode))." }
+    Report 'Ctrl+S: project.json rewritten, scenes unchanged, and --check passed.'
+}
+try {
+    Report "userInteractive=$([Environment]::UserInteractive) session=$((Get-Process -Id $PID).SessionId)"
+    Report "binarySha256=$((Get-FileHash -LiteralPath $Binary).Hash)"
+    if (-not [Environment]::UserInteractive) {
+        throw 'Runner has no interactive desktop; not a GUI pass.'
+    }
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class BevyPlatformSmoke {
+    [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
+    [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr w, out Rect r);
+    [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr w, ref Point p);
+    [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr w, int command);
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr w);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+}
+'@
+    # Use physical pixels for both Win32 coordinates and the screen copy.
+    $oldDpi = [BevyPlatformSmoke]::SetThreadDpiAwarenessContext([IntPtr]::new(-4))
+    if ($oldDpi -eq [IntPtr]::Zero) { throw 'Could not set per-monitor DPI awareness for capture.' }
+    New-Item -ItemType Directory -Path $root | Out-Null
+    $demo = Start-Process -FilePath $Binary -ArgumentList "--platform ""$project""" -PassThru -Wait
+    if ($demo.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $project 'project.json'))) {
+        throw "Platform template creation failed with exit $($demo.ExitCode)."
+    }
+    # Apply a test-only script to the new template, not samples/Skyline.
+    $path = Join-Path $project 'project.json'
+    $fixture = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+    if ($null -eq $fixture.scenes[0].platform) { throw 'Expected a fresh 2D platform scene.' }
+    $pilots = @($fixture.scenes[0].actors | Where-Object name -eq 'Pilot')
+    if ($pilots.Count -ne 1) { throw 'Expected exactly one template Pilot.' }
+    $pilots[0].script = @'
+if state == 0 && grounded { state = 1; }
+if state == 1 && vy > 1.0 { state = 2; }
+if state == 2 && landed { state = 3; }
+if state == 1 { hint = "FRESH READY"; }
+if state == 3 { hint = "FRESH LANDED"; }
+'@
+    [IO.File]::WriteAllText($path, ($fixture | ConvertTo-Json -Depth 100), [Text.UTF8Encoding]::new($false))
+    $check = Start-Process -FilePath $Binary -ArgumentList "--check ""$project""" -PassThru -Wait
+    if ($check.ExitCode -ne 0) { throw 'Fresh 2D fixture did not pass --check.' }
+    $ocr = Join-Path $PSScriptRoot 'windows-smoke-ocr.ps1'
+    $ocrHost = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+    $launch = @{
+        FilePath = $Binary
+        ArgumentList = "--edit ""$project"""
+        PassThru = $true
+        RedirectStandardOutput = (Join-Path $out 'editor.stdout.txt')
+        RedirectStandardError = (Join-Path $out 'editor.stderr.txt')
+    }
+    $editor = Start-Process @launch
+    $deadline = [DateTime]::UtcNow.AddSeconds(65)
+    $lastWindow = [IntPtr]::Zero
+    $renderedFrames = 0
+    $lastColors = 'not captured'
+    $phase = 0
+    $names = @('01-editor','02-f5-ready','03-f5-landed','04-escape','05-reopened')
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $editor.Refresh()
+        if ($editor.HasExited) { throw "Editor exited before capture: $($editor.ExitCode)." }
+        $window = $editor.MainWindowHandle
+        if ($window -ne [IntPtr]::Zero -and $editor.MainWindowTitle -match '^Bevy Editor.*FreshPlatformSmoke') {
+            if ($window -ne $lastWindow) {
+                # Maximize the temporary editor to fit the usable Windows screen.
+                [void][BevyPlatformSmoke]::ShowWindowAsync($window, 3)
+                $lastWindow = $window
+            }
+            [void][BevyPlatformSmoke]::SetForegroundWindow($window)
+            Start-Sleep -Milliseconds 500
+            if ([BevyPlatformSmoke]::GetForegroundWindow() -eq $window -and -not [BevyPlatformSmoke]::IsIconic($window)) {
+                $rect = [BevyPlatformSmoke+Rect]::new()
+                $origin = [BevyPlatformSmoke+Point]::new()
+                if (-not [BevyPlatformSmoke]::GetClientRect($window, [ref]$rect) -or
+                    -not [BevyPlatformSmoke]::ClientToScreen($window, [ref]$origin)) {
+                    throw 'Could not map the focused client area to screen coordinates.'
+                }
+                $screen = [System.Windows.Forms.Screen]::FromHandle($window)
+                $bounds = [System.Drawing.Rectangle]::new($origin.X, $origin.Y, $rect.Right, $rect.Bottom)
+                $visible = [System.Drawing.Rectangle]::Intersect($screen.WorkingArea, $bounds)
+                if ($visible.Width -lt 420 -or $visible.Height -lt 300) {
+                    throw "Focused editor client area too small: $visible"
+                }
+                $frame = [System.Drawing.Bitmap]::new($visible.Width, $visible.Height)
+                try {
+                    $graphics = [System.Drawing.Graphics]::FromImage($frame)
+                    try { $graphics.CopyFromScreen($visible.Location, [System.Drawing.Point]::Empty, $visible.Size) }
+                    finally { $graphics.Dispose() }
+                    if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $window) {
+                        $renderedFrames = 0
+                        continue
+                    }
+                    # ShowWindowAsync queues maximize. A new process can still give us
+                    # its startup size; don't compare its header until it matches.
+                    if ($phase -eq 4 -and ($frame.Width -ne $editorFrame.Width -or
+                        $frame.Height -ne $editorFrame.Height)) {
+                        $renderedFrames = 0
+                        $lastColors = "reopen client ${visible}; expected $($editorFrame.Width)x$($editorFrame.Height)"
+                        $frame.Save((Join-Path $out 'last-client.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+                        continue
+                    }
+                    # Reject blank captures at all stages. F5 needs a different
+                    # upper-left header. Escape and a fresh editor process must restore the baseline.
+                    $topColors = Count-FrameColors $frame 16 114
+                    $middleColors = Count-FrameColors $frame ([int]($frame.Height / 3)) ([int]($frame.Height * 2 / 3))
+                    $delta = if ($phase -eq 0) { 0.0 } else { Measure-HeaderDifference $editorFrame $frame }
+                    $lastColors = "upper=$topColors middle=$middleColors headerDiff=$delta"
+                    $frameMatches = switch ($phase) {
+                        0 { $topColors -ge 12 -and $middleColors -ge 12 }
+                        1 { $middleColors -ge 12 -and $delta -ge 0.18 }
+                        2 { $middleColors -ge 12 -and $delta -ge 0.18 }
+                        3 { $topColors -ge 12 -and $middleColors -ge 12 -and $delta -le 0.06 }
+                        4 { $topColors -ge 12 -and $middleColors -ge 12 -and $delta -le 0.06 }
+                    }
+                    if ($frameMatches -and $phase -in 1,2) {
+                        $width = [Math]::Min(900, $frame.Width)
+                        $left = [int](($frame.Width - $width) / 2)
+                        $region = [System.Drawing.Rectangle]::new($left, $frame.Height - 135, $width, 135)
+                        $footer = $frame.Clone($region, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+                        $ocrPath = Join-Path $out 'last-footer.png'
+                        try { $footer.Save($ocrPath, [System.Drawing.Imaging.ImageFormat]::Png) }
+                        finally { $footer.Dispose() }
+                        $words = & $ocrHost -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $ocr -Png $ocrPath
+                        if ($LASTEXITCODE -ne 0) { throw "Windows OCR failed ($LASTEXITCODE)." }
+                        $read = (@($words | ConvertFrom-Json) | ForEach-Object text) -join ' '
+                        $read | Set-Content -LiteralPath (Join-Path $out 'last-footer.txt')
+                        $expected = if ($phase -eq 1) { 'READY' } else { 'LANDED' }
+                        $frameMatches = $read -match ("\bFRESH\s+" + $expected + "\b")
+                        $lastColors += "; OCR: $read"
+                    }
+                    if (-not $frameMatches) {
+                        $renderedFrames = 0
+                        $frame.Save((Join-Path $out 'last-client.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+                        continue
+                    }
+                    $renderedFrames++
+                    if ($renderedFrames -lt 2) { continue }
+                    $frame.Save((Join-Path $out ($names[$phase] + '.png')), [System.Drawing.Imaging.ImageFormat]::Png)
+                    Remove-Item -LiteralPath (Join-Path $out 'last-client.png') -ErrorAction SilentlyContinue
+                    Report "$($names[$phase]): $($editor.MainWindowTitle); $visible; $lastColors"
+                    if ($phase -eq 4) {
+                        Report "Reopen: fresh editor process $($editor.Id) loaded the saved project and restored the editor header."
+                        return
+                    }
+                    if ($phase -eq 3) {
+                        Save-EditorProject $window $editor $project
+                        # Close the first process before asking a new editor to
+                        # load the saved file from disk. Keep separate logs.
+                        $firstEditorId = $editor.Id
+                        Stop-Process -Id $firstEditorId
+                        if (-not $editor.WaitForExit(5000)) { throw 'Reopen: first editor did not exit.' }
+                        $launch.RedirectStandardOutput = Join-Path $out 'reopen.stdout.txt'
+                        $launch.RedirectStandardError = Join-Path $out 'reopen.stderr.txt'
+                        $editor = Start-Process @launch
+                        if ($editor.Id -eq $firstEditorId) { throw 'Reopen: expected a new editor process.' }
+                        $lastWindow = [IntPtr]::Zero
+                    } elseif ($phase -eq 0) {
+                        $editorFrame = [System.Drawing.Bitmap]::new($frame)
+                        Send-EditorKey $window 0x74 # F5
+                    } elseif ($phase -eq 1) {
+                        Send-EditorKey $window 0x20 # Space; fixture requires upward motion and a landing
+                    } else {
+                        Send-EditorKey $window 0x1B # Escape
+                    }
+                    $phase++
+                    $renderedFrames = 0
+                    $deadline = [DateTime]::UtcNow.AddSeconds(35)
+                    continue
+                } finally { $frame.Dispose() }
+            }
+        }
+        $renderedFrames = 0
+        Start-Sleep -Milliseconds 250
+    }
+    throw "Timed out at $($names[$phase]) before two matching client frames ($lastColors); see runner diagnostics."
+} catch {
+    Report "FAIL: $($_.Exception.Message)"
+    throw
+} finally {
+    if ($null -ne $editorFrame) { $editorFrame.Dispose() }
+    if ($oldDpi -ne [IntPtr]::Zero) { [void][BevyPlatformSmoke]::SetThreadDpiAwarenessContext($oldDpi) }
+    if ($null -ne $editor -and -not $editor.HasExited) {
+        Stop-Process -Id $editor.Id -ErrorAction SilentlyContinue
+        [void]$editor.WaitForExit(3000)
+    }
+    if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+}
