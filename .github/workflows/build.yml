@@ -82,13 +82,27 @@ jobs:
                           time.sleep(0.25)
                       else:
                           raise RuntimeError("The native scene counter did not reach three updates")
+                      proof = workspace / "target/windows-native-window-smoke"
+                      proof.mkdir(parents=True, exist_ok=True)
+                      probe = workspace / "tools/windows-native-window-smoke.ps1"
+                      subprocess.run(["pwsh", "-NoProfile", "-File", probe, "-GamePid", str(process.pid),
+                                      "-Output", proof], cwd=cwd, timeout=70, check=True)
+                      exit_code = process.wait(timeout=3)
+                      if exit_code != 0:
+                          raise RuntimeError(f"Native Quit returned {exit_code}")
                   finally:
                       if process.poll() is None:
                           process.terminate()
                       process.wait(timeout=10)
                       print(log_path.read_text(encoding="utf-8", errors="replace"), flush=True)
-              print("Native Rust system ran from relocated Windows export (process stopped by harness).")
+              print("Native Rust ran from relocated Windows export; real Quit exited with code 0.")
           PY
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: bevy-editor-windows-native-window-smoke
+          path: target/windows-native-window-smoke/
+          if-no-files-found: ignore
       - name: Install Linux virtual-display smoke tools
         if: runner.os == 'Linux'
         run: sudo apt-get install -y xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng mesa-vulkan-drivers libxkbcommon-x11-0
