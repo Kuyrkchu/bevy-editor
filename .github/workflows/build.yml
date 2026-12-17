@@ -23,6 +23,19 @@ jobs:
       - run: cargo +stable check --example native_game --features native-runtime --locked
       - run: cargo +stable build --locked
       - run: cargo +stable run --locked -- --check samples/FirstLight
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify portable archive with the CI debug build
+        timeout-minutes: 5
+        shell: python
+        run: |
+          import subprocess
+          import sys
+          import tomllib
+          with open("Cargo.toml", "rb") as manifest:
+              version = tomllib.load(manifest)["package"]["version"]
+          subprocess.run([sys.executable, "tools/package-desktop.py", "v" + version, "debug"], check=True)
       - name: Install Linux virtual-display smoke tools
         if: runner.os == 'Linux'
         run: sudo apt-get install -y xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng mesa-vulkan-drivers libxkbcommon-x11-0
