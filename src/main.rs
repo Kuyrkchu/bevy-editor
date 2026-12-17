@@ -426,6 +426,9 @@ fn panels(
     });
     if ui::draw(contexts.ctx_mut()?, &mut ed) {
         exit.write(AppExit::Success);
+        if ed.standalone && std::env::var_os("RILL_NATIVE_WINDOW_SMOKE").is_some() {
+            eprintln!("RILL_NATIVE_WINDOW_SMOKE: AppExit enqueued from standalone HUD");
+        }
     }
     Ok(())
 }
