@@ -100,7 +100,7 @@ jobs:
                       proof.mkdir(parents=True, exist_ok=True)
                       probe = workspace / "tools/windows-native-window-smoke.ps1"
                       subprocess.run(["pwsh", "-NoProfile", "-File", probe, "-GamePid", str(process.pid),
-                                      "-Output", proof], cwd=cwd, timeout=70, check=True)
+                                      "-Output", proof, "-GameLog", log_path], cwd=cwd, timeout=70, check=True)
                       exit_code = process.wait(timeout=3)
                       if exit_code != 0:
                           raise RuntimeError(f"Native Quit returned {exit_code}")

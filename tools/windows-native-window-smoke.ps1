@@ -1,7 +1,8 @@
 # Capture actual client pixels and click the OCR-verified native game Quit control.
 param(
     [Parameter(Mandatory)][int]$GamePid,
-    [Parameter(Mandatory)][string]$Output
+    [Parameter(Mandatory)][string]$Output,
+    [Parameter(Mandatory)][string]$GameLog
 )
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or -not [Environment]::UserInteractive) {
@@ -123,7 +124,26 @@ try {
             $target.X = $visible.X+$x
             $target.Y = $visible.Y+$y
             if (-not [BevyNativeSmoke]::SetCursorPos($target.X,$target.Y)) { throw 'Could not position cursor.' }
-            Start-Sleep -Milliseconds 600
+            $hovered = $false
+            $hoverUntil = [DateTime]::UtcNow.AddSeconds(3)
+            do {
+                Start-Sleep -Milliseconds 120
+                $response = Get-Content -LiteralPath $GameLog -Tail 18 |
+                    Where-Object { $_ -match '^RILL_NATIVE_WINDOW_SMOKE: quit hovered=' } |
+                    Select-Object -Last 1
+                $hovered = $response -match 'quit hovered=true down=false clicked=false$'
+            } until ($hovered -or [DateTime]::UtcNow -ge $hoverUntil -or [DateTime]::UtcNow -ge $until)
+            if (-not $hovered) {
+                Write-Output "Quit label at ($x,$y) is not hovered in egui; recapturing, no click sent."
+                # Force a new cursor-moved event even if the next OCR pass returns the same point.
+                [void][BevyNativeSmoke]::SetCursorPos($visible.X+20,$visible.Y+125)
+                continue
+            }
+            $currentOrigin = [BevyNativeSmoke+Point]::new()
+            if (-not [BevyNativeSmoke]::ClientToScreen($win,[ref]$currentOrigin) -or
+                $currentOrigin.X -ne $origin.X -or $currentOrigin.Y -ne $origin.Y) {
+                throw 'FirstLight client origin moved after the hover check.'
+            }
             $cursor = [BevyNativeSmoke+Point]::new()
             if ([BevyNativeSmoke]::GetForegroundWindow() -ne $win -or
                 -not [BevyNativeSmoke]::GetCursorPos([ref]$cursor) -or
@@ -132,7 +152,7 @@ try {
             }
             Write-Output "FirstLight: $($frame.Width)x$($frame.Height); $($colors.Count) sampled colors below HUD; Quit at ($x,$y)."
             [BevyNativeSmoke]::SendLeftButton($true)
-            try { Start-Sleep -Milliseconds 70 }
+            try { Start-Sleep -Milliseconds 150 }
             finally { [BevyNativeSmoke]::SendLeftButton($false) }
             $delay = [System.Diagnostics.Stopwatch]::StartNew()
             if (-not $game.WaitForExit(12000)) { throw 'Quit did not stop the native game within 12 seconds.' }
@@ -141,7 +161,7 @@ try {
             return
         } finally { $frame.Dispose() }
     }
-    throw 'Timed out before finding rendered scene pixels and the FirstLight Quit button.'
+    throw 'Timed out before confirming rendered scene pixels and a hover on the FirstLight Quit button.'
 } finally {
     [void][BevyNativeSmoke]::SetThreadDpiAwarenessContext($oldDpi)
 }

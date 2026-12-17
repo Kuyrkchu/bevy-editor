@@ -1360,6 +1360,27 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
     }
 }
 
+static QUIT_SMOKE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+// Instrumentation only: input still enters through the real egui button.
+fn trace_quit_pointer(ctx: &e::Context, quit: &e::Response) {
+    let hovered = quit.hovered();
+    let id = e::Id::new("native-quit-smoke-hover");
+    let changed = ctx.data_mut(|data| {
+        let changed = data.get_temp::<bool>(id) != Some(hovered);
+        data.insert_temp(id, hovered);
+        changed
+    });
+    let edge = ctx.input(|i| i.pointer.any_pressed() || i.pointer.any_released());
+    if changed || edge {
+        eprintln!(
+            "RILL_NATIVE_WINDOW_SMOKE: quit hovered={hovered} down={} clicked={}",
+            ctx.input(|i| i.pointer.primary_down()),
+            quit.clicked()
+        );
+    }
+}
+
 pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     locale::ensure_fonts(ctx);
     if !ed.styled {
@@ -1439,16 +1460,22 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                             .add(e::Button::image_and_text(ico!(u, "Reload"), tr("Заново")))
                             .on_hover_text("R")
                             .clicked();
-                        stop |= u
-                            .add(e::Button::image_and_text(
-                                ico!(u, "Stop"),
-                                if ed.standalone {
-                                    tr("Выход")
-                                } else {
-                                    tr("Стоп  Esc")
-                                },
-                            ))
-                            .clicked();
+                        let quit = u.add(e::Button::image_and_text(
+                            ico!(u, "Stop"),
+                            if ed.standalone {
+                                tr("Выход")
+                            } else {
+                                tr("Стоп  Esc")
+                            },
+                        ));
+                        if ed.standalone
+                            && *QUIT_SMOKE.get_or_init(|| {
+                                std::env::var_os("RILL_NATIVE_WINDOW_SMOKE").is_some()
+                            })
+                        {
+                            trace_quit_pointer(ctx, &quit);
+                        }
+                        stop |= quit.clicked();
                     });
                 });
             });
