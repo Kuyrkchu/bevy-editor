@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a Linux virtual-window smoke check for F5, Esc, save/reopen, and a relocated standalone export, with real window captures from the CI runner.
 - Before publishing a portable desktop archive, replay the exported Delay and Skyline games after moving them away from the editor and their original project paths.
 
 ## 0.11.3 desktop preview
