@@ -53,6 +53,35 @@ function Send-EditorKey([IntPtr]$Window, [byte]$Key) {
     try { Start-Sleep -Milliseconds 180 }
     finally { [BevyPlatformSmoke]::keybd_event($Key, 0, 2, [UIntPtr]::Zero) }
 }
+function Send-PortableJump([IntPtr]$Window) {
+    $space = 0x20
+    if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
+        throw 'Portable Space: window lost focus before key down.'
+    }
+    if (([BevyPlatformSmoke]::GetAsyncKeyState($space) -band 0x8000) -ne 0) {
+        throw 'Portable Space: Space was already down before test.'
+    }
+    $heldSamples = 0
+    [BevyPlatformSmoke]::keybd_event($space, 0, 0, [UIntPtr]::Zero)
+    try {
+        # One physical key stroke, sustained across several fixed updates even on a slow runner.
+        for ($i = 0; $i -lt 6; $i++) {
+            Start-Sleep -Milliseconds 100
+            if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
+                throw "Portable Space: window lost focus during key hold at sample $i."
+            }
+            if (([BevyPlatformSmoke]::GetAsyncKeyState($space) -band 0x8000) -ne 0) {
+                $heldSamples++
+            }
+        }
+    } finally { [BevyPlatformSmoke]::keybd_event($space, 0, 2, [UIntPtr]::Zero) }
+    Start-Sleep -Milliseconds 100
+    $released = ([BevyPlatformSmoke]::GetAsyncKeyState($space) -band 0x8000) -eq 0
+    Report "Portable Space: downSamples=$heldSamples/6 released=$released (OS key state, not in-game proof)."
+    if ($heldSamples -ne 6 -or -not $released) {
+        throw 'Portable Space: Windows did not observe a complete stable down/up cycle.'
+    }
+}
 function Save-EditorProject([IntPtr]$Window, $Editor, [string]$Project) {
     $projectFile = Join-Path $Project 'project.json'
     $beforeScene = (Get-Content -LiteralPath $projectFile -Raw | ConvertFrom-Json).scenes |
@@ -107,6 +136,7 @@ public static class BevyPlatformSmoke {
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr w, int command);
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr w);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 }
 '@
@@ -276,7 +306,9 @@ if state == 3 { hint = "FRESH LANDED"; }
                     } elseif ($phase -eq 0) {
                         $editorFrame = [System.Drawing.Bitmap]::new($frame)
                         Send-EditorKey $window 0x74 # F5
-                    } elseif ($phase -in 1,5) {
+                    } elseif ($phase -eq 5) {
+                        Send-PortableJump $window
+                    } elseif ($phase -eq 1) {
                         Send-EditorKey $window 0x20 # Space; fixture requires upward motion and a landing
                     } else {
                         Send-EditorKey $window 0x1B # Escape
