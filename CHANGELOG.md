@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Exercise real Windows F5, keyboard jump and landing, Ctrl+S, and reopened editor on a fresh 2D project in CI.
+- Exercise real Windows F5, keyboard jump and landing, Ctrl+S, and reopened editor on a fresh 2D project in CI. Then launch the relocated standalone export from an unrelated working directory and prove keyboard input, landing, and clean window close.
 
 - Verify creation, saving a scripted edit, and replay in a relocated export for a fresh CLI-generated 2D platform project.
 

@@ -149,12 +149,13 @@ if state == 3 { hint = "FRESH LANDED"; }
     $renderedFrames = 0
     $lastColors = 'not captured'
     $phase = 0
-    $names = @('01-editor','02-f5-ready','03-f5-landed','04-escape','05-reopened')
+    $names = @('01-editor','02-f5-ready','03-f5-landed','04-escape','05-reopened','06-portable-ready','07-portable-landed')
     while ([DateTime]::UtcNow -lt $deadline) {
         $editor.Refresh()
         if ($editor.HasExited) { throw "Editor exited before capture: $($editor.ExitCode)." }
         $window = $editor.MainWindowHandle
-        if ($window -ne [IntPtr]::Zero -and $editor.MainWindowTitle -match '^Bevy Editor.*FreshPlatformSmoke') {
+        $expectedTitle = if ($phase -lt 5) { '^Bevy Editor.*FreshPlatformSmoke' } else { '^' + [regex]::Escape([string]$fixture.title) + '$' }
+        if ($window -ne [IntPtr]::Zero -and $editor.MainWindowTitle -match $expectedTitle) {
             if ($window -ne $lastWindow) {
                 # Maximize the temporary editor to fit the usable Windows screen.
                 [void][BevyPlatformSmoke]::ShowWindowAsync($window, 3)
@@ -197,7 +198,7 @@ if state == 3 { hint = "FRESH LANDED"; }
                     # upper-left header. Escape and a fresh editor process must restore the baseline.
                     $topColors = Count-FrameColors $frame 16 114
                     $middleColors = Count-FrameColors $frame ([int]($frame.Height / 3)) ([int]($frame.Height * 2 / 3))
-                    $delta = if ($phase -eq 0) { 0.0 } else { Measure-HeaderDifference $editorFrame $frame }
+                    $delta = if ($phase -eq 0) { 0.0 } elseif ($phase -lt 5) { Measure-HeaderDifference $editorFrame $frame } else { 0.0 }
                     $lastColors = "upper=$topColors middle=$middleColors headerDiff=$delta"
                     $frameMatches = switch ($phase) {
                         0 { $topColors -ge 12 -and $middleColors -ge 12 }
@@ -205,8 +206,9 @@ if state == 3 { hint = "FRESH LANDED"; }
                         2 { $middleColors -ge 12 -and $delta -ge 0.18 }
                         3 { $topColors -ge 12 -and $middleColors -ge 12 -and $delta -le 0.06 }
                         4 { $topColors -ge 12 -and $middleColors -ge 12 -and $delta -le 0.06 }
+                        { $_ -in 5,6 } { $middleColors -ge 12 }
                     }
-                    if ($frameMatches -and $phase -in 1,2) {
+                    if ($frameMatches -and $phase -in 1,2,5,6) {
                         $width = [Math]::Min(900, $frame.Width)
                         $left = [int](($frame.Width - $width) / 2)
                         $region = [System.Drawing.Rectangle]::new($left, $frame.Height - 135, $width, 135)
@@ -218,7 +220,7 @@ if state == 3 { hint = "FRESH LANDED"; }
                         if ($LASTEXITCODE -ne 0) { throw "Windows OCR failed ($LASTEXITCODE)." }
                         $read = (@($words | ConvertFrom-Json) | ForEach-Object text) -join ' '
                         $read | Set-Content -LiteralPath (Join-Path $out 'last-footer.txt')
-                        $expected = if ($phase -eq 1) { 'READY' } else { 'LANDED' }
+                        $expected = if ($phase -in 1,5) { 'READY' } else { 'LANDED' }
                         $frameMatches = $read -match ("\bFRESH\s+" + $expected + "\b")
                         $lastColors += "; OCR: $read"
                     }
@@ -232,11 +234,34 @@ if state == 3 { hint = "FRESH LANDED"; }
                     $frame.Save((Join-Path $out ($names[$phase] + '.png')), [System.Drawing.Imaging.ImageFormat]::Png)
                     Remove-Item -LiteralPath (Join-Path $out 'last-client.png') -ErrorAction SilentlyContinue
                     Report "$($names[$phase]): $($editor.MainWindowTitle); $visible; $lastColors"
-                    if ($phase -eq 4) {
-                        Report "Reopen: fresh editor process $($editor.Id) loaded the saved project and restored the editor header."
+                    if ($phase -eq 6) {
+                        if (-not $editor.CloseMainWindow() -or -not $editor.WaitForExit(12000) -or $editor.ExitCode -ne 0) {
+                            throw 'Portable: game did not exit cleanly after the OS close request.'
+                        }
+                        Report 'Portable: relocated Game.exe painted, responded to Space with a new landing, and exited 0 after OS close.'
                         return
                     }
-                    if ($phase -eq 3) {
+                    if ($phase -eq 4) {
+                        Report "Reopen: fresh editor process $($editor.Id) loaded the saved project and restored the editor header."
+                        Stop-Process -Id $editor.Id
+                        if (-not $editor.WaitForExit(5000)) { throw 'Portable: reopened editor did not exit.' }
+                        $export = Join-Path $root 'Original Export'
+                        $relocated = Join-Path $root 'Relocated Game'
+                        $unrelated = Join-Path $root 'Unrelated Working Directory'
+                        $pack = Start-Process -FilePath $Binary -ArgumentList "--export ""$project"" ""$export""" -PassThru -Wait
+                        if ($pack.ExitCode -ne 0) { throw "Portable: export failed ($($pack.ExitCode))." }
+                        Move-Item -LiteralPath $project -Destination (Join-Path $root 'Moved Source')
+                        Move-Item -LiteralPath $export -Destination $relocated
+                        New-Item -ItemType Directory -Path $unrelated | Out-Null
+                        if ((Test-Path -LiteralPath $project) -or (Test-Path -LiteralPath $export)) {
+                            throw 'Portable: an original path remained after relocation.'
+                        }
+                        $portable = Join-Path $relocated 'Game.exe'
+                        $editor = Start-Process -FilePath $portable -WorkingDirectory $unrelated -PassThru `
+                            -RedirectStandardOutput (Join-Path $out 'portable.stdout.txt') `
+                            -RedirectStandardError (Join-Path $out 'portable.stderr.txt')
+                        $lastWindow = [IntPtr]::Zero
+                    } elseif ($phase -eq 3) {
                         Save-EditorProject $window $editor $project
                         # Close the first process before asking a new editor to
                         # load the saved file from disk. Keep separate logs.
@@ -251,7 +276,7 @@ if state == 3 { hint = "FRESH LANDED"; }
                     } elseif ($phase -eq 0) {
                         $editorFrame = [System.Drawing.Bitmap]::new($frame)
                         Send-EditorKey $window 0x74 # F5
-                    } elseif ($phase -eq 1) {
+                    } elseif ($phase -in 1,5) {
                         Send-EditorKey $window 0x20 # Space; fixture requires upward motion and a landing
                     } else {
                         Send-EditorKey $window 0x1B # Escape
