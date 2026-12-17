@@ -53,13 +53,13 @@ function Send-EditorKey([IntPtr]$Window, [byte]$Key) {
     try { Start-Sleep -Milliseconds 180 }
     finally { [BevyPlatformSmoke]::keybd_event($Key, 0, 2, [UIntPtr]::Zero) }
 }
-function Send-PortableJump([IntPtr]$Window) {
+function Send-StableJump([IntPtr]$Window, [string]$Context) {
     $space = 0x20
     if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
-        throw 'Portable Space: window lost focus before key down.'
+        throw "${Context} Space: window lost focus before key down."
     }
     if (([BevyPlatformSmoke]::GetAsyncKeyState($space) -band 0x8000) -ne 0) {
-        throw 'Portable Space: Space was already down before test.'
+        throw "${Context} Space: Space was already down before test."
     }
     $heldSamples = 0
     [BevyPlatformSmoke]::keybd_event($space, 0, 0, [UIntPtr]::Zero)
@@ -68,7 +68,7 @@ function Send-PortableJump([IntPtr]$Window) {
         for ($i = 0; $i -lt 6; $i++) {
             Start-Sleep -Milliseconds 100
             if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
-                throw "Portable Space: window lost focus during key hold at sample $i."
+                throw "${Context} Space: window lost focus during key hold at sample $i."
             }
             if (([BevyPlatformSmoke]::GetAsyncKeyState($space) -band 0x8000) -ne 0) {
                 $heldSamples++
@@ -77,9 +77,9 @@ function Send-PortableJump([IntPtr]$Window) {
     } finally { [BevyPlatformSmoke]::keybd_event($space, 0, 2, [UIntPtr]::Zero) }
     Start-Sleep -Milliseconds 100
     $released = ([BevyPlatformSmoke]::GetAsyncKeyState($space) -band 0x8000) -eq 0
-    Report "Portable Space: downSamples=$heldSamples/6 released=$released (OS key state, not in-game proof)."
+    Report "${Context} Space: downSamples=$heldSamples/6 released=$released (OS key state, not in-game proof)."
     if ($heldSamples -ne 6 -or -not $released) {
-        throw 'Portable Space: Windows did not observe a complete stable down/up cycle.'
+        throw "${Context} Space: Windows did not observe a complete stable down/up cycle."
     }
 }
 function Read-SceneField($Frame, [string]$Label) {
@@ -92,16 +92,33 @@ function Read-SceneField($Frame, [string]$Label) {
     $region = [System.Drawing.Rectangle]::new($left, $top, $width, $height)
     $crop = $Frame.Clone($region, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $ocrPath = Join-Path $out 'last-scene-field.png'
-    try { $crop.Save($ocrPath, [System.Drawing.Imaging.ImageFormat]::Png) }
-    finally { $crop.Dispose() }
+    # Native Windows OCR missed the small but complete 12 px text on the
+    # runner. Magnify the same crop and convert the detected center back.
+    $scale = 3
+    $pad = 12
+    $scaled = [System.Drawing.Bitmap]::new($width * $scale + 2 * $pad, $height * $scale + 2 * $pad)
+    try {
+        $g = [System.Drawing.Graphics]::FromImage($scaled)
+        try {
+            $g.Clear([System.Drawing.Color]::FromArgb(28, 29, 33))
+            $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $dest = [System.Drawing.Rectangle]::new($pad, $pad, $width * $scale, $height * $scale)
+            $g.DrawImage($crop, $dest)
+        } finally { $g.Dispose() }
+        $scaled.Save($ocrPath, [System.Drawing.Imaging.ImageFormat]::Png)
+    } finally { $scaled.Dispose(); $crop.Dispose() }
     $json = & $ocrHost -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $ocr -Png $ocrPath
     if ($LASTEXITCODE -ne 0) { throw "Inspector OCR failed ($LASTEXITCODE)." }
     $words = @($json | ConvertFrom-Json)
     $hits = @($words | Where-Object { $_.text -ieq $Label })
-    Report "Inspector: expected '$Label'; read '$((@($words | ForEach-Object text)) -join ' ')'."
+    Report "Inspector: expected '$Label'; read '$((@($words | ForEach-Object text)) -join ' ')'." | Out-Host
     if ($hits.Count -ne 1) { throw "Expected one '$Label' in the Inspector scene-name field." }
-    [System.Drawing.Point]::new($left + [int]($hits[0].x + $hits[0].w / 2),
-        $top + [int]($hits[0].y + $hits[0].h / 2))
+    $cx = ($hits[0].x + $hits[0].w / 2 - $pad) / $scale
+    $cy = ($hits[0].y + $hits[0].h / 2 - $pad) / $scale
+    if ($cx -lt 0 -or $cx -ge $width -or $cy -lt 0 -or $cy -ge $height) {
+        throw 'Inspector OCR center was outside the original crop.'
+    }
+    [System.Drawing.Point]::new($left + [int]$cx, $top + [int]$cy)
 }
 function Edit-SceneName([IntPtr]$Window, $Visible, $Frame, [string]$OldName, [string]$NewName) {
     $point = Read-SceneField $Frame $OldName
@@ -354,9 +371,9 @@ if state == 3 { hint = "FRESH LANDED"; }
                         $editorFrame = [System.Drawing.Bitmap]::new($frame)
                         Send-EditorKey $window 0x74 # F5
                     } elseif ($phase -eq 5) {
-                        Send-PortableJump $window
+                        Send-StableJump $window 'Portable'
                     } elseif ($phase -eq 1) {
-                        Send-EditorKey $window 0x20 # Space; fixture requires upward motion and a landing
+                        Send-StableJump $window 'F5' # Same single Space hold as the standalone game.
                     } else {
                         Send-EditorKey $window 0x1B # Escape
                     }
