@@ -4,6 +4,11 @@ on:
     branches: ["**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_archive_proof:
+        description: Check portable release archives without publishing
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -23,6 +28,19 @@ jobs:
       - run: cargo +stable check --example native_game --features native-runtime --locked
       - run: cargo +stable build --locked
       - run: cargo +stable run --locked -- --check samples/FirstLight
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify portable archive with the CI debug build
+        timeout-minutes: 5
+        shell: python
+        run: |
+          import subprocess
+          import sys
+          import tomllib
+          with open("Cargo.toml", "rb") as manifest:
+              version = tomllib.load(manifest)["package"]["version"]
+          subprocess.run([sys.executable, "tools/package-desktop.py", "v" + version, "debug"], check=True)
       - name: Install Linux virtual-display smoke tools
         if: runner.os == 'Linux'
         run: sudo apt-get install -y xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng mesa-vulkan-drivers libxkbcommon-x11-0
@@ -54,3 +72,26 @@ jobs:
             samples/Delay/project.json
             samples/Skyline/project.json
             docs/
+      - name: Verify release archive and print SHA-256 without publishing
+        if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.release_archive_proof
+        timeout-minutes: 40
+        env:
+          CARGO_TARGET_DIR: target/portable-release-proof
+        shell: python
+        run: |
+          import hashlib
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tomllib
+
+          with open("Cargo.toml", "rb") as manifest:
+              version = tomllib.load(manifest)["package"]["version"]
+          subprocess.run(["cargo", "+stable", "build", "--release", "--locked"], check=True)
+          subprocess.run([sys.executable, "tools/package-desktop.py", "v" + version, "release"], check=True)
+          platform_suffix = "Windows-x64.zip" if sys.platform == "win32" else "Linux-x86_64.tar.gz"
+          archive = Path(os.environ["CARGO_TARGET_DIR"]) / "packages" / f"Bevy-Editor-{version}-{platform_suffix}"
+          with archive.open("rb") as package:
+              digest = hashlib.file_digest(package, "sha256").hexdigest()
+          print(f"SHA-256 {digest}  {archive.name} ({archive.stat().st_size} bytes)")
