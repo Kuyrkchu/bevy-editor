@@ -9,7 +9,8 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
 $Binary = (Resolve-Path -LiteralPath $Binary).Path
 $out = (New-Item -ItemType Directory -Force -Path $Output).FullName
 $root = Join-Path ([System.IO.Path]::GetTempPath()) "BevyWindow-$([Guid]::NewGuid())"
-$project = Join-Path $root 'FreshPlatformSmoke'
+$sourceHome = Join-Path $root 'Проекты редактора'
+$project = Join-Path $sourceHome 'FreshPlatformSmoke'
 $editor = $null
 $oldDpi = [IntPtr]::Zero
 $editorFrame = $null
@@ -409,7 +410,8 @@ public static class BevyPlatformSmoke {
     # Use physical pixels for both Win32 coordinates and the screen copy.
     $oldDpi = [BevyPlatformSmoke]::SetThreadDpiAwarenessContext([IntPtr]::new(-4))
     if ($oldDpi -eq [IntPtr]::Zero) { throw 'Could not set per-monitor DPI awareness for capture.' }
-    New-Item -ItemType Directory -Path $root | Out-Null
+    New-Item -ItemType Directory -Path $sourceHome -Force | Out-Null
+    Report 'Unicode path fixture: fresh source in Cyrillic parent; export, relocation, and independent working directory use Cyrillic and spaces.'
     $demo = Start-Process -FilePath $Binary -ArgumentList "--platform ""$project""" -PassThru -Wait
     if ($demo.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $project 'project.json'))) {
         throw "Platform template creation failed with exit $($demo.ExitCode)."
@@ -555,12 +557,12 @@ if state == 3 { hint = "FRESH LANDED"; }
                         Test-TreeScroll $window $origin $visible
                         Stop-Process -Id $editor.Id
                         if (-not $editor.WaitForExit(5000)) { throw 'Portable: reopened editor did not exit.' }
-                        $export = Join-Path $root 'Original Export'
-                        $relocated = Join-Path $root 'Relocated Game'
-                        $unrelated = Join-Path $root 'Unrelated Working Directory'
+                        $export = Join-Path $root 'Исходный экспорт'
+                        $relocated = Join-Path $root 'Перенесённая игра'
+                        $unrelated = Join-Path $root 'Отдельный рабочий каталог'
                         $pack = Start-Process -FilePath $Binary -ArgumentList "--export ""$project"" ""$export""" -PassThru -Wait
                         if ($pack.ExitCode -ne 0) { throw "Portable: export failed ($($pack.ExitCode))." }
-                        Move-Item -LiteralPath $project -Destination (Join-Path $root 'Moved Source')
+                        Move-Item -LiteralPath $project -Destination (Join-Path $root 'Архив исходника')
                         Move-Item -LiteralPath $export -Destination $relocated
                         New-Item -ItemType Directory -Path $unrelated | Out-Null
                         if ((Test-Path -LiteralPath $project) -or (Test-Path -LiteralPath $export)) {
