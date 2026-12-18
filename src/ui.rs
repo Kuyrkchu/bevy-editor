@@ -456,8 +456,16 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
             });
             let (keys, texts) = u.input(|input| {
                 (
-                    input.events.iter().filter(|event| matches!(event, e::Event::Key { pressed: true, .. })).count(),
-                    input.events.iter().filter(|event| matches!(event, e::Event::Text(_))).count(),
+                    input
+                        .events
+                        .iter()
+                        .filter(|event| matches!(event, e::Event::Key { pressed: true, .. }))
+                        .count(),
+                    input
+                        .events
+                        .iter()
+                        .filter(|event| matches!(event, e::Event::Text(_)))
+                        .count(),
                 )
             });
             if changed_state || scene_name.changed() || (state.2 && keys + texts > 0) {
@@ -467,7 +475,12 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
                     .as_millis();
                 eprintln!(
                     "RILL_INSPECTOR_SMOKE: ms={ms} hovered={} down={} focus={} selected={} changed={} keys={keys} text_events={texts} length={}",
-                    state.0, state.1, state.2, state.3, scene_name.changed(), s.name.chars().count()
+                    state.0,
+                    state.1,
+                    state.2,
+                    state.3,
+                    scene_name.changed(),
+                    s.name.chars().count()
                 );
             }
         }
