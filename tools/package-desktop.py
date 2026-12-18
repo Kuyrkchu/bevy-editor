@@ -5,7 +5,27 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
+
+def move_editor_for_replay(editor, destination):
+    """Retry a transient Windows directory lock without bypassing the move."""
+    delays = (0.10, 0.20, 0.40, 0.80, 1.60)
+    for attempt in range(len(delays) + 1):
+        try:
+            return editor.rename(destination)
+        except PermissionError as exc:
+            if (
+                sys.platform != "win32"
+                or getattr(exc, "winerror", None) not in (5, 32, 33)
+                or attempt == len(delays)
+            ):
+                raise
+            delay = delays[attempt]
+            print(f"Portable replay: moving editor hit WinError {exc.winerror}; "
+                  f"retry {attempt + 1}/{len(delays)} in {delay:.2f}s.", flush=True)
+            time.sleep(delay)
+
 
 def smoke_exported_games(editor, work, binary_name):
     """Build two games with the unpacked editor and replay the moved exports."""
@@ -33,7 +53,7 @@ def smoke_exported_games(editor, work, binary_name):
 
     # Remove the original paths from the replay: the editor and its bundled
     # samples are now elsewhere, as is the generated project.
-    editor.rename(work / "Moved editor")
+    move_editor_for_replay(editor, work / "Moved editor")
     delay.rename(work / "Moved scripted project")
     moved = exports.rename(work / "Relocated games")
     executable = "Game.exe" if binary_name.endswith(".exe") else "Game"
