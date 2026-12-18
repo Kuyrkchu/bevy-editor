@@ -134,9 +134,35 @@ function Edit-SceneName([IntPtr]$Window, $Visible, $Frame, [string]$OldName, [st
     if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
         throw 'Inspector: editor lost focus before text input.'
     }
-    # Home + Shift-End selects only the current field, not the editor Ctrl+A shortcut.
-    [System.Windows.Forms.SendKeys]::SendWait("{HOME}+{END}$NewName{TAB}")
-    Start-Sleep -Milliseconds 300
+    Report "Inspector: clicked screen x=$($Visible.X + $point.X) y=$($Visible.Y + $point.Y)."
+    # Drive real Windows key down/up events separately, not one SendKeys batch.
+    # Home + Shift-End selects this field without the editor's Ctrl+A shortcut.
+    Send-EditorKey $Window 0x24 # Home
+    [BevyPlatformSmoke]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero) # Shift down
+    try { Send-EditorKey $Window 0x23 } # End
+    finally { [BevyPlatformSmoke]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero) }
+    foreach ($letter in $NewName.ToCharArray()) {
+        $upper = [char]::IsUpper($letter)
+        if ($upper) { [BevyPlatformSmoke]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero) }
+        try { Send-EditorKey $Window ([byte][char]::ToUpperInvariant($letter)) }
+        finally {
+            if ($upper) { [BevyPlatformSmoke]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero) }
+        }
+    }
+    Send-EditorKey $Window 0x09 # Tab commits the text field and removes its caret.
+    Start-Sleep -Milliseconds 500
+    if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
+        throw 'Inspector: editor lost focus before the pre-save capture.'
+    }
+    $edited = [System.Drawing.Bitmap]::new($Visible.Width, $Visible.Height)
+    try {
+        $graphics = [System.Drawing.Graphics]::FromImage($edited)
+        try { $graphics.CopyFromScreen($Visible.Location, [System.Drawing.Point]::Empty, $Visible.Size) }
+        finally { $graphics.Dispose() }
+        $edited.Save((Join-Path $out '04a-inspector-before-save.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+        [void](Read-SceneField $edited $NewName)
+    } finally { $edited.Dispose() }
+    Report "Inspector: '$NewName' visibly entered before Ctrl+S."
 }
 function Save-EditorProject([IntPtr]$Window, $Editor, [string]$Project, [string]$ExpectedScenes) {
     $projectFile = Join-Path $Project 'project.json'
@@ -160,9 +186,14 @@ function Save-EditorProject([IntPtr]$Window, $Editor, [string]$Project, [string]
             Start-Sleep -Milliseconds 150
         } until ([System.IO.File]::GetLastWriteTimeUtc($projectFile) -gt $stale.AddDays(1))
     } finally { [BevyPlatformSmoke]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero) }
-    $afterScene = (Get-Content -LiteralPath $projectFile -Raw | ConvertFrom-Json).scenes |
-        ConvertTo-Json -Depth 100 -Compress
+    $saved = Get-Content -LiteralPath $projectFile -Raw | ConvertFrom-Json
+    $afterScene = $saved.scenes | ConvertTo-Json -Depth 100 -Compress
     if ($afterScene -cne $ExpectedScenes) {
+        $expected = $ExpectedScenes | ConvertFrom-Json
+        Report "Ctrl+S mismatch: first saved scene '$($saved.scenes[0].name)', expected '$(@($expected)[0].name)'."
+        # Fixture data only. Keep both versions to separate the rename from unrelated save normalization.
+        Set-Content -LiteralPath (Join-Path $out 'expected-scenes.json') -Value $ExpectedScenes -Encoding utf8
+        Set-Content -LiteralPath (Join-Path $out 'saved-scenes.json') -Value $afterScene -Encoding utf8
         throw 'Ctrl+S: saved scenes do not match the single expected Inspector rename.'
     }
     $check = Start-Process -FilePath $Binary -ArgumentList "--check ""$Project""" -PassThru -Wait
