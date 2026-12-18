@@ -167,7 +167,7 @@ function Edit-SceneName([IntPtr]$Window, $Visible, $Frame, [string]$OldName, [st
             }
             $confirmed = $null -ne (Get-Content -LiteralPath $trace -Tail 30 |
                 Where-Object {
-                    $_ -match '^RILL_INSPECTOR_SMOKE: ms=(\d+) .*focus=true selected=true changed=false keys=[1-9]\d* text_events=0 length=7$' -and
+                    $_ -match '^RILL_INSPECTOR_SMOKE: ms=(\d+) .*focus=true selected=true changed=false keys=[1-9]\d* text_events=0 length=7 expected_match=false$' -and
                         [long]$Matches[1] -ge $since
                 } | Select-Object -Last 1)
             if (!$confirmed) { Start-Sleep -Milliseconds 100 }
@@ -183,6 +183,7 @@ function Edit-SceneName([IntPtr]$Window, $Visible, $Frame, [string]$OldName, [st
         finally { $graphics.Dispose() }
         $selection.Save((Join-Path $out '04a-inspector-selection.png'), [System.Drawing.Imaging.ImageFormat]::Png)
     } finally { $selection.Dispose() }
+    $typingSince = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     foreach ($letter in $NewName.ToCharArray()) {
         $vk = [byte][char]([char]::ToUpperInvariant($letter))
         if ($vk -lt 0x41 -or $vk -gt 0x5A) { throw 'Inspector fixture accepts ASCII letters only.' }
@@ -194,16 +195,35 @@ function Edit-SceneName([IntPtr]$Window, $Visible, $Frame, [string]$OldName, [st
     if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
         throw 'Inspector: editor lost focus before the pre-save capture.'
     }
+    $typedDeadline = [DateTime]::UtcNow.AddSeconds(3)
+    $exactText = $false
+    do {
+        if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
+            throw 'Inspector: editor lost focus while accepting the new name.'
+        }
+        $exactText = $null -ne (Get-Content -LiteralPath $trace -Tail 30 |
+            Where-Object {
+                $_ -match '^RILL_INSPECTOR_SMOKE: ms=(\d+) .*focus=true selected=false changed=true .*expected_match=true$' -and
+                    [long]$Matches[1] -ge $typingSince
+            } | Select-Object -Last 1)
+        if (!$exactText) { Start-Sleep -Milliseconds 100 }
+    } until ($exactText -or [DateTime]::UtcNow -ge $typedDeadline)
+    if (!$exactText) { throw 'Inspector: field did not contain the exact intended name.' }
     $edited = [System.Drawing.Bitmap]::new($Visible.Width, $Visible.Height)
     try {
         $graphics = [System.Drawing.Graphics]::FromImage($edited)
         try { $graphics.CopyFromScreen($Visible.Location, [System.Drawing.Point]::Empty, $Visible.Size) }
         finally { $graphics.Dispose() }
         $edited.Save((Join-Path $out '04b-inspector-before-save.png'), [System.Drawing.Imaging.ImageFormat]::Png)
-        [void](Read-SceneField $edited $NewName)
+        try {
+            [void](Read-SceneField $edited $NewName)
+        } catch {
+            Report ('Inspector: pre-save screenshot did not corroborate the exact field value: ' + $_.Exception.Message)
+        }
     } finally { $edited.Dispose() }
-    # Inspect the edited field before pressing Tab, which can redraw a stale frame.
-    Report "Inspector: '$NewName' visibly entered before Ctrl+S."
+    # The first window's capture can be stale. Require exact app state here;
+    # strict project JSON and OCR in the fresh editor remain mandatory.
+    Report "Inspector: exact value confirmed by the widget before Ctrl+S."
     Send-EditorKey $Window 0x09 # Leave the text field; saving is a separate step.
 }
 function Save-EditorProject([IntPtr]$Window, $Editor, [string]$Project, [string]$ExpectedScenes) {
@@ -306,7 +326,7 @@ if state == 3 { hint = "FRESH LANDED"; }
     # Restrict the application's event trace to this synthetic editor process.
     $previousInspectorSmoke = $env:RILL_INSPECTOR_SMOKE
     try {
-        $env:RILL_INSPECTOR_SMOKE = '1'
+        $env:RILL_INSPECTOR_SMOKE = $newSceneName
         $editor = Start-Process @launch
     } finally {
         $env:RILL_INSPECTOR_SMOKE = $previousInspectorSmoke

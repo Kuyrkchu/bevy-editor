@@ -438,7 +438,9 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
         title(u, tr("СЦЕНА"));
         let scene_name = u.text_edit_singleline(&mut s.name);
         // Diagnostics for the disposable GUI fixture only. Do not log scene names or typed text.
-        if *INSPECTOR_SMOKE.get_or_init(|| std::env::var_os("RILL_INSPECTOR_SMOKE").is_some()) {
+        if let Some(expected) =
+            INSPECTOR_SMOKE.get_or_init(|| std::env::var("RILL_INSPECTOR_SMOKE").ok())
+        {
             let selected = e::TextEdit::load_state(u.ctx(), scene_name.id)
                 .and_then(|state| state.cursor.char_range())
                 .is_some_and(|range| !range.is_empty());
@@ -474,13 +476,14 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
                     .unwrap_or_default()
                     .as_millis();
                 eprintln!(
-                    "RILL_INSPECTOR_SMOKE: ms={ms} hovered={} down={} focus={} selected={} changed={} keys={keys} text_events={texts} length={}",
+                    "RILL_INSPECTOR_SMOKE: ms={ms} hovered={} down={} focus={} selected={} changed={} keys={keys} text_events={texts} length={} expected_match={}",
                     state.0,
                     state.1,
                     state.2,
                     state.3,
                     scene_name.changed(),
-                    s.name.chars().count()
+                    s.name.chars().count(),
+                    s.name.as_str() == expected.as_str()
                 );
             }
         }
@@ -1407,7 +1410,7 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
     }
 }
 
-static INSPECTOR_SMOKE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+static INSPECTOR_SMOKE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
 static QUIT_SMOKE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
 // Instrumentation only: input still enters through the real egui button.
