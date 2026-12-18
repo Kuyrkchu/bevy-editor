@@ -383,7 +383,40 @@ pub(crate) fn build_app(p: Project, dir: PathBuf, standalone: bool) -> App {
     if !standalone {
         app.add_systems(Startup, launcher::window_icon);
     }
+    #[cfg(target_os = "windows")]
+    if std::env::var_os("RILL_TREE_SCROLL_SMOKE").is_some() {
+        app.add_systems(
+            EguiPrimaryContextPass,
+            smoke_capture_tree.after(graphics_ui::draw),
+        );
+    }
     app
+}
+// Renderer readback for the Windows smoke fixture only; the OS wheel is still real.
+#[cfg(target_os = "windows")]
+fn smoke_capture_tree(mut commands: Commands, mut captured: Local<[bool; 3]>) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = std::env::var_os("RILL_TREE_SCROLL_SMOKE").map(PathBuf::from) else {
+        return;
+    };
+    if !dir.is_absolute() {
+        return;
+    }
+    let Ok(request) = std::fs::read_to_string(dir.join("tree-render-request.txt")) else {
+        return;
+    };
+    let (index, name) = match request.trim() {
+        "before" => (0, "tree-render-before.png"),
+        "down" => (1, "tree-render-down.png"),
+        "top" => (2, "tree-render-top.png"),
+        _ => return,
+    };
+    if !captured[index] {
+        captured[index] = true;
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(save_to_disk(dir.join(name)));
+    }
 }
 fn panels(
     mut contexts: EguiContexts,
