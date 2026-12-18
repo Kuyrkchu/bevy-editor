@@ -151,7 +151,30 @@ function Edit-SceneName([IntPtr]$Window, $Visible, $Frame, [string]$OldName, [st
     # This build disables bevy_egui's manage_clipboard feature. Exercise the
     # supported keyboard path instead and let the software-rendered UI consume
     # each input before the next one. No retries or direct fixture writes.
-    Send-InspectorChord $Window 0x11 0x41 # Ctrl+A
+    # Keep Control down until egui has consumed the select-all, not merely
+    # until Windows reports a key event. Do not start typing into a caret.
+    $trace = Join-Path $out 'editor.stderr.txt'
+    $since = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    [BevyPlatformSmoke]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+    try {
+        Start-Sleep -Milliseconds 250
+        Send-EditorKey $Window 0x41
+        $selectionDeadline = [DateTime]::UtcNow.AddSeconds(3)
+        $confirmed = $false
+        do {
+            if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
+                throw 'Inspector: editor lost focus while selecting the old name.'
+            }
+            $confirmed = $null -ne (Get-Content -LiteralPath $trace -Tail 30 |
+                Where-Object {
+                    $_ -match '^RILL_INSPECTOR_SMOKE: ms=(\d+) .*focus=true selected=true changed=false keys=[1-9]\d* text_events=0 length=7$' -and
+                        [long]$Matches[1] -ge $since
+                } | Select-Object -Last 1)
+            if (!$confirmed) { Start-Sleep -Milliseconds 100 }
+        } until ($confirmed -or [DateTime]::UtcNow -ge $selectionDeadline)
+        if (!$confirmed) { throw 'Inspector: editor did not consume Ctrl+A as a selection.' }
+        Report 'Inspector: editor confirmed the old name is selected.'
+    } finally { [BevyPlatformSmoke]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero) }
     Start-Sleep -Milliseconds 350
     $selection = [System.Drawing.Bitmap]::new($Visible.Width, $Visible.Height)
     try {
@@ -167,7 +190,6 @@ function Edit-SceneName([IntPtr]$Window, $Visible, $Frame, [string]$OldName, [st
         else { Send-EditorKey $Window $vk }
         Start-Sleep -Milliseconds 350
     }
-    Send-EditorKey $Window 0x09 # Leave the text field; saving is a separate step.
     Start-Sleep -Milliseconds 500
     if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
         throw 'Inspector: editor lost focus before the pre-save capture.'
@@ -180,7 +202,9 @@ function Edit-SceneName([IntPtr]$Window, $Visible, $Frame, [string]$OldName, [st
         $edited.Save((Join-Path $out '04b-inspector-before-save.png'), [System.Drawing.Imaging.ImageFormat]::Png)
         [void](Read-SceneField $edited $NewName)
     } finally { $edited.Dispose() }
+    # Inspect the edited field before pressing Tab, which can redraw a stale frame.
     Report "Inspector: '$NewName' visibly entered before Ctrl+S."
+    Send-EditorKey $Window 0x09 # Leave the text field; saving is a separate step.
 }
 function Save-EditorProject([IntPtr]$Window, $Editor, [string]$Project, [string]$ExpectedScenes) {
     $projectFile = Join-Path $Project 'project.json'
