@@ -148,31 +148,25 @@ function Edit-SceneName([IntPtr]$Window, $Visible, $Frame, [string]$OldName, [st
     finally { [BevyPlatformSmoke]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) }
     Start-Sleep -Milliseconds 500
     Report "Inspector: clicked screen x=$($Visible.X + $point.X) y=$($Visible.Y + $point.Y)."
-    # Prove edit focus and full selection by copying the old value first, then
-    # paste once via the ordinary desktop clipboard; no partial letter stream.
-    # This is a disposable CI runner and the clipboard contains only fixture text.
-    $sentinel = 'BevyEditorInspectorSelectionTest'
-    Set-Clipboard -Value $sentinel
-    Send-EditorKey $Window 0x24 # Home
-    Send-InspectorChord $Window 0x10 0x23 # Shift+End extends to the end of the line
-    Start-Sleep -Milliseconds 250
-    Send-InspectorChord $Window 0x11 0x43 # Ctrl+C
-    $copyDeadline = [DateTime]::UtcNow.AddSeconds(3)
-    do {
-        if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
-            throw 'Inspector: editor lost focus while verifying the selected text.'
-        }
-        $copied = Get-Clipboard -Raw
-        if ($copied -ceq $OldName) { break }
-        Start-Sleep -Milliseconds 120
-    } while ([DateTime]::UtcNow -lt $copyDeadline)
-    if ($copied -cne $OldName) {
-        throw 'Inspector: copy did not confirm the entire original name was selected.'
+    # This build disables bevy_egui's manage_clipboard feature. Exercise the
+    # supported keyboard path instead and let the software-rendered UI consume
+    # each input before the next one. No retries or direct fixture writes.
+    Send-InspectorChord $Window 0x11 0x41 # Ctrl+A
+    Start-Sleep -Milliseconds 350
+    $selection = [System.Drawing.Bitmap]::new($Visible.Width, $Visible.Height)
+    try {
+        $graphics = [System.Drawing.Graphics]::FromImage($selection)
+        try { $graphics.CopyFromScreen($Visible.Location, [System.Drawing.Point]::Empty, $Visible.Size) }
+        finally { $graphics.Dispose() }
+        $selection.Save((Join-Path $out '04a-inspector-selection.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+    } finally { $selection.Dispose() }
+    foreach ($letter in $NewName.ToCharArray()) {
+        $vk = [byte][char]([char]::ToUpperInvariant($letter))
+        if ($vk -lt 0x41 -or $vk -gt 0x5A) { throw 'Inspector fixture accepts ASCII letters only.' }
+        if ([char]::IsUpper($letter)) { Send-InspectorChord $Window 0x10 $vk }
+        else { Send-EditorKey $Window $vk }
+        Start-Sleep -Milliseconds 350
     }
-    Report "Inspector: Ctrl+C confirmed the complete '$OldName' selection."
-    Set-Clipboard -Value $NewName
-    Send-InspectorChord $Window 0x11 0x56 # Ctrl+V
-    Start-Sleep -Milliseconds 700
     Send-EditorKey $Window 0x09 # Leave the text field; saving is a separate step.
     Start-Sleep -Milliseconds 500
     if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
@@ -183,7 +177,7 @@ function Edit-SceneName([IntPtr]$Window, $Visible, $Frame, [string]$OldName, [st
         $graphics = [System.Drawing.Graphics]::FromImage($edited)
         try { $graphics.CopyFromScreen($Visible.Location, [System.Drawing.Point]::Empty, $Visible.Size) }
         finally { $graphics.Dispose() }
-        $edited.Save((Join-Path $out '04a-inspector-before-save.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+        $edited.Save((Join-Path $out '04b-inspector-before-save.png'), [System.Drawing.Imaging.ImageFormat]::Png)
         [void](Read-SceneField $edited $NewName)
     } finally { $edited.Dispose() }
     Report "Inspector: '$NewName' visibly entered before Ctrl+S."
