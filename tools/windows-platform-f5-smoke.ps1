@@ -89,14 +89,19 @@ function Wait-TreeScroll([IntPtr]$Window, [long]$Since, [string]$Position) {
         if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
             throw 'Scene Tree lost the foreground window during the wheel check.'
         }
-        foreach ($line in (Get-Content -LiteralPath $trace -Tail 160)) {
+        # Startup can log an unmaximized viewport outside the current client.
+        # Check newest samples first and never accept a position from older geometry.
+        $lines = @(Get-Content -LiteralPath $trace -Tail 160)
+        [array]::Reverse($lines)
+        foreach ($line in $lines) {
             if ($line -match '^RILL_TREE_SCROLL_SMOKE: ms=(\d+) x=(\d+) y=(\d+) offset=(\d+) view=(\d+) content=(\d+)$') {
                 $m = $Matches
-                if ([long]$m[1] -lt $Since -or [int]$m[5] -lt 6 -or [int]$m[6] -le [int]$m[5]) { continue }
+                if ([long]$m[1] -lt $Since -or [int]$m[5] -lt 6 -or [int]$m[6] -le [int]$m[5]) { break }
                 $offset = [int]$m[4]
                 if (($Position -eq 'top' -and $offset -le 1) -or ($Position -eq 'down' -and $offset -gt 3)) {
                     return [PSCustomObject]@{ X=[int]$m[2]; Y=[int]$m[3]; Offset=$offset; View=[int]$m[5]; Content=[int]$m[6] }
                 }
+                break
             }
         }
         Start-Sleep -Milliseconds 100
@@ -106,6 +111,7 @@ function Wait-TreeScroll([IntPtr]$Window, [long]$Since, [string]$Position) {
 function Test-TreeScroll([IntPtr]$Window, $ClientOrigin, $Visible) {
     $first = Wait-TreeScroll $Window 0 'top'
     $point = [System.Drawing.Point]::new(($ClientOrigin.X + $first.X), ($ClientOrigin.Y + $first.Y))
+    Report "Scene Tree: targeting ($($point.X),$($point.Y)) from client ($($ClientOrigin.X),$($ClientOrigin.Y)); viewport $($first.View) px."
     if (!$Visible.Contains($point)) { throw 'Scene Tree wheel target is outside the visible client.' }
     [System.Windows.Forms.Cursor]::Position = $point
     Start-Sleep -Milliseconds 250
