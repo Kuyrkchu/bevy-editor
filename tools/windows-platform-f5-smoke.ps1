@@ -120,6 +120,17 @@ function Read-SceneField($Frame, [string]$Label) {
     }
     [System.Drawing.Point]::new($left + [int]$cx, $top + [int]$cy)
 }
+function Send-InspectorChord([IntPtr]$Window, [byte]$Modifier, [byte]$Key) {
+    if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
+        throw 'Inspector: editor lost focus before the keyboard shortcut.'
+    }
+    [BevyPlatformSmoke]::keybd_event($Modifier, 0, 0, [UIntPtr]::Zero)
+    try {
+        Start-Sleep -Milliseconds 250
+        Send-EditorKey $Window $Key
+        Start-Sleep -Milliseconds 150
+    } finally { [BevyPlatformSmoke]::keybd_event($Modifier, 0, 2, [UIntPtr]::Zero) }
+}
 function Edit-SceneName([IntPtr]$Window, $Visible, $Frame, [string]$OldName, [string]$NewName) {
     $point = Read-SceneField $Frame $OldName
     if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
@@ -127,29 +138,42 @@ function Edit-SceneName([IntPtr]$Window, $Visible, $Frame, [string]$OldName, [st
     }
     [System.Windows.Forms.Cursor]::Position =
         [System.Drawing.Point]::new($Visible.X + $point.X, $Visible.Y + $point.Y)
-    [BevyPlatformSmoke]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
-    try { Start-Sleep -Milliseconds 100 }
-    finally { [BevyPlatformSmoke]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) }
-    Start-Sleep -Milliseconds 300
+    # Let the slow software-rendered UI observe pointer hover before mouse-down.
+    Start-Sleep -Milliseconds 500
     if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
-        throw 'Inspector: editor lost focus before text input.'
+        throw 'Inspector: editor lost focus during hover.'
     }
+    [BevyPlatformSmoke]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    try { Start-Sleep -Milliseconds 350 }
+    finally { [BevyPlatformSmoke]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) }
+    Start-Sleep -Milliseconds 500
     Report "Inspector: clicked screen x=$($Visible.X + $point.X) y=$($Visible.Y + $point.Y)."
-    # Drive real Windows key down/up events separately, not one SendKeys batch.
-    # Home + Shift-End selects this field without the editor's Ctrl+A shortcut.
+    # Prove edit focus and full selection by copying the old value first, then
+    # paste once via the ordinary desktop clipboard; no partial letter stream.
+    # This is a disposable CI runner and the clipboard contains only fixture text.
+    $sentinel = 'BevyEditorInspectorSelectionTest'
+    Set-Clipboard -Value $sentinel
     Send-EditorKey $Window 0x24 # Home
-    [BevyPlatformSmoke]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero) # Shift down
-    try { Send-EditorKey $Window 0x23 } # End
-    finally { [BevyPlatformSmoke]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero) }
-    foreach ($letter in $NewName.ToCharArray()) {
-        $upper = [char]::IsUpper($letter)
-        if ($upper) { [BevyPlatformSmoke]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero) }
-        try { Send-EditorKey $Window ([byte][char]::ToUpperInvariant($letter)) }
-        finally {
-            if ($upper) { [BevyPlatformSmoke]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero) }
+    Send-InspectorChord $Window 0x10 0x23 # Shift+End extends to the end of the line
+    Start-Sleep -Milliseconds 250
+    Send-InspectorChord $Window 0x11 0x43 # Ctrl+C
+    $copyDeadline = [DateTime]::UtcNow.AddSeconds(3)
+    do {
+        if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
+            throw 'Inspector: editor lost focus while verifying the selected text.'
         }
+        $copied = Get-Clipboard -Raw
+        if ($copied -ceq $OldName) { break }
+        Start-Sleep -Milliseconds 120
+    } while ([DateTime]::UtcNow -lt $copyDeadline)
+    if ($copied -cne $OldName) {
+        throw 'Inspector: copy did not confirm the entire original name was selected.'
     }
-    Send-EditorKey $Window 0x09 # Tab commits the text field and removes its caret.
+    Report "Inspector: Ctrl+C confirmed the complete '$OldName' selection."
+    Set-Clipboard -Value $NewName
+    Send-InspectorChord $Window 0x11 0x56 # Ctrl+V
+    Start-Sleep -Milliseconds 700
+    Send-EditorKey $Window 0x09 # Leave the text field; saving is a separate step.
     Start-Sleep -Milliseconds 500
     if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
         throw 'Inspector: editor lost focus before the pre-save capture.'
