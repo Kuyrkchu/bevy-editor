@@ -108,29 +108,80 @@ function Wait-TreeScroll([IntPtr]$Window, [long]$Since, [string]$Position) {
     } until ([DateTime]::UtcNow -ge $deadline)
     throw "Scene Tree: did not observe a scrollable viewport at position '$Position'."
 }
+function Get-TreeShot($Visible) {
+    $bmp = [System.Drawing.Bitmap]::new($Visible.Width, $Visible.Height)
+    try {
+        $graphics = [System.Drawing.Graphics]::FromImage($bmp)
+        try { $graphics.CopyFromScreen($Visible.Location, [System.Drawing.Point]::Empty, $Visible.Size) }
+        finally { $graphics.Dispose() }
+        return $bmp
+    } catch { $bmp.Dispose(); throw }
+}
+function Get-TreePixelDelta($Base, $Current, $Region) {
+    $changed = $total = 0
+    for ($y = $Region.Top; $y -lt $Region.Bottom; $y += 2) {
+        for ($x = $Region.Left; $x -lt $Region.Right; $x += 2) {
+            $a = $Base.GetPixel($x, $y)
+            $b = $Current.GetPixel($x, $y)
+            if (([math]::Abs([int]$a.R - [int]$b.R) + [math]::Abs([int]$a.G - [int]$b.G) +
+                [math]::Abs([int]$a.B - [int]$b.B)) -ge 60) { $changed++ }
+            $total++
+        }
+    }
+    return $changed / [double]$total
+}
+function Wait-TreePixels([IntPtr]$Window, $Visible, $Base, $Region, [string]$Position) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(3)
+    $peak = 0.0
+    do {
+        if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) { throw 'Scene Tree lost the foreground window before screenshot.' }
+        $shot = Get-TreeShot $Visible
+        try {
+            $delta = Get-TreePixelDelta $Base $shot $Region
+            $peak = [math]::Max($peak, $delta)
+            if (($Position -eq 'down' -and $delta -ge 0.025) -or ($Position -eq 'top' -and $delta -le 0.008)) {
+                $name = if ($Position -eq 'down') { '05a-tree-scrolled.png' } else { '05b-tree-restored.png' }
+                $shot.Save((Join-Path $out $name), [System.Drawing.Imaging.ImageFormat]::Png)
+                return $delta
+            }
+        } finally { $shot.Dispose() }
+        Start-Sleep -Milliseconds 60
+    } until ([DateTime]::UtcNow -ge $deadline)
+    throw "Scene Tree: did not capture position '$Position' in visible rows (peak change $peak)."
+}
 function Test-TreeScroll([IntPtr]$Window, $ClientOrigin, $Visible) {
     $first = Wait-TreeScroll $Window 0 'top'
     if ($first.View -lt 56) { throw "Scene Tree viewport too short: $($first.View) px, expected at least 56." }
     $point = [System.Drawing.Point]::new(($ClientOrigin.X + $first.X), ($ClientOrigin.Y + $first.Y))
     Report "Scene Tree: targeting ($($point.X),$($point.Y)) from client ($($ClientOrigin.X),$($ClientOrigin.Y)); viewport $($first.View) px."
     if (!$Visible.Contains($point)) { throw 'Scene Tree wheel target is outside the visible client.' }
+    $middleX = $point.X - $Visible.X
+    $middleY = $point.Y - $Visible.Y
+    # Fresh fixture's right-side tree. Measure row names and icons; exclude cursor/border and the Inspector.
+    $left = [math]::Max(0, $middleX - 142)
+    $right = $middleX - 8
+    $top = [int][math]::Floor($middleY - $first.View / 2) + 4
+    $height = $first.View - 8
+    if ($top -lt 0 -or ($top + $height) -gt $Visible.Height -or ($right - $left) -lt 64 -or $right -gt $Visible.Width) {
+        throw 'Scene Tree: pixel verification crop outside the fixture window.'
+    }
+    $region = [System.Drawing.Rectangle]::new($left, $top, ($right-$left), $height)
     [System.Windows.Forms.Cursor]::Position = $point
     Start-Sleep -Milliseconds 250
-    $since = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-    [BevyPlatformSmoke]::mouse_event(0x0800, 0, 0, [uint32]4294966936, [UIntPtr]::Zero) # wheel down 360
-    $down = Wait-TreeScroll $Window $since 'down'
-    Start-Sleep -Milliseconds 400
-    $shot = [System.Drawing.Bitmap]::new($Visible.Width, $Visible.Height)
+    $baseline = Get-TreeShot $Visible
     try {
-        $graphics = [System.Drawing.Graphics]::FromImage($shot)
-        try { $graphics.CopyFromScreen($Visible.Location, [System.Drawing.Point]::Empty, $Visible.Size) }
-        finally { $graphics.Dispose() }
-        $shot.Save((Join-Path $out '05a-tree-scrolled.png'), [System.Drawing.Imaging.ImageFormat]::Png)
-    } finally { $shot.Dispose() }
-    $since = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-    [BevyPlatformSmoke]::mouse_event(0x0800, 0, 0, 360, [UIntPtr]::Zero)
-    $up = Wait-TreeScroll $Window $since 'top'
-    Report "Scene Tree: native wheel moved offset $($first.Offset) -> $($down.Offset) -> $($up.Offset) px (viewport $($first.View), content $($first.Content))."
+        $baseline.Save((Join-Path $out '05-tree-before-wheel.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+        $since = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+        [BevyPlatformSmoke]::mouse_event(0x0800, 0, 0, [uint32]4294966936, [UIntPtr]::Zero) # wheel down 360
+        $visibleDown = Wait-TreePixels $Window $Visible $baseline $region 'down'
+        $down = Wait-TreeScroll $Window $since 'down'
+        $since = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+        [BevyPlatformSmoke]::mouse_event(0x0800, 0, 0, 360, [UIntPtr]::Zero)
+        $visibleUp = Wait-TreePixels $Window $Visible $baseline $region 'top'
+        $up = Wait-TreeScroll $Window $since 'top'
+        Report "Scene Tree: native wheel moved offset $($first.Offset) -> $($down.Offset) -> $($up.Offset) px (viewport $($first.View), content $($first.Content))."
+        Report ('Scene Tree: screenshot row delta after down/up {0:P1} / {1:P1}; crop {2}.' -f $visibleDown, $visibleUp, $region)
+    } finally { $baseline.Dispose() }
 }
 function Get-SceneFieldRegion($Frame, $Visible, $ClientOrigin, [string]$Trace) {
     # Use the last real widget geometry rather than assuming a splitter position.
