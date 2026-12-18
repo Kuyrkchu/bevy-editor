@@ -957,7 +957,7 @@ fn hierarchy(u: &mut e::Ui, ed: &mut Editor) {
     let mut stack: Vec<_> = order[0].iter().rev().map(|&i| (i, 0)).collect();
     e::ScrollArea::vertical()
         .auto_shrink([false, false])
-        .max_height(u.available_height().max(40.))
+        .max_height(u.available_height().max(0.))
         .id_salt("tree")
         .show(u, |u| {
             while let Some((i, depth)) = stack.pop() {
@@ -1984,6 +1984,11 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                                 .show(u, |u| side_content(u, ed, false));
                         ed.work
                             .set_split_ratio(1. - child.response.rect.height() / height);
+                        // The nested panel shrinks the cursor, but not the parent's
+                        // paint/input clip. Keep tree rows out of Properties.
+                        let mut tree_clip = u.clip_rect();
+                        tree_clip.max.y = tree_clip.max.y.min(child.response.rect.top());
+                        u.shrink_clip_rect(tree_clip);
                     }
                     if !stacked
                         && !narrow
