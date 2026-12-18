@@ -153,9 +153,12 @@ function Read-SceneField($Frame, [string]$Label, [System.Drawing.Rectangle]$regi
     # Search only inside the editable field, not the matching Scene Tree or tab.
     $left = $region.Left
     $top = $region.Top
-    $width = $region.Width
+    # Both fixture names are short and the text field is left aligned.
+    # Avoid a very wide, nearly empty image that Windows OCR can skip.
+    $width = [Math]::Min(96, $region.Width)
     $height = $region.Height
-    $crop = $Frame.Clone($region, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $textRegion = [System.Drawing.Rectangle]::new($left, $top, $width, $height)
+    $crop = $Frame.Clone($textRegion, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $ocrPath = Join-Path $out 'last-scene-field.png'
     # Native Windows OCR missed the small but complete 12 px text on the
     # runner. Magnify the same crop and convert the detected center back.
