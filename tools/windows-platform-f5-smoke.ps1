@@ -110,6 +110,7 @@ function Wait-TreeScroll([IntPtr]$Window, [long]$Since, [string]$Position) {
 }
 function Test-TreeScroll([IntPtr]$Window, $ClientOrigin, $Visible) {
     $first = Wait-TreeScroll $Window 0 'top'
+    if ($first.View -lt 56) { throw "Scene Tree viewport too short: $($first.View) px, expected at least 56." }
     $point = [System.Drawing.Point]::new(($ClientOrigin.X + $first.X), ($ClientOrigin.Y + $first.Y))
     Report "Scene Tree: targeting ($($point.X),$($point.Y)) from client ($($ClientOrigin.X),$($ClientOrigin.Y)); viewport $($first.View) px."
     if (!$Visible.Contains($point)) { throw 'Scene Tree wheel target is outside the visible client.' }
@@ -131,14 +132,29 @@ function Test-TreeScroll([IntPtr]$Window, $ClientOrigin, $Visible) {
     $up = Wait-TreeScroll $Window $since 'top'
     Report "Scene Tree: native wheel moved offset $($first.Offset) -> $($down.Offset) -> $($up.Offset) px (viewport $($first.View), content $($first.Content))."
 }
-function Read-SceneField($Frame, [string]$Label) {
-    # Restrict OCR to the Inspector's scene-name field. The Scene Tree and tab
-    # show the same string, but are not the editable field under test.
-    $left = [int]($Frame.Width * 0.70)
-    $top = [int]($Frame.Height * 0.55)
-    $width = [int]($Frame.Width * 0.27)
-    $height = [int]($Frame.Height * 0.041)
-    $region = [System.Drawing.Rectangle]::new($left, $top, $width, $height)
+function Get-SceneFieldRegion($Frame, $Visible, $ClientOrigin, [string]$Trace) {
+    # Use the last real widget geometry rather than assuming a splitter position.
+    $line = Get-Content -LiteralPath $Trace -Tail 160 |
+        Where-Object { $_ -match '^RILL_INSPECTOR_FIELD: ' } | Select-Object -Last 1
+    if (!$line -or $line -notmatch '^RILL_INSPECTOR_FIELD: left=(-?\d+) top=(-?\d+) right=(-?\d+) bottom=(-?\d+)$') {
+        throw 'Inspector: did not observe the scene-name field rectangle.'
+    }
+    $left = [int]$Matches[1] + $ClientOrigin.X - $Visible.X
+    $top = [int]$Matches[2] + $ClientOrigin.Y - $Visible.Y
+    $width = [int]$Matches[3] - [int]$Matches[1]
+    $height = [int]$Matches[4] - [int]$Matches[2]
+    if ($left -lt 0 -or $top -lt 0 -or $width -lt 30 -or $height -lt 14 -or
+        ($left + $width) -gt $Frame.Width -or ($top + $height) -gt $Frame.Height) {
+        throw 'Inspector: scene-name field is outside the visible client.'
+    }
+    [System.Drawing.Rectangle]::new($left, $top, $width, $height)
+}
+function Read-SceneField($Frame, [string]$Label, [System.Drawing.Rectangle]$region) {
+    # Search only inside the editable field, not the matching Scene Tree or tab.
+    $left = $region.Left
+    $top = $region.Top
+    $width = $region.Width
+    $height = $region.Height
     $crop = $Frame.Clone($region, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $ocrPath = Join-Path $out 'last-scene-field.png'
     # Native Windows OCR missed the small but complete 12 px text on the
@@ -180,8 +196,8 @@ function Send-InspectorChord([IntPtr]$Window, [byte]$Modifier, [byte]$Key) {
         Start-Sleep -Milliseconds 150
     } finally { [BevyPlatformSmoke]::keybd_event($Modifier, 0, 2, [UIntPtr]::Zero) }
 }
-function Edit-SceneName([IntPtr]$Window, $Visible, $Frame, [string]$OldName, [string]$NewName) {
-    $point = Read-SceneField $Frame $OldName
+function Edit-SceneName([IntPtr]$Window, $Visible, $Frame, [string]$OldName, [string]$NewName, [System.Drawing.Rectangle]$Field) {
+    $point = Read-SceneField $Frame $OldName $Field
     if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
         throw 'Inspector: editor lost focus before the click.'
     }
@@ -265,7 +281,7 @@ function Edit-SceneName([IntPtr]$Window, $Visible, $Frame, [string]$OldName, [st
         finally { $graphics.Dispose() }
         $edited.Save((Join-Path $out '04b-inspector-before-save.png'), [System.Drawing.Imaging.ImageFormat]::Png)
         try {
-            [void](Read-SceneField $edited $NewName)
+            [void](Read-SceneField $edited $NewName $Field)
         } catch {
             Report ('Inspector: pre-save screenshot did not corroborate the exact field value: ' + $_.Exception.Message)
         }
@@ -478,7 +494,8 @@ if state == 3 { hint = "FRESH LANDED"; }
                         return
                     }
                     if ($phase -eq 4) {
-                        [void](Read-SceneField $frame $newSceneName)
+                        $field = Get-SceneFieldRegion $frame $visible $origin (Join-Path $out 'reopen.stderr.txt')
+                        [void](Read-SceneField $frame $newSceneName $field)
                         Report "Reopen: renamed scene visible in the Inspector."
                         Report "Reopen: fresh editor process $($editor.Id) loaded the saved project and restored the editor header."
                         Test-TreeScroll $window $origin $visible
@@ -505,7 +522,8 @@ if state == 3 { hint = "FRESH LANDED"; }
                         if ($expect.scenes[0].name -cne $oldSceneName) { throw 'Disk scene changed before Inspector edit.' }
                         $expect.scenes[0].name = $newSceneName
                         $expectedScenes = $expect.scenes | ConvertTo-Json -Depth 100 -Compress
-                        Edit-SceneName $window $visible $frame $oldSceneName $newSceneName
+                        $field = Get-SceneFieldRegion $frame $visible $origin (Join-Path $out 'editor.stderr.txt')
+                        Edit-SceneName $window $visible $frame $oldSceneName $newSceneName $field
                         Save-EditorProject $window $editor $project $expectedScenes
                         # Close the first process before asking a new editor to
                         # load the saved file from disk. Keep separate logs.
@@ -517,9 +535,11 @@ if state == 3 { hint = "FRESH LANDED"; }
                         $previousTreeSmoke = $env:RILL_TREE_SCROLL_SMOKE
                         try {
                             $env:RILL_TREE_SCROLL_SMOKE = '1'
+                            $env:RILL_INSPECTOR_SMOKE = $newSceneName
                             $editor = Start-Process @launch
                         } finally {
                             $env:RILL_TREE_SCROLL_SMOKE = $previousTreeSmoke
+                            $env:RILL_INSPECTOR_SMOKE = $previousInspectorSmoke
                         }
                         if ($editor.Id -eq $firstEditorId) { throw 'Reopen: expected a new editor process.' }
                         $lastWindow = [IntPtr]::Zero

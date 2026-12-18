@@ -441,6 +441,27 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
         if let Some(expected) =
             INSPECTOR_SMOKE.get_or_init(|| std::env::var("RILL_INSPECTOR_SMOKE").ok())
         {
+            let scale = u.ctx().pixels_per_point();
+            let rect = scene_name.rect.intersect(u.clip_rect());
+            let bounds = [
+                (rect.min.x * scale).floor() as i32,
+                (rect.min.y * scale).floor() as i32,
+                (rect.max.x * scale).ceil() as i32,
+                (rect.max.y * scale).ceil() as i32,
+            ];
+            if rect.is_positive()
+                && u.data_mut(|data| {
+                    let key = scene_name.id.with("windows-inspector-bounds");
+                    let previous = data.get_temp::<[i32; 4]>(key);
+                    data.insert_temp(key, bounds);
+                    previous != Some(bounds)
+                })
+            {
+                let [left, top, right, bottom] = bounds;
+                eprintln!(
+                    "RILL_INSPECTOR_FIELD: left={left} top={top} right={right} bottom={bottom}"
+                );
+            }
             let selected = e::TextEdit::load_state(u.ctx(), scene_name.id)
                 .and_then(|state| state.cursor.char_range())
                 .is_some_and(|range| !range.is_empty());
@@ -1994,11 +2015,22 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 .show(&mut root, |u| {
                     if stacked {
                         let height = u.available_height().max(100.);
-                        let bottom = height * (1. - ed.work.split_ratio());
+                        let min_bottom = height * 0.20;
+                        // Reserve space for the scene controls and several tree rows,
+                        // but keep at least half the dock available for Properties
+                        // when the entire window is short.
+                        let min_top = if ed.work.pane_kind(true) == workbench::PaneKind::Hierarchy {
+                            200.0_f32.min(height * 0.50).max(height * 0.20)
+                        } else {
+                            height * 0.20
+                        };
+                        let max_bottom = height - min_top;
+                        let bottom =
+                            (height * (1. - ed.work.split_ratio())).clamp(min_bottom, max_bottom);
                         let child =
                             e::Panel::bottom(e::Id::new(("secondary_stack", ed.work.workspace)))
                                 .default_size(bottom)
-                                .size_range((height * 0.20)..=(height * 0.80))
+                                .size_range(min_bottom..=max_bottom)
                                 .resizable(true)
                                 .frame(dock(PANEL))
                                 .show(u, |u| side_content(u, ed, false));
