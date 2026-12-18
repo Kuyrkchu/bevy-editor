@@ -955,7 +955,7 @@ fn hierarchy(u: &mut e::Ui, ed: &mut Editor) {
         order[a.parent.map_or(0, |p| p + 1)].push(i)
     }
     let mut stack: Vec<_> = order[0].iter().rev().map(|&i| (i, 0)).collect();
-    e::ScrollArea::vertical()
+    let tree = e::ScrollArea::vertical()
         .auto_shrink([false, false])
         .max_height(u.available_height().max(0.))
         .id_salt("tree")
@@ -1032,6 +1032,25 @@ fn hierarchy(u: &mut e::Ui, ed: &mut Editor) {
                 }
             }
         });
+    if *TREE_SCROLL_SMOKE.get_or_init(|| std::env::var_os("RILL_TREE_SCROLL_SMOKE").is_some()) {
+        let scale = u.ctx().pixels_per_point();
+        let visible = tree.inner_rect.intersect(u.clip_rect());
+        if visible.width() > 0. && visible.height() > 0. {
+            let at = visible.center();
+            let x = (at.x * scale).round() as i32;
+            let y = (at.y * scale).round() as i32;
+            let scroll = (tree.state.offset.y * scale).round() as i32;
+            let view = (visible.height() * scale).round() as i32;
+            let content = (tree.content_size.y * scale).round() as i32;
+            let ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis();
+            eprintln!(
+                "RILL_TREE_SCROLL_SMOKE: ms={ms} x={x} y={y} offset={scroll} view={view} content={content}"
+            );
+        }
+    }
     if let Some((i, v)) = visibility {
         ed.p.scenes[ed.index].actors[i].visible = v;
     }
@@ -1410,6 +1429,7 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
     }
 }
 
+static TREE_SCROLL_SMOKE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 static INSPECTOR_SMOKE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
 static QUIT_SMOKE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 

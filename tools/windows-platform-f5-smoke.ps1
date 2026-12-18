@@ -82,6 +82,49 @@ function Send-StableJump([IntPtr]$Window, [string]$Context) {
         throw "${Context} Space: Windows did not observe a complete stable down/up cycle."
     }
 }
+function Wait-TreeScroll([IntPtr]$Window, [long]$Since, [string]$Position) {
+    $trace = Join-Path $out 'reopen.stderr.txt'
+    $deadline = [DateTime]::UtcNow.AddSeconds(4)
+    do {
+        if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) {
+            throw 'Scene Tree lost the foreground window during the wheel check.'
+        }
+        foreach ($line in (Get-Content -LiteralPath $trace -Tail 160)) {
+            if ($line -match '^RILL_TREE_SCROLL_SMOKE: ms=(\d+) x=(\d+) y=(\d+) offset=(\d+) view=(\d+) content=(\d+)$') {
+                $m = $Matches
+                if ([long]$m[1] -lt $Since -or [int]$m[5] -lt 6 -or [int]$m[6] -le [int]$m[5]) { continue }
+                $offset = [int]$m[4]
+                if (($Position -eq 'top' -and $offset -le 1) -or ($Position -eq 'down' -and $offset -gt 3)) {
+                    return [PSCustomObject]@{ X=[int]$m[2]; Y=[int]$m[3]; Offset=$offset; View=[int]$m[5]; Content=[int]$m[6] }
+                }
+            }
+        }
+        Start-Sleep -Milliseconds 100
+    } until ([DateTime]::UtcNow -ge $deadline)
+    throw "Scene Tree: did not observe a scrollable viewport at position '$Position'."
+}
+function Test-TreeScroll([IntPtr]$Window, $ClientOrigin, $Visible) {
+    $first = Wait-TreeScroll $Window 0 'top'
+    $point = [System.Drawing.Point]::new(($ClientOrigin.X + $first.X), ($ClientOrigin.Y + $first.Y))
+    if (!$Visible.Contains($point)) { throw 'Scene Tree wheel target is outside the visible client.' }
+    [System.Windows.Forms.Cursor]::Position = $point
+    Start-Sleep -Milliseconds 250
+    $since = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    [BevyPlatformSmoke]::mouse_event(0x0800, 0, 0, [uint32]4294966936, [UIntPtr]::Zero) # wheel down 360
+    $down = Wait-TreeScroll $Window $since 'down'
+    Start-Sleep -Milliseconds 400
+    $shot = [System.Drawing.Bitmap]::new($Visible.Width, $Visible.Height)
+    try {
+        $graphics = [System.Drawing.Graphics]::FromImage($shot)
+        try { $graphics.CopyFromScreen($Visible.Location, [System.Drawing.Point]::Empty, $Visible.Size) }
+        finally { $graphics.Dispose() }
+        $shot.Save((Join-Path $out '05a-tree-scrolled.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+    } finally { $shot.Dispose() }
+    $since = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    [BevyPlatformSmoke]::mouse_event(0x0800, 0, 0, 360, [UIntPtr]::Zero)
+    $up = Wait-TreeScroll $Window $since 'top'
+    Report "Scene Tree: native wheel moved offset $($first.Offset) -> $($down.Offset) -> $($up.Offset) px (viewport $($first.View), content $($first.Content))."
+}
 function Read-SceneField($Frame, [string]$Label) {
     # Restrict OCR to the Inspector's scene-name field. The Scene Tree and tab
     # show the same string, but are not the editable field under test.
@@ -432,6 +475,7 @@ if state == 3 { hint = "FRESH LANDED"; }
                         [void](Read-SceneField $frame $newSceneName)
                         Report "Reopen: renamed scene visible in the Inspector."
                         Report "Reopen: fresh editor process $($editor.Id) loaded the saved project and restored the editor header."
+                        Test-TreeScroll $window $origin $visible
                         Stop-Process -Id $editor.Id
                         if (-not $editor.WaitForExit(5000)) { throw 'Portable: reopened editor did not exit.' }
                         $export = Join-Path $root 'Original Export'
@@ -464,7 +508,13 @@ if state == 3 { hint = "FRESH LANDED"; }
                         if (-not $editor.WaitForExit(5000)) { throw 'Reopen: first editor did not exit.' }
                         $launch.RedirectStandardOutput = Join-Path $out 'reopen.stdout.txt'
                         $launch.RedirectStandardError = Join-Path $out 'reopen.stderr.txt'
-                        $editor = Start-Process @launch
+                        $previousTreeSmoke = $env:RILL_TREE_SCROLL_SMOKE
+                        try {
+                            $env:RILL_TREE_SCROLL_SMOKE = '1'
+                            $editor = Start-Process @launch
+                        } finally {
+                            $env:RILL_TREE_SCROLL_SMOKE = $previousTreeSmoke
+                        }
                         if ($editor.Id -eq $firstEditorId) { throw 'Reopen: expected a new editor process.' }
                         $lastWindow = [IntPtr]::Zero
                     } elseif ($phase -eq 0) {
