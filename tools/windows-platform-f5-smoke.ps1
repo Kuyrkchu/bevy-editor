@@ -111,8 +111,10 @@ function Wait-TreeScroll([IntPtr]$Window, [long]$Since, [string]$Position) {
 function Get-RenderedTreeShot([IntPtr]$Window, [string]$Position) {
     $request = Join-Path $out 'tree-render-request.txt'
     $shotPath = Join-Path $out "tree-render-$Position.png"
-    [IO.File]::WriteAllText($request, $Position)
-    $deadline = [DateTime]::UtcNow.AddSeconds(6)
+    $pending = "$request.pending"
+    [IO.File]::WriteAllText($pending, $Position)
+    [IO.File]::Move($pending, $request, $true)
+    $deadline = [DateTime]::UtcNow.AddSeconds(15)
     do {
         if ([BevyPlatformSmoke]::GetForegroundWindow() -ne $Window) { throw 'Scene Tree lost the foreground window before screenshot.' }
         if (Test-Path -LiteralPath $shotPath) {
@@ -126,7 +128,9 @@ function Get-RenderedTreeShot([IntPtr]$Window, [string]$Position) {
         }
         Start-Sleep -Milliseconds 80
     } until ([DateTime]::UtcNow -ge $deadline)
-    throw "Scene Tree: did not capture renderer frame '$Position'."
+    $captureTrace = @(Get-Content -LiteralPath (Join-Path $out 'reopen.stderr.txt') |
+        Where-Object { $_ -match 'RILL_TREE_CAPTURE:|Cannot save screenshot' })
+    throw "Scene Tree: did not capture renderer frame '$Position'. Trace: $($captureTrace -join '; ')"
 }
 function Get-TreePixelDelta($Base, $Current, $Region) {
     $changed = $total = 0

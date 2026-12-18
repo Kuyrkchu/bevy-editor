@@ -384,18 +384,17 @@ pub(crate) fn build_app(p: Project, dir: PathBuf, standalone: bool) -> App {
         app.add_systems(Startup, launcher::window_icon);
     }
     #[cfg(target_os = "windows")]
-    if std::env::var_os("RILL_TREE_SCROLL_SMOKE").is_some() {
-        app.add_systems(
-            EguiPrimaryContextPass,
-            smoke_capture_tree.after(graphics_ui::draw),
-        );
+    if !standalone && std::env::var_os("RILL_TREE_SCROLL_SMOKE").is_some() {
+        app.insert_resource(bevy::winit::WinitSettings::continuous())
+            .add_systems(Last, smoke_capture_tree);
+        eprintln!("RILL_TREE_CAPTURE: enabled");
     }
     app
 }
 // Renderer readback for the Windows smoke fixture only; the OS wheel is still real.
 #[cfg(target_os = "windows")]
 fn smoke_capture_tree(mut commands: Commands, mut captured: Local<[bool; 3]>) {
-    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
     let Some(dir) = std::env::var_os("RILL_TREE_SCROLL_SMOKE").map(PathBuf::from) else {
         return;
     };
@@ -413,8 +412,16 @@ fn smoke_capture_tree(mut commands: Commands, mut captured: Local<[bool; 3]>) {
     };
     if !captured[index] {
         captured[index] = true;
+        eprintln!("RILL_TREE_CAPTURE: requested {name}");
         commands
             .spawn(Screenshot::primary_window())
+            .observe(move |event: On<ScreenshotCaptured>| {
+                eprintln!(
+                    "RILL_TREE_CAPTURE: readback {name} {}x{}",
+                    event.image.width(),
+                    event.image.height()
+                );
+            })
             .observe(save_to_disk(dir.join(name)));
     }
 }
