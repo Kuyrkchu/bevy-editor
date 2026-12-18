@@ -436,7 +436,41 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
         u.text_edit_singleline(&mut ed.p.title);
         u.label(ed.dir.display().to_string());
         title(u, tr("СЦЕНА"));
-        u.text_edit_singleline(&mut s.name);
+        let scene_name = u.text_edit_singleline(&mut s.name);
+        // Diagnostics for the disposable GUI fixture only. Do not log scene names or typed text.
+        if *INSPECTOR_SMOKE.get_or_init(|| std::env::var_os("RILL_INSPECTOR_SMOKE").is_some()) {
+            let selected = e::TextEdit::load_state(u.ctx(), scene_name.id)
+                .and_then(|state| state.cursor.char_range())
+                .is_some_and(|range| !range.is_empty());
+            let state = (
+                scene_name.hovered(),
+                scene_name.is_pointer_button_down_on(),
+                scene_name.has_focus(),
+                selected,
+            );
+            let changed_state = u.data_mut(|data| {
+                let key = scene_name.id.with("windows-inspector-smoke");
+                let previous = data.get_temp::<(bool, bool, bool, bool)>(key);
+                data.insert_temp(key, state);
+                previous != Some(state)
+            });
+            let (keys, texts) = u.input(|input| {
+                (
+                    input.events.iter().filter(|event| matches!(event, e::Event::Key { pressed: true, .. })).count(),
+                    input.events.iter().filter(|event| matches!(event, e::Event::Text(_))).count(),
+                )
+            });
+            if changed_state || scene_name.changed() || (state.2 && keys + texts > 0) {
+                let ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis();
+                eprintln!(
+                    "RILL_INSPECTOR_SMOKE: ms={ms} hovered={} down={} focus={} selected={} changed={} keys={keys} text_events={texts} length={}",
+                    state.0, state.1, state.2, state.3, scene_name.changed(), s.name.chars().count()
+                );
+            }
+        }
         if u.selectable_label(ed.index == ed.p.start, tr("Стартовая сцена"))
             .clicked()
         {
@@ -1360,6 +1394,7 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
     }
 }
 
+static INSPECTOR_SMOKE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 static QUIT_SMOKE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
 // Instrumentation only: input still enters through the real egui button.

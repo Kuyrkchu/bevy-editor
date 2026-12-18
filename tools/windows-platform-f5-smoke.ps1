@@ -279,7 +279,14 @@ if state == 3 { hint = "FRESH LANDED"; }
     $oldSceneName = [string]$fixture.scenes[0].name
     $newSceneName = 'Harbor'
     if ($oldSceneName -cne 'Skyline') { throw 'Expected the Skyline template scene before rename.' }
-    $editor = Start-Process @launch
+    # Restrict the application's event trace to this synthetic editor process.
+    $previousInspectorSmoke = $env:RILL_INSPECTOR_SMOKE
+    try {
+        $env:RILL_INSPECTOR_SMOKE = '1'
+        $editor = Start-Process @launch
+    } finally {
+        $env:RILL_INSPECTOR_SMOKE = $previousInspectorSmoke
+    }
     $deadline = [DateTime]::UtcNow.AddSeconds(65)
     $lastWindow = [IntPtr]::Zero
     $renderedFrames = 0
