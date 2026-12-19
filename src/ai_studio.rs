@@ -390,6 +390,12 @@ impl Panel {
             (_, Err(e)) => self.status = e,
         }
     }
+    fn clear_stale_preview(&mut self) {
+        if self.preview.take().is_some() {
+            self.status = tr("Путь изменён. Проверьте файл перед импортом.").into();
+        }
+    }
+
     fn stage(&mut self, path: PathBuf) {
         self.preview = None;
         match inspect(&path) {
@@ -661,16 +667,22 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                     "sculta" => tr("Полный путь к .sculta"),
                     _ => tr("Полный путь к GLB / BVH"),
                 };
-                u.add(
-                    e::TextEdit::singleline(source)
-                        .hint_text(hint)
-                        .desired_width(f32::INFINITY),
-                );
+                let edited = u
+                    .add(
+                        e::TextEdit::singleline(source)
+                            .hint_text(hint)
+                            .desired_width(f32::INFINITY),
+                    )
+                    .changed();
                 if op == "existing" {
-                    if u.add_enabled(!busy, e::Button::new(tr("Проверить файл")))
+                    let check = u
+                        .add_enabled(!busy, e::Button::new(tr("Проверить файл")))
                         .clicked()
-                    {
-                        let path = PathBuf::from(source.trim());
+                        .then(|| PathBuf::from(source.trim()));
+                    if edited {
+                        p.clear_stale_preview();
+                    }
+                    if let Some(path) = check {
                         p.stage(path);
                     }
                 } else if u
@@ -1075,6 +1087,26 @@ mod tests {
         );
         let p = inspect(&file).unwrap();
         assert_eq!((p.materials, p.images), (2, 1));
+        assert!(!root.join("assets").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn path_edit_clears_previous_asset_preview() {
+        let root = std::env::temp_dir().join(format!("rill-ai-path-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let first = root.join("first.glb");
+        let second = root.join("second.glb");
+        for file in [&first, &second] {
+            fixture(file, json!({"asset":{"version":"2.0"},"meshes":[{}]}));
+        }
+        let mut panel = Panel::default();
+        panel.stage(first.clone());
+        assert_eq!(panel.preview.as_ref().unwrap().path, first);
+        panel.clear_stale_preview();
+        assert!(panel.preview.is_none());
+        panel.stage(second.clone());
+        assert_eq!(panel.preview.as_ref().unwrap().path, second);
         assert!(!root.join("assets").exists());
         fs::remove_dir_all(root).unwrap();
     }
