@@ -1,4 +1,5 @@
 """Build and smoke-test the portable archive from a locked Cargo build."""
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -7,6 +8,37 @@ import sys
 import tempfile
 import time
 import tomllib
+
+def file_digests(root):
+    """Fingerprint the ordinary files that make up a portable package."""
+    files = {}
+    for entry in sorted(root.rglob("*")):
+        relative = entry.relative_to(root).as_posix()
+        if entry.is_symlink():
+            raise SystemExit(f"Portable archive contains a symlink: {relative}")
+        if entry.is_file():
+            with entry.open("rb") as stream:
+                files[relative] = hashlib.file_digest(stream, "sha256").hexdigest()
+    return files
+
+
+def verify_unpacked_archive(expected, extracted, archive):
+    actual = file_digests(extracted)
+    missing = sorted(expected.keys() - actual.keys())
+    extra = sorted(actual.keys() - expected.keys())
+    changed = sorted(name for name in expected.keys() & actual.keys()
+                     if expected[name] != actual[name])
+    if missing or extra or changed:
+        limit = 12
+        raise SystemExit(f"Portable archive differs from staging: "
+                         f"missing={len(missing)} {missing[:limit]!r}; "
+                         f"extra={len(extra)} {extra[:limit]!r}; "
+                         f"changed={len(changed)} {changed[:limit]!r}")
+    with Path(archive).open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    print(f"Portable archive verified: {len(expected)} byte-identical files; "
+          f"SHA-256 {digest}", flush=True)
+
 
 def move_editor_for_replay(editor, destination):
     """Retry a transient Windows directory lock without bypassing the move."""
@@ -92,10 +124,13 @@ with tempfile.TemporaryDirectory() as work:
         shutil.copytree(path, folder / path)
     subprocess.run([sys.executable, "tools/notices.py", str(folder / "THIRD_PARTY.txt")], check=True)
     fmt = "zip" if windows else "gztar"
+    expected = file_digests(folder)
     archive = shutil.make_archive(str(out / name), fmt, root_dir=work, base_dir=name)
     extracted = Path(work) / "test"
     shutil.unpack_archive(archive, extracted)
     game = extracted / name
+    verify_unpacked_archive({f"{name}/{path}": digest for path, digest in expected.items()},
+                            extracted, archive)
     for sample in ("FirstLight", "Delay", "Skyline"):
         subprocess.run([str(game / binary), "--check", f"samples/{sample}"], cwd=game, check=True)
     smoke_exported_games(game, Path(work), binary)
