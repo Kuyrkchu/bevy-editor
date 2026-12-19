@@ -168,6 +168,7 @@ pub struct Panel {
     approve_remote: bool,
     page: u8,
     draft: String,
+    inactive_draft: String,
     input_asset: String,
     motion_prompt: String,
     local_chat: Vec<Turn>,
@@ -251,6 +252,14 @@ impl Panel {
         });
         self.status = tr("Выполняется…").into();
         true
+    }
+
+    fn set_remote_mode(&mut self, remote: bool) {
+        if self.remote != remote && self.pending.is_none() {
+            std::mem::swap(&mut self.draft, &mut self.inactive_draft);
+            self.remote = remote;
+            self.approve_remote = false;
+        }
     }
 
     fn send_chat(
@@ -680,13 +689,14 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
         _ => {
             // A pending reply belongs to the mode that launched it. Keep the
             // composer in that mode until poll() has applied the result.
-            let remote_mode = u.add_enabled(
+            let mut remote = p.remote;
+            if u.add_enabled(
                 !busy,
-                e::Checkbox::new(&mut p.remote, tr("Облачный OpenAI API")),
-            );
-            if remote_mode.changed() {
-                p.approve_remote = false;
-                p.draft.clear();
+                e::Checkbox::new(&mut remote, tr("Облачный OpenAI API")),
+            )
+            .changed()
+            {
+                p.set_remote_mode(remote);
             }
             if p.remote {
                 u.weak(tr(
@@ -930,6 +940,33 @@ mod tests {
             assert_eq!(chat.len(), 1);
             assert_eq!(chat[0].content, "unsent draft");
         }
+    }
+
+    #[test]
+    fn chat_mode_switch_keeps_separate_drafts_and_resets_approval() {
+        let mut p = Panel {
+            draft: "local unsent".into(),
+            ..Panel::default()
+        };
+        p.set_remote_mode(true);
+        assert!(p.draft.is_empty());
+        p.draft = "cloud unsent".into();
+        p.approve_remote = true;
+        p.set_remote_mode(false);
+        assert_eq!(p.draft, "local unsent");
+        assert!(!p.approve_remote);
+
+        let _pending = pending_local_chat(&mut p, "local pending");
+        p.set_remote_mode(true);
+        assert!(!p.remote);
+        assert_eq!(p.draft, "local unsent");
+        p.pending = None;
+
+        p.set_remote_mode(true);
+        assert_eq!(p.draft, "cloud unsent");
+        assert!(!p.approve_remote);
+        p.set_remote_mode(false);
+        assert_eq!(p.draft, "local unsent");
     }
 
     #[test]
