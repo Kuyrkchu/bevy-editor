@@ -228,9 +228,9 @@ fn run_adapter(payload: Value) -> Result<Reply, String> {
 }
 
 impl Panel {
-    fn launch(&mut self, ctx: &e::Context, kind: Task, args: Value) {
+    fn launch(&mut self, ctx: &e::Context, kind: Task, args: Value) -> bool {
         if self.pending.is_some() {
-            return;
+            return false;
         }
         let (tx, rx) = mpsc::channel();
         let ctx = ctx.clone();
@@ -243,14 +243,51 @@ impl Panel {
             .is_err()
         {
             self.status = "Could not start AI worker.".into();
-            return;
+            return false;
         }
         self.pending = Some(Pending {
             kind,
             rx: Mutex::new(rx),
         });
         self.status = tr("Выполняется…").into();
+        true
     }
+
+    fn send_chat(
+        &mut self,
+        model: &str,
+        bridge: &str,
+        launch: impl FnOnce(&mut Self, Task, Value) -> bool,
+    ) {
+        let remote = self.remote;
+        let chat = if remote {
+            &self.remote_chat
+        } else {
+            &self.local_chat
+        };
+        let mut messages = chat[chat.len().saturating_sub(8)..].to_vec();
+        if messages.first().is_some_and(|t| t.role == "assistant") {
+            messages.remove(0);
+        }
+        let turn = Turn {
+            role: "user",
+            content: self.draft.clone(),
+        };
+        messages.push(turn.clone());
+        let approved = self.approve_remote;
+        self.approve_remote = false;
+        let args = json!({"op":if remote {"remote"}else{"chat"},"approved_remote":approved,
+            "bridge":bridge,"model":model,"messages":messages});
+        if launch(self, Task::Chat { remote }, args) {
+            if remote {
+                self.remote_chat.push(turn);
+            } else {
+                self.local_chat.push(turn);
+            }
+            self.draft.clear();
+        }
+    }
+
     fn poll(&mut self) {
         let Some(p) = &mut self.pending else {
             return;
@@ -711,17 +748,9 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                     .clicked();
             });
             if send {
-                chat.push(Turn {
-                    role: "user",
-                    content: std::mem::take(&mut p.draft),
+                p.send_chat(model, &profile.bridge, |p, kind, args| {
+                    p.launch(u.ctx(), kind, args)
                 });
-                let from = chat.len().saturating_sub(9);
-                let from = from + usize::from(chat[from].role == "assistant");
-                let args = json!({"op":if p.remote {"remote"}else{"chat"},"approved_remote":p.approve_remote,
-                    "bridge":profile.bridge,"model":model,"messages":&chat[from..]});
-                let kind = Task::Chat { remote: p.remote };
-                p.approve_remote = false;
-                p.launch(u.ctx(), kind, args);
             }
         }
     }
@@ -865,6 +894,38 @@ mod tests {
         assert!(p.draft.is_empty());
         assert!(p.local_chat.is_empty());
         assert!(p.remote_chat.is_empty());
+    }
+
+    #[test]
+    fn chat_start_failure_keeps_draft_without_a_ghost_turn() {
+        for remote in [false, true] {
+            let mut p = Panel {
+                remote,
+                approve_remote: remote,
+                draft: "unsent draft".into(),
+                ..Panel::default()
+            };
+            p.send_chat("fixture", "", |p, kind, args| {
+                assert!(matches!(kind, Task::Chat { remote: mode } if mode == remote));
+                assert_eq!(args["messages"][0]["content"], "unsent draft");
+                assert_eq!(args["approved_remote"], remote);
+                p.status = "Could not start AI worker.".into();
+                false
+            });
+            assert_eq!(p.draft, "unsent draft");
+            assert!(p.local_chat.is_empty() && p.remote_chat.is_empty());
+            assert!(!p.approve_remote);
+            assert!(p.pending.is_none());
+            p.approve_remote = remote;
+            p.send_chat("fixture", "", |_, _, args| {
+                assert_eq!(args["messages"].as_array().unwrap().len(), 1);
+                true
+            });
+            assert!(p.draft.is_empty());
+            let chat = if remote { &p.remote_chat } else { &p.local_chat };
+            assert_eq!(chat.len(), 1);
+            assert_eq!(chat[0].content, "unsent draft");
+        }
     }
 
     #[test]
