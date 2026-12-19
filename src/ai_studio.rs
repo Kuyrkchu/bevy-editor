@@ -155,6 +155,8 @@ struct Preview {
     path: PathBuf,
     bytes: u64,
     meshes: usize,
+    materials: usize,
+    images: usize,
     clips: Vec<String>,
     bvh: bool,
 }
@@ -429,6 +431,8 @@ fn inspect(p: &Path) -> Result<Preview, String> {
                 path: p.into(),
                 bytes: meta.len(),
                 meshes: 0,
+                materials: 0,
+                images: 0,
                 clips: vec![],
                 bvh: true,
             })
@@ -471,6 +475,8 @@ fn inspect(p: &Path) -> Result<Preview, String> {
                 path: p.into(),
                 bytes: meta.len(),
                 meshes,
+                materials: data["materials"].as_array().map_or(0, Vec::len),
+                images: data["images"].as_array().map_or(0, Vec::len),
                 clips,
                 bvh: false,
             })
@@ -701,6 +707,13 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                         tr("Мешей"),
                         asset.meshes,
                         asset.size_label()
+                    ));
+                    u.label(format!(
+                        "{}: {} · {}: {}",
+                        tr("Материалов"),
+                        asset.materials,
+                        tr("Изображений в GLB"),
+                        asset.images
                     ));
                     if asset.clips.is_empty() {
                         u.label(tr("GLB без клипов"));
@@ -1006,6 +1019,8 @@ mod tests {
             path: PathBuf::from("hero.glb"),
             bytes: 42,
             meshes: 1,
+            materials: 0,
+            images: 0,
             clips: (1..=12).map(|i| format!("Move{i:02}")).collect(),
             bvh: false,
         };
@@ -1029,6 +1044,7 @@ mod tests {
         );
         let p = inspect(&file).unwrap();
         assert_eq!(p.meshes, 2);
+        assert_eq!((p.materials, p.images), (0, 0));
         assert_eq!(p.clips, ["Idle"]);
         assert_eq!(p.bytes, fs::metadata(&file).unwrap().len());
         assert_eq!(p.size_label(), format!("{} B", p.bytes));
@@ -1039,6 +1055,26 @@ mod tests {
             ..p
         };
         assert_eq!(p.size_label(), "2.00 MiB");
+        assert!(!root.join("assets").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn asset_preview_reports_material_and_embedded_image_counts() {
+        let root = std::env::temp_dir().join(format!("rill-ai-look-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let file = root.join("appearance.glb");
+        fixture(
+            &file,
+            json!({
+                "asset": {"version": "2.0"},
+                "meshes": [{}],
+                "materials": [{"name": "Jacket"}, {"name": "Boots"}],
+                "images": [{"bufferView": 0, "mimeType": "image/png"}]
+            }),
+        );
+        let p = inspect(&file).unwrap();
+        assert_eq!((p.materials, p.images), (2, 1));
         assert!(!root.join("assets").exists());
         fs::remove_dir_all(root).unwrap();
     }
