@@ -153,8 +153,22 @@ struct Pending {
 #[derive(Debug)]
 struct Preview {
     path: PathBuf,
+    bytes: u64,
+    meshes: usize,
     clips: Vec<String>,
     bvh: bool,
+}
+
+impl Preview {
+    fn size_label(&self) -> String {
+        if self.bytes < 1024 {
+            format!("{} B", self.bytes)
+        } else if self.bytes < 1024 * 1024 {
+            format!("{:.1} KiB", self.bytes as f64 / 1024.0)
+        } else {
+            format!("{:.2} MiB", self.bytes as f64 / (1024.0 * 1024.0))
+        }
+    }
 }
 
 #[derive(Default)]
@@ -402,6 +416,8 @@ fn inspect(p: &Path) -> Result<Preview, String> {
             }
             Ok(Preview {
                 path: p.into(),
+                bytes: meta.len(),
+                meshes: 0,
                 clips: vec![],
                 bvh: true,
             })
@@ -435,12 +451,15 @@ fn inspect(p: &Path) -> Result<Preview, String> {
                     return Err("Only self-contained GLB files are supported.".into());
                 }
             }
-            if !data["meshes"].as_array().is_some_and(|a| !a.is_empty()) {
+            let meshes = data["meshes"].as_array().map_or(0, Vec::len);
+            if meshes == 0 {
                 return Err("GLB has no meshes.".into());
             }
             let clips = rill::forma::animation_names(p)?;
             Ok(Preview {
                 path: p.into(),
+                bytes: meta.len(),
+                meshes,
                 clips,
                 bvh: false,
             })
@@ -658,6 +677,7 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                 u.separator();
                 u.strong(asset.path.file_name().unwrap_or_default().to_string_lossy());
                 if asset.bvh {
+                    u.label(format!("BVH · {}", asset.size_label()));
                     u.weak(tr(
                         "BVH: в Blender перенесите движение на скелет героя и экспортируйте GLB.",
                     ));
@@ -665,6 +685,12 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                         u.ctx().copy_text(asset.path.display().to_string());
                     }
                 } else {
+                    u.label(format!(
+                        "{}: {} · {}",
+                        tr("Мешей"),
+                        asset.meshes,
+                        asset.size_label()
+                    ));
                     u.label(if asset.clips.is_empty() {
                         tr("GLB без клипов").to_owned()
                     } else {
@@ -967,6 +993,31 @@ mod tests {
         assert!(!p.approve_remote);
         p.set_remote_mode(false);
         assert_eq!(p.draft, "local unsent");
+    }
+
+    #[test]
+    fn asset_preview_reports_mesh_count_and_file_size() {
+        let root = std::env::temp_dir().join(format!("rill-ai-preview-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let file = root.join("модель.glb");
+        fixture(
+            &file,
+            json!({"asset":{"version":"2.0"},"meshes":[{},{}],"animations":[{"name":"Idle"}]}),
+        );
+        let p = inspect(&file).unwrap();
+        assert_eq!(p.meshes, 2);
+        assert_eq!(p.clips, ["Idle"]);
+        assert_eq!(p.bytes, fs::metadata(&file).unwrap().len());
+        assert_eq!(p.size_label(), format!("{} B", p.bytes));
+        let p = Preview { bytes: 1536, ..p };
+        assert_eq!(p.size_label(), "1.5 KiB");
+        let p = Preview {
+            bytes: 2 * 1024 * 1024,
+            ..p
+        };
+        assert_eq!(p.size_label(), "2.00 MiB");
+        assert!(!root.join("assets").exists());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
