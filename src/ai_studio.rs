@@ -300,6 +300,7 @@ impl Panel {
                     &mut self.local_chat
                 };
                 if let Some(turn) = chat.pop()
+                    && self.remote == remote
                     && self.draft.is_empty()
                 {
                     self.draft = turn.content;
@@ -640,9 +641,13 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
             }
         }
         _ => {
-            if u.checkbox(&mut p.remote, tr("Облачный OpenAI API"))
-                .changed()
-            {
+            // A pending reply belongs to the mode that launched it. Keep the
+            // composer in that mode until poll() has applied the result.
+            let remote_mode = u.add_enabled(
+                !busy,
+                e::Checkbox::new(&mut p.remote, tr("Облачный OpenAI API")),
+            );
+            if remote_mode.changed() {
                 p.approve_remote = false;
                 p.draft.clear();
             }
@@ -801,6 +806,67 @@ mod tests {
         );
         fs::remove_dir_all(root).unwrap();
     }
+    fn pending_local_chat(p: &mut Panel, content: &str) -> mpsc::Sender<Result<Reply, String>> {
+        p.local_chat.push(Turn {
+            role: "user",
+            content: content.into(),
+        });
+        let (tx, rx) = mpsc::channel();
+        p.pending = Some(Pending {
+            kind: Task::Chat { remote: false },
+            rx: Mutex::new(rx),
+        });
+        tx
+    }
+
+    #[test]
+    fn local_timeout_restores_the_draft_and_allows_a_successful_retry() {
+        let mut p = Panel::default();
+        let tx = pending_local_chat(&mut p, "local draft");
+        p.poll();
+        assert!(p.pending.is_some());
+        tx.send(Err("Local request exceeded its time limit.".into()))
+            .unwrap_or_else(|_| panic!("panel dropped the pending receiver"));
+        p.poll();
+        assert!(p.pending.is_none());
+        assert_eq!(p.draft, "local draft");
+        assert_eq!(p.status, "Local request exceeded its time limit.");
+        assert!(p.local_chat.is_empty());
+        assert!(p.remote_chat.is_empty());
+
+        let draft = std::mem::take(&mut p.draft);
+        let retry = pending_local_chat(&mut p, &draft);
+        retry
+            .send(Ok(Reply {
+                text: "local answer".into(),
+                ..Reply::default()
+            }))
+            .unwrap_or_else(|_| panic!("panel dropped the retry receiver"));
+        p.poll();
+        assert!(p.pending.is_none());
+        assert!(p.draft.is_empty());
+        assert_eq!(p.local_chat.len(), 2);
+        assert_eq!(p.local_chat[1].role, "assistant");
+        assert_eq!(p.local_chat[1].content, "local answer");
+        assert!(p.remote_chat.is_empty());
+    }
+
+    #[test]
+    fn a_failed_local_request_never_refills_the_cloud_composer() {
+        let mut p = Panel {
+            remote: true,
+            ..Panel::default()
+        };
+        let tx = pending_local_chat(&mut p, "local draft");
+        tx.send(Err("Local request failed.".into()))
+            .unwrap_or_else(|_| panic!("panel dropped the pending receiver"));
+        p.poll();
+        assert!(p.pending.is_none());
+        assert!(p.draft.is_empty());
+        assert!(p.local_chat.is_empty());
+        assert!(p.remote_chat.is_empty());
+    }
+
     #[test]
     fn bvh_needs_retargeting() {
         let root = std::env::temp_dir().join(format!("rill-bvh-{}", uuid::Uuid::new_v4()));
