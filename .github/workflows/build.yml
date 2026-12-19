@@ -35,12 +35,31 @@ jobs:
         timeout-minutes: 5
         shell: python
         run: |
+          import hashlib
+          from pathlib import Path
           import subprocess
           import sys
           import tomllib
           with open("Cargo.toml", "rb") as manifest:
               version = tomllib.load(manifest)["package"]["version"]
           subprocess.run([sys.executable, "tools/package-desktop.py", "v" + version, "debug"], check=True)
+          suffix = "Windows-x64.zip" if sys.platform == "win32" else "Linux-x86_64.tar.gz"
+          directory = Path("target/packages")
+          archive = directory / f"Bevy-Editor-{version}-{suffix}"
+          with archive.open("rb") as package:
+              digest = hashlib.file_digest(package, "sha256").hexdigest()
+          (directory / "SHA256SUMS.txt").write_bytes(f"{digest}  {archive.name}\n".encode("ascii"))
+      - name: Retain the checked portable debug archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: bevy-editor-portable-debug-${{ matrix.os }}
+          path: |
+            target/packages/Bevy-Editor-*.zip
+            target/packages/Bevy-Editor-*.tar.gz
+            target/packages/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
       - name: Build native Windows game for the relocated export smoke
         if: runner.os == 'Windows'
         run: cargo +stable build --example native_game --features native-runtime --locked
