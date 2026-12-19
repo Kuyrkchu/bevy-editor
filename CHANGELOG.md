@@ -2,7 +2,12 @@
 
 ## Unreleased
 
+- Exercise real Windows F5, keyboard jump and landing, an Inspector scene rename saved with Ctrl+S, and its verification in a reopened editor on a fresh 2D project in CI. Then launch the relocated standalone export from an unrelated working directory and prove keyboard input, landing, and clean window close.
+
+- Verify creation, saving a scripted edit, and replay in a relocated export for a fresh CLI-generated 2D platform project.
+
 - Add a Linux virtual-window smoke check for F5, Esc, save/reopen, and a relocated standalone export, with real window captures from the CI runner.
+- Before publishing a portable desktop archive, replay the exported Delay and Skyline games after moving them away from the editor and their original project paths.
 
 ## 0.11.3 desktop preview
 

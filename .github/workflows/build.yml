@@ -4,6 +4,11 @@ on:
     branches: ["**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_archive_proof:
+        description: Check portable release archives without publishing
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -23,10 +28,133 @@ jobs:
       - run: cargo +stable check --example native_game --features native-runtime --locked
       - run: cargo +stable build --locked
       - run: cargo +stable run --locked -- --check samples/FirstLight
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify portable archive with the CI debug build
+        timeout-minutes: 5
+        shell: python
+        run: |
+          import hashlib
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tomllib
+          with open("Cargo.toml", "rb") as manifest:
+              version = tomllib.load(manifest)["package"]["version"]
+          subprocess.run([sys.executable, "tools/package-desktop.py", "v" + version, "debug"], check=True)
+          suffix = "Windows-x64.zip" if sys.platform == "win32" else "Linux-x86_64.tar.gz"
+          directory = Path("target/packages")
+          archive = directory / f"Bevy-Editor-{version}-{suffix}"
+          with archive.open("rb") as package:
+              digest = hashlib.file_digest(package, "sha256").hexdigest()
+          (directory / "SHA256SUMS.txt").write_bytes(f"{digest}  {archive.name}\n".encode("ascii"))
+      - name: Retain the checked portable debug archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: bevy-editor-portable-debug-${{ matrix.os }}
+          path: |
+            target/packages/Bevy-Editor-*.zip
+            target/packages/Bevy-Editor-*.tar.gz
+            target/packages/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Build native Windows game for the relocated export smoke
+        if: runner.os == 'Windows'
+        run: cargo +stable build --example native_game --features native-runtime --locked
+      - name: Verify native Rust runs in the relocated Windows export
+        if: runner.os == 'Windows'
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+          import shutil
+          import subprocess
+          import tempfile
+          import time
+          
+          workspace = Path.cwd()
+          native = (workspace / "target/debug/examples/native_game.exe").resolve(strict=True)
+          ordinary = (workspace / "target/debug/rill.exe").resolve(strict=True)
+          marker = "RILL_NATIVE_WINDOW_SMOKE: scene counter advanced"
+          with tempfile.TemporaryDirectory(prefix="rill native smoke ") as tmp:
+              root = Path(tmp)
+              source = shutil.copytree(workspace / "samples/FirstLight", root / "authored source")
+              cwd = root / "unrelated cwd"
+              cwd.mkdir()
+              export = root / "original export"
+              subprocess.run([native, "--export", source, export], cwd=cwd, timeout=30, check=True)
+              source.rename(root / "archived source")
+              moved = export.rename(root / "relocated native game")
+              game = moved / "Game.exe"
+              assert not source.exists() and not export.exists(), "Original paths still exist"
+              assert (moved / "run.rill").is_file(), "Missing packaged launch marker"
+              def digest(path):
+                  with path.open("rb") as source_file:
+                      return hashlib.file_digest(source_file, "sha256").hexdigest()
+              packaged_hash = digest(game)
+              assert packaged_hash == digest(native), "Export substituted the native executable"
+              assert packaged_hash != digest(ordinary), "Export contains the ordinary editor"
+              print(f"Relocated Game.exe SHA-256: {packaged_hash}", flush=True)
+          
+              log_path = root / "native.log"
+              env = dict(os.environ, RILL_NATIVE_WINDOW_SMOKE="1")
+              with log_path.open("wb") as stream:
+                  process = subprocess.Popen([game], cwd=cwd, env=env, stdout=stream, stderr=subprocess.STDOUT)
+                  try:
+                      deadline = time.monotonic() + 45
+                      while time.monotonic() < deadline:
+                          if process.poll() is not None:
+                              raise RuntimeError(f"Native game exited before verification: {process.returncode}")
+                          if marker in log_path.read_text(encoding="utf-8", errors="replace").splitlines():
+                              break
+                          time.sleep(0.25)
+                      else:
+                          raise RuntimeError("The native scene counter did not reach three updates")
+                      proof = workspace / "target/windows-native-window-smoke"
+                      proof.mkdir(parents=True, exist_ok=True)
+                      probe = workspace / "tools/windows-native-window-smoke.ps1"
+                      subprocess.run(["pwsh", "-NoProfile", "-File", probe, "-GamePid", str(process.pid),
+                                      "-Output", proof, "-GameLog", log_path], cwd=cwd, timeout=70, check=True)
+                      exit_code = process.wait(timeout=3)
+                      if exit_code != 0:
+                          raise RuntimeError(f"Native Quit returned {exit_code}")
+                  finally:
+                      if process.poll() is None:
+                          process.terminate()
+                      process.wait(timeout=10)
+                      print(log_path.read_text(encoding="utf-8", errors="replace"), flush=True)
+              print("Native Rust ran from relocated Windows export; real Quit exited with code 0.")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: bevy-editor-windows-native-window-smoke
+          path: target/windows-native-window-smoke/
+          if-no-files-found: ignore
       - name: Install Linux virtual-display smoke tools
         if: runner.os == 'Linux'
         run: sudo apt-get install -y xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng mesa-vulkan-drivers libxkbcommon-x11-0
+      - name: Build native Linux game for the window smoke
+        if: runner.os == 'Linux'
+        run: cargo +stable build --example native_game --features native-runtime --locked
       - name: Open editor, preview with F5, and open the relocated export
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        env:
+          BEVY_SMOKE_PRIVATE_X11: "1"
+          BEVY_SMOKE_NATIVE: target/debug/examples/native_game
+        run: |
+          icd=$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)
+          test -n "$icd"
+          export VK_DRIVER_FILES="$icd"
+          xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp -noreset' \
+            bash tools/linux-window-smoke.sh target/debug/rill target/window-smoke
+      - name: Play Skyline in F5 and in the relocated Linux game
         if: runner.os == 'Linux'
         timeout-minutes: 5
         env:
@@ -35,8 +163,31 @@ jobs:
           icd=$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)
           test -n "$icd"
           export VK_DRIVER_FILES="$icd"
-          xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' \
-            bash tools/linux-window-smoke.sh target/debug/rill target/window-smoke
+          xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp -noreset' \
+            bash tools/linux-window-smoke.sh target/debug/rill target/window-smoke-skyline samples/Skyline/project.json
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: bevy-editor-linux-skyline-smoke
+          path: target/window-smoke-skyline/
+          if-no-files-found: ignore
+      - name: Open the Rhai Delay gate in F5 and in the relocated Linux game
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        env:
+          BEVY_SMOKE_PRIVATE_X11: "1"
+        run: |
+          icd=$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)
+          test -n "$icd"
+          export VK_DRIVER_FILES="$icd"
+          xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp -noreset' \
+            bash tools/linux-window-smoke.sh target/debug/rill target/window-smoke-delay samples/Delay/project.json
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: bevy-editor-linux-delay-smoke
+          path: target/window-smoke-delay/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Linux'
         with:
@@ -54,3 +205,37 @@ jobs:
             samples/Delay/project.json
             samples/Skyline/project.json
             docs/
+      - name: Verify release archive and print SHA-256 without publishing
+        if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.release_archive_proof
+        timeout-minutes: 40
+        env:
+          CARGO_TARGET_DIR: target/portable-release-proof
+        shell: python
+        run: |
+          import hashlib
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tomllib
+
+          with open("Cargo.toml", "rb") as manifest:
+              version = tomllib.load(manifest)["package"]["version"]
+          subprocess.run(["cargo", "+stable", "build", "--release", "--locked"], check=True)
+          subprocess.run([sys.executable, "tools/package-desktop.py", "v" + version, "release"], check=True)
+          platform_suffix = "Windows-x64.zip" if sys.platform == "win32" else "Linux-x86_64.tar.gz"
+          archive = Path(os.environ["CARGO_TARGET_DIR"]) / "packages" / f"Bevy-Editor-{version}-{platform_suffix}"
+          with archive.open("rb") as package:
+              digest = hashlib.file_digest(package, "sha256").hexdigest()
+          print(f"SHA-256 {digest}  {archive.name} ({archive.stat().st_size} bytes)")
+      - name: Play a fresh 2D project in the Windows editor and relocated export
+        if: runner.os == 'Windows'
+        timeout-minutes: 7
+        shell: pwsh
+        run: ./tools/windows-platform-f5-smoke.ps1 -Binary target/debug/rill.exe -Output target/windows-platform-f5-smoke
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: bevy-editor-windows-platform-f5-smoke
+          path: target/windows-platform-f5-smoke/
+          if-no-files-found: ignore
