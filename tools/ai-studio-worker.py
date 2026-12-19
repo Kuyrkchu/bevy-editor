@@ -3,10 +3,12 @@ import contextlib
 import json
 import os
 from pathlib import Path
+import queue
 import re
 import subprocess
 import sys
 import tempfile
+import threading
 import urllib.request
 import urllib.error
 
@@ -282,6 +284,28 @@ def sprong_motion(cfg):
     artifact = leaf(bvh, {".bvh"})
     return {"artifact": str(artifact), "text": "CPU motion ready; retarget in Blender."}
 
+def with_deadline(action, seconds):
+    """Bound elapsed time in the one-shot adapter, independently of socket timeouts."""
+    outcome = queue.Queue(maxsize=1)
+
+    def perform():
+        try:
+            outcome.put((True, action()))
+        except Exception as exc:
+            outcome.put((False, exc))
+
+    # Only network/probe operations use this helper. On timeout the one-shot
+    # adapter returns an error and exits; no model subprocess is left behind.
+    threading.Thread(target=perform, daemon=True).start()
+    try:
+        ok, value = outcome.get(timeout=seconds)
+    except queue.Empty:
+        raise ValueError("AI request exceeded its time limit. Try again.") from None
+    if not ok:
+        raise value
+    return value
+
+
 def main():
     raw = sys.stdin.buffer.read(64 * 1024 + 1)
     if len(raw) > 64 * 1024:
@@ -289,9 +313,9 @@ def main():
     cfg = json.loads(raw)
     op = cfg["op"]
     if op == "probe":
-        return status(cfg)
+        return with_deadline(lambda: status(cfg), 12)
     if op in {"chat", "remote"}:
-        return chat(cfg, op == "remote")
+        return with_deadline(lambda: chat(cfg, op == "remote"), 115)
     if op == "sprong":
         return sprong_motion(cfg)
     if op == "sculta":
