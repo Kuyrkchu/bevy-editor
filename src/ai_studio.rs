@@ -922,7 +922,11 @@ mod tests {
                 true
             });
             assert!(p.draft.is_empty());
-            let chat = if remote { &p.remote_chat } else { &p.local_chat };
+            let chat = if remote {
+                &p.remote_chat
+            } else {
+                &p.local_chat
+            };
             assert_eq!(chat.len(), 1);
             assert_eq!(chat[0].content, "unsent draft");
         }
