@@ -160,6 +160,17 @@ struct Preview {
 }
 
 impl Preview {
+    fn clip_summary(&self) -> String {
+        const VISIBLE: usize = 12;
+        let names = self.clips[..self.clips.len().min(VISIBLE)].join(", ");
+        let remaining = self.clips.len().saturating_sub(VISIBLE);
+        let mut label = format!("GLB · {}: {}", self.clips.len(), names);
+        if remaining > 0 {
+            label.push_str(&format!(" (+{remaining})"));
+        }
+        label
+    }
+
     fn size_label(&self) -> String {
         if self.bytes < 1024 {
             format!("{} B", self.bytes)
@@ -691,21 +702,14 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                         asset.meshes,
                         asset.size_label()
                     ));
-                    u.label(if asset.clips.is_empty() {
-                        tr("GLB без клипов").to_owned()
+                    if asset.clips.is_empty() {
+                        u.label(tr("GLB без клипов"));
                     } else {
-                        format!(
-                            "GLB · {}: {}",
-                            asset.clips.len(),
-                            asset
-                                .clips
-                                .iter()
-                                .take(12)
-                                .cloned()
-                                .collect::<Vec<_>>()
-                                .join(", ")
-                        )
-                    });
+                        u.label(asset.clip_summary());
+                        if u.button(tr("Скопировать имена клипов")).clicked() {
+                            u.ctx().copy_text(asset.clips.join("\n"));
+                        }
+                    }
                     import = u
                         .add_enabled(!busy, e::Button::new(tr("Импортировать копию GLB")))
                         .clicked();
@@ -993,6 +997,24 @@ mod tests {
         assert!(!p.approve_remote);
         p.set_remote_mode(false);
         assert_eq!(p.draft, "local unsent");
+    }
+
+    #[test]
+    fn asset_clip_summary_marks_names_omitted_from_preview() {
+        let mut p = Preview {
+            path: PathBuf::from("hero.glb"),
+            bytes: 42,
+            meshes: 1,
+            clips: (1..=12).map(|i| format!("Move{i:02}")).collect(),
+            bvh: false,
+        };
+        assert!(p.clip_summary().ends_with("Move12"));
+        p.clips.extend(["Cast".into(), "Landing".into()]);
+        let label = p.clip_summary();
+        assert!(label.starts_with("GLB · 14: Move01, "));
+        assert!(label.ends_with("Move12 (+2)"));
+        assert!(!label.contains("Cast"));
+        assert!(p.clips.join("\n").ends_with("Cast\nLanding"));
     }
 
     #[test]
