@@ -706,7 +706,8 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                         u.label(tr("GLB без клипов"));
                     } else {
                         u.label(asset.clip_summary());
-                        if u.button(tr("Скопировать имена клипов")).clicked() {
+                        if u.button(tr("Скопировать имена клипов")).clicked()
+                        {
                             u.ctx().copy_text(asset.clips.join("\n"));
                         }
                     }
