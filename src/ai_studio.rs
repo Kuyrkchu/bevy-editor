@@ -1,0 +1,945 @@
+//! Optional AI panel. Requests run off the UI thread; model output is untrusted text.
+use super::{Editor, e, tr};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{
+    Mutex,
+    mpsc::{self, Receiver},
+};
+
+pub const TAB: usize = 17;
+const GLB_CAP: u64 = 64 * 1024 * 1024;
+const WORKER: &str = include_str!("../tools/ai-studio-worker.py");
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+enum Mesh {
+    TripoSr,
+    Sculta,
+    Forma,
+    Existing,
+}
+impl Mesh {
+    fn label(self) -> &'static str {
+        match self {
+            Self::TripoSr => "TripoSR",
+            Self::Sculta => "Sculta + Blender",
+            Self::Forma => "Forma",
+            Self::Existing => "GLB",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+enum Motion {
+    Kimodo,
+    Sprong,
+    Existing,
+}
+impl Motion {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Kimodo => "Kimodo · BVH",
+            Self::Sprong => "SprongMotion · CPU / BVH",
+            Self::Existing => "GLB · Idle / Move",
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct Profile {
+    main: String,
+    backup: String,
+    bridge: String,
+    remote_model: String,
+    mesh_main: Mesh,
+    mesh_backup: Mesh,
+    motion_main: Motion,
+    motion_backup: Motion,
+}
+impl Default for Profile {
+    fn default() -> Self {
+        Self {
+            main: "gemma4:12b-it-qat".into(),
+            backup: "ornith-codex-local:9b".into(),
+            bridge: String::new(),
+            remote_model: String::new(),
+            mesh_main: Mesh::TripoSr,
+            mesh_backup: Mesh::Forma,
+            motion_main: Motion::Kimodo,
+            motion_backup: Motion::Sprong,
+        }
+    }
+}
+fn profile_path() -> Option<PathBuf> {
+    super::locale::settings_path()
+        .filter(|p| p.is_absolute())
+        .map(|p| p.with_file_name("ai-studio.json"))
+}
+fn load_profile() -> Profile {
+    let Some(path) = profile_path() else {
+        return Profile::default();
+    };
+    let Ok(meta) = path.symlink_metadata() else {
+        return Profile::default();
+    };
+    if !meta.is_file() || meta.len() > 16_384 {
+        return Profile::default();
+    }
+    fs::read(&path)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+fn save_profile(p: &Profile) -> Result<(), String> {
+    let path = profile_path().ok_or("No local configuration directory.")?;
+    let dir = path.parent().ok_or("Invalid configuration directory.")?;
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let tmp = dir.join(format!(".ai-{}.tmp", uuid::Uuid::new_v4()));
+    let file = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&tmp)
+        .map_err(|e| e.to_string())?;
+    let result = (|| {
+        let bytes = serde_json::to_vec_pretty(p).map_err(|e| e.to_string())?;
+        if bytes.len() > 16_384 {
+            return Err("AI profile exceeds 16 KiB.".into());
+        }
+        let mut file = file;
+        file.write_all(&bytes)
+            .and_then(|_| file.sync_all())
+            .map_err(|e| e.to_string())?;
+        drop(file);
+        fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    result
+}
+
+#[derive(Clone, Serialize)]
+struct Turn {
+    role: &'static str,
+    content: String,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Reply {
+    bridge: Option<String>,
+    models: Vec<String>,
+    tools: Vec<String>,
+    artifact: Option<PathBuf>,
+    text: String,
+    error: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+enum Task {
+    Probe,
+    Chat { remote: bool },
+    Asset,
+}
+struct Pending {
+    kind: Task,
+    rx: Mutex<Receiver<Result<Reply, String>>>,
+}
+#[derive(Debug)]
+struct Preview {
+    path: PathBuf,
+    clips: Vec<String>,
+    bvh: bool,
+}
+
+#[derive(Default)]
+pub struct Panel {
+    profile: Option<Profile>,
+    trusted_bridge: bool,
+    backup: bool,
+    mesh_backup: bool,
+    anim_backup: bool,
+    remote: bool,
+    approve_remote: bool,
+    page: u8,
+    draft: String,
+    input_asset: String,
+    motion_prompt: String,
+    local_chat: Vec<Turn>,
+    remote_chat: Vec<Turn>,
+    models: Vec<String>,
+    tools: Vec<String>,
+    status: String,
+    preview: Option<Preview>,
+    pending: Option<Pending>,
+}
+
+fn run_adapter(payload: Value) -> Result<Reply, String> {
+    let remote = payload["op"] == "remote";
+    let mut command = Command::new(if cfg!(windows) { "python" } else { "python3" });
+    command
+        .args(["-I", "-B", "-c", WORKER])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    if !remote {
+        command.env_remove("RILL_AI_REMOTE_TOKEN");
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // No console popup.
+    }
+    let bytes = serde_json::to_vec(&payload).map_err(|e| e.to_string())?;
+    if bytes.len() > 65_536 {
+        return Err("AI request exceeds 64 KiB.".into());
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|_| "Install Python 3 and put it on PATH.")?;
+    if let Some(mut input) = child.stdin.take() {
+        let _ = input.write_all(&bytes);
+    }
+    let mut data = Vec::new();
+    if let Some(out) = child.stdout.take() {
+        out.take(2_097_153)
+            .read_to_end(&mut data)
+            .map_err(|e| e.to_string())?;
+    }
+    if data.len() > 2_097_152 {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("AI response too large.".into());
+    }
+    if !child.wait().map_err(|e| e.to_string())?.success() {
+        return Err("AI adapter could not finish.".into());
+    }
+    let reply: Reply = serde_json::from_slice(&data).map_err(|_| "Invalid AI adapter response.")?;
+    if let Some(error) = reply.error {
+        Err(error)
+    } else {
+        Ok(reply)
+    }
+}
+
+impl Panel {
+    fn launch(&mut self, ctx: &e::Context, kind: Task, args: Value) -> bool {
+        if self.pending.is_some() {
+            return false;
+        }
+        let (tx, rx) = mpsc::channel();
+        let ctx = ctx.clone();
+        let worker = std::thread::Builder::new().name("rill-ai-studio".into());
+        if worker
+            .spawn(move || {
+                let _ = tx.send(run_adapter(args));
+                ctx.request_repaint();
+            })
+            .is_err()
+        {
+            self.status = "Could not start AI worker.".into();
+            return false;
+        }
+        self.pending = Some(Pending {
+            kind,
+            rx: Mutex::new(rx),
+        });
+        self.status = tr("Выполняется…").into();
+        true
+    }
+
+    fn send_chat(
+        &mut self,
+        model: &str,
+        bridge: &str,
+        launch: impl FnOnce(&mut Self, Task, Value) -> bool,
+    ) {
+        let remote = self.remote;
+        let chat = if remote {
+            &self.remote_chat
+        } else {
+            &self.local_chat
+        };
+        let mut messages = chat[chat.len().saturating_sub(8)..].to_vec();
+        if messages.first().is_some_and(|t| t.role == "assistant") {
+            messages.remove(0);
+        }
+        let turn = Turn {
+            role: "user",
+            content: self.draft.clone(),
+        };
+        messages.push(turn.clone());
+        let approved = self.approve_remote;
+        self.approve_remote = false;
+        let args = json!({"op":if remote {"remote"}else{"chat"},"approved_remote":approved,
+            "bridge":bridge,"model":model,"messages":messages});
+        if launch(self, Task::Chat { remote }, args) {
+            if remote {
+                self.remote_chat.push(turn);
+            } else {
+                self.local_chat.push(turn);
+            }
+            self.draft.clear();
+        }
+    }
+
+    fn poll(&mut self) {
+        let Some(p) = &mut self.pending else {
+            return;
+        };
+        let res = match p.rx.get_mut().unwrap_or_else(|e| e.into_inner()).try_recv() {
+            Ok(r) => r,
+            Err(mpsc::TryRecvError::Disconnected) => Err("AI worker stopped.".into()),
+            Err(mpsc::TryRecvError::Empty) => return,
+        };
+        let kind = p.kind;
+        self.pending = None;
+        match (kind, res) {
+            (Task::Probe, Ok(r)) => {
+                self.models = r.models;
+                self.tools = r.tools;
+                if let Some(bridge) = r.bridge
+                    && let Some(profile) = self.profile.as_mut()
+                    && profile.bridge.is_empty()
+                {
+                    profile.bridge = bridge;
+                }
+                self.status = if r.text.is_empty() {
+                    tr("Проверка завершена").into()
+                } else {
+                    r.text
+                };
+            }
+            (Task::Chat { remote }, Ok(r)) => {
+                let chat = if remote {
+                    &mut self.remote_chat
+                } else {
+                    &mut self.local_chat
+                };
+                chat.push(Turn {
+                    role: "assistant",
+                    content: r.text,
+                });
+                if chat.len() > 14 {
+                    chat.drain(..chat.len() - 14);
+                }
+                self.status = tr("Готово").into();
+            }
+            (Task::Chat { remote }, Err(e)) => {
+                let chat = if remote {
+                    &mut self.remote_chat
+                } else {
+                    &mut self.local_chat
+                };
+                if let Some(turn) = chat.pop()
+                    && self.remote == remote
+                    && self.draft.is_empty()
+                {
+                    self.draft = turn.content;
+                }
+                self.status = e;
+            }
+            (Task::Asset, Ok(r)) => {
+                if let Some(path) = r.artifact {
+                    self.stage(path);
+                } else {
+                    self.status = "No output artifact.".into();
+                }
+            }
+            (_, Err(e)) => self.status = e,
+        }
+    }
+    fn stage(&mut self, path: PathBuf) {
+        self.preview = None;
+        match inspect(&path) {
+            Ok(p) => {
+                self.preview = Some(p);
+                self.status = tr("Проверено. Импорт ещё не выполнен.").into();
+            }
+            Err(msg) => self.status = msg,
+        }
+    }
+}
+
+fn inspect(p: &Path) -> Result<Preview, String> {
+    if !p.is_absolute() {
+        return Err("Enter an absolute file path.".into());
+    }
+    let meta = p.symlink_metadata().map_err(|_| "File is unavailable.")?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > GLB_CAP {
+        return Err("Expected a regular file up to 64 MiB.".into());
+    }
+    match p
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("bvh") => {
+            let mut reader = fs::File::open(p).map_err(|e| e.to_string())?.take(24);
+            let mut head = Vec::new();
+            reader.read_to_end(&mut head).map_err(|e| e.to_string())?;
+            if !String::from_utf8_lossy(&head)
+                .trim_start_matches('\u{feff}')
+                .trim_start()
+                .starts_with("HIERARCHY")
+            {
+                return Err("Not a BVH skeleton animation.".into());
+            }
+            Ok(Preview {
+                path: p.into(),
+                clips: vec![],
+                bvh: true,
+            })
+        }
+        Some("glb") => {
+            let mut file = fs::File::open(p).map_err(|e| e.to_string())?;
+            let mut header = [0u8; 20];
+            file.read_exact(&mut header)
+                .map_err(|_| "Invalid GLB header.")?;
+            let word = |i: usize| u32::from_le_bytes(header[i..i + 4].try_into().unwrap()) as u64;
+            let n = word(12);
+            if &header[..4] != b"glTF"
+                || word(4) != 2
+                || word(8) != meta.len()
+                || &header[16..20] != b"JSON"
+                || n == 0
+                || n > 4_194_304
+                || n + 20 > meta.len()
+            {
+                return Err("Invalid GLB file or metadata exceeds 4 MiB.".into());
+            }
+            let mut data = vec![0; n as usize];
+            file.read_exact(&mut data)
+                .map_err(|_| "Truncated GLB metadata.")?;
+            let data: Value = serde_json::from_slice(&data).map_err(|_| "Invalid GLB metadata.")?;
+            for key in ["buffers", "images"] {
+                if data[key]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|entry| entry.get("uri").is_some()))
+                {
+                    return Err("Only self-contained GLB files are supported.".into());
+                }
+            }
+            if !data["meshes"].as_array().is_some_and(|a| !a.is_empty()) {
+                return Err("GLB has no meshes.".into());
+            }
+            let clips = rill::forma::animation_names(p)?;
+            Ok(Preview {
+                path: p.into(),
+                clips,
+                bvh: false,
+            })
+        }
+        _ => Err("Choose a GLB or BVH file.".into()),
+    }
+}
+
+fn import_preview(preview: &Preview, project: &Path) -> Result<String, String> {
+    let checked = inspect(&preview.path)?;
+    if checked.bvh {
+        return Err(
+            "BVH requires retargeting in Blender; import the resulting animated GLB.".into(),
+        );
+    }
+    let dir = project.join("assets");
+    if dir.symlink_metadata().is_ok_and(|m| !m.is_dir()) {
+        return Err("Invalid assets directory.".into());
+    }
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let name = format!("AI-{}.glb", uuid::Uuid::new_v4());
+    let path = dir.join(&name);
+    let mut src = fs::File::open(&checked.path).map_err(|e| e.to_string())?;
+    let mut dst = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|e| e.to_string())?;
+    let result = std::io::copy(&mut src, &mut dst).and_then(|_| dst.sync_all());
+    drop(dst);
+    if let Err(e) = result {
+        let _ = fs::remove_file(path);
+        return Err(e.to_string());
+    }
+    Ok(name)
+}
+
+fn select_mesh(u: &mut e::Ui, id: &str, v: &mut Mesh) {
+    e::ComboBox::from_id_salt(id)
+        .selected_text(v.label())
+        .show_ui(u, |u| {
+            for i in [Mesh::TripoSr, Mesh::Forma, Mesh::Sculta, Mesh::Existing] {
+                u.selectable_value(v, i, i.label());
+            }
+        });
+}
+fn select_motion(u: &mut e::Ui, id: &str, v: &mut Motion) {
+    e::ComboBox::from_id_salt(id)
+        .selected_text(v.label())
+        .show_ui(u, |u| {
+            for i in [Motion::Kimodo, Motion::Sprong, Motion::Existing] {
+                u.selectable_value(v, i, i.label());
+            }
+        });
+}
+
+pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
+    let p = &mut ed.work.ai;
+    if p.profile.is_none() {
+        p.profile = Some(load_profile());
+    }
+    p.poll();
+    let mut profile = p.profile.take().unwrap_or_default();
+    let busy = p.pending.is_some();
+    let mut go_forma = false;
+    let mut import = false;
+    u.horizontal_wrapped(|u| {
+        u.heading(tr("Студия ИИ"));
+        if u.add_enabled(!busy, e::Button::new(tr("Быстрое подключение")))
+            .clicked()
+        {
+            p.launch(
+                u.ctx(),
+                Task::Probe,
+                json!({"op":"probe","bridge":profile.bridge}),
+            );
+        }
+        for (i, label) in ["Чат", "3D-модели", "Анимации", "Настройки ИИ"]
+            .iter()
+            .enumerate()
+        {
+            u.selectable_value(&mut p.page, i as u8, tr(label));
+        }
+    });
+    if !p.status.is_empty() {
+        u.label(&p.status);
+    }
+    if !p.models.is_empty() || !p.tools.is_empty() {
+        u.weak(format!(
+            "Ollama: {}  •  {}",
+            p.models.join(", "),
+            p.tools.join(" · ")
+        ));
+    }
+    match p.page {
+        3 => {
+            u.label(tr(
+                "Профиль хранится на этом ПК, не в проекте. Секреты и чат не сохраняются.",
+            ));
+            u.horizontal_wrapped(|u| {
+                u.label(tr("Основная текстовая"));
+                u.text_edit_singleline(&mut profile.main);
+                u.label(tr("Резервная текстовая"));
+                u.text_edit_singleline(&mut profile.backup);
+            });
+            u.horizontal_wrapped(|u| {
+                u.label(tr("Основной 3D"));
+                select_mesh(u, "ai mesh main", &mut profile.mesh_main);
+                u.label(tr("Резервный 3D"));
+                select_mesh(u, "ai mesh backup", &mut profile.mesh_backup);
+                u.label(tr("Основная анимация"));
+                select_motion(u, "ai motion main", &mut profile.motion_main);
+                u.label(tr("Резервная анимация"));
+                select_motion(u, "ai motion backup", &mut profile.motion_backup);
+            });
+            u.label("Skyward Asset Bridge");
+            if u.text_edit_singleline(&mut profile.bridge).changed() {
+                p.trusted_bridge = false;
+            }
+            u.checkbox(
+                &mut p.trusted_bridge,
+                tr("Доверяю локальной папке Bridge для запуска инструментов"),
+            );
+            u.label("OpenAI API · RILL_AI_REMOTE_TOKEN");
+            u.add(
+                e::TextEdit::singleline(&mut profile.remote_model)
+                    .hint_text(tr("Имя облачной модели")),
+            );
+            if u.button(tr("Сохранить профиль на этом ПК")).clicked() {
+                p.status =
+                    save_profile(&profile).map_or_else(|e| e, |()| tr("Профиль сохранён").into());
+            }
+        }
+        1 | 2 => {
+            let motion = p.page == 2;
+            let (op, id) = if motion {
+                u.checkbox(&mut p.anim_backup, tr("Использовать резервный инструмент"));
+                let model = if p.anim_backup {
+                    profile.motion_backup
+                } else {
+                    profile.motion_main
+                };
+                (
+                    match model {
+                        Motion::Kimodo => "kimodo",
+                        Motion::Sprong => "sprong",
+                        Motion::Existing => "existing",
+                    },
+                    model.label(),
+                )
+            } else {
+                u.checkbox(&mut p.mesh_backup, tr("Использовать резервный инструмент"));
+                let model = if p.mesh_backup {
+                    profile.mesh_backup
+                } else {
+                    profile.mesh_main
+                };
+                (
+                    match model {
+                        Mesh::TripoSr => "triposr",
+                        Mesh::Sculta => "sculta",
+                        Mesh::Forma => "forma",
+                        Mesh::Existing => "existing",
+                    },
+                    model.label(),
+                )
+            };
+            u.strong(id);
+            if op == "forma" {
+                go_forma = u
+                    .add_enabled(!busy, e::Button::new(tr("Открыть Forma")))
+                    .clicked();
+            } else {
+                let source = if matches!(op, "kimodo" | "sprong") {
+                    &mut p.motion_prompt
+                } else {
+                    &mut p.input_asset
+                };
+                let hint = match op {
+                    "kimodo" | "sprong" => tr("Описание движения"),
+                    "triposr" => tr("Полный путь к PNG / JPG / WebP"),
+                    "sculta" => tr("Полный путь к .sculta"),
+                    _ => tr("Полный путь к GLB / BVH"),
+                };
+                u.add(
+                    e::TextEdit::singleline(source)
+                        .hint_text(hint)
+                        .desired_width(f32::INFINITY),
+                );
+                if op == "existing" {
+                    if u.add_enabled(!busy, e::Button::new(tr("Проверить файл")))
+                        .clicked()
+                    {
+                        let path = PathBuf::from(source.trim());
+                        p.stage(path);
+                    }
+                } else if u
+                    .add_enabled(
+                        !busy && p.trusted_bridge && !source.trim().is_empty(),
+                        e::Button::new(tr("Запустить локально")),
+                    )
+                    .clicked()
+                {
+                    let args = json!({"op":op,"source":source,"bridge":profile.bridge,"trusted_bridge":p.trusted_bridge});
+                    p.preview = None;
+                    p.launch(u.ctx(), Task::Asset, args);
+                }
+                if op != "existing" && !p.trusted_bridge {
+                    u.weak(tr(
+                        "Проверьте папку Bridge и подтвердите доверие в настройках ИИ.",
+                    ));
+                }
+            }
+            if let Some(asset) = &p.preview {
+                u.separator();
+                u.strong(asset.path.file_name().unwrap_or_default().to_string_lossy());
+                if asset.bvh {
+                    u.weak(tr(
+                        "BVH: в Blender перенесите движение на скелет героя и экспортируйте GLB.",
+                    ));
+                    if u.button(tr("Скопировать путь к BVH")).clicked() {
+                        u.ctx().copy_text(asset.path.display().to_string());
+                    }
+                } else {
+                    u.label(if asset.clips.is_empty() {
+                        tr("GLB без клипов").to_owned()
+                    } else {
+                        format!(
+                            "GLB · {}: {}",
+                            asset.clips.len(),
+                            asset
+                                .clips
+                                .iter()
+                                .take(12)
+                                .cloned()
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        )
+                    });
+                    import = u
+                        .add_enabled(!busy, e::Button::new(tr("Импортировать копию GLB")))
+                        .clicked();
+                }
+            }
+        }
+        _ => {
+            // A pending reply belongs to the mode that launched it. Keep the
+            // composer in that mode until poll() has applied the result.
+            let remote_mode = u.add_enabled(
+                !busy,
+                e::Checkbox::new(&mut p.remote, tr("Облачный OpenAI API")),
+            );
+            if remote_mode.changed() {
+                p.approve_remote = false;
+                p.draft.clear();
+            }
+            if p.remote {
+                u.weak(tr(
+                    "Только этот облачный чат отправляется в OpenAI API. Возможны расходы.",
+                ));
+                u.checkbox(
+                    &mut p.approve_remote,
+                    tr("Разрешаю отправить этот запрос и видимую историю"),
+                );
+            } else {
+                u.checkbox(&mut p.backup, tr("Использовать резервную модель"));
+            }
+            let model = if p.remote {
+                &profile.remote_model
+            } else if p.backup {
+                &profile.backup
+            } else {
+                &profile.main
+            };
+            u.weak(model);
+            let chat = if p.remote {
+                &mut p.remote_chat
+            } else {
+                &mut p.local_chat
+            };
+            e::ScrollArea::vertical()
+                .id_salt("ai chat log")
+                .max_height(140.)
+                .stick_to_bottom(true)
+                .show(u, |u| {
+                    for t in chat.iter() {
+                        u.label(format!(
+                            "{}: {}",
+                            if t.role == "user" { tr("Вы") } else { "AI" },
+                            t.content
+                        ));
+                    }
+                });
+            u.add(
+                e::TextEdit::multiline(&mut p.draft)
+                    .char_limit(4096)
+                    .desired_rows(2)
+                    .desired_width(f32::INFINITY)
+                    .hint_text(tr("Напишите сообщение")),
+            );
+            let allowed = !busy
+                && !p.draft.trim().is_empty()
+                && !model.trim().is_empty()
+                && (!p.remote || p.approve_remote);
+            let mut send = false;
+            u.horizontal(|u| {
+                if u.add_enabled(!busy, e::Button::new(tr("Очистить чат")))
+                    .clicked()
+                {
+                    chat.clear();
+                }
+                send = u
+                    .add_enabled(allowed, e::Button::new(tr("Отправить")))
+                    .clicked();
+            });
+            if send {
+                p.send_chat(model, &profile.bridge, |p, kind, args| {
+                    p.launch(u.ctx(), kind, args)
+                });
+            }
+        }
+    }
+    p.profile = Some(profile);
+    if go_forma {
+        ed.work.tab = 7;
+        ed.work.hide_bottom = false;
+    }
+    if import {
+        let result = ed
+            .work
+            .ai
+            .preview
+            .as_ref()
+            .map(|preview| import_preview(preview, &ed.dir));
+        match result {
+            Some(Ok(name)) => {
+                ed.refresh();
+                ed.work.selected_asset = Some(name);
+                ed.work.file_filter.clear();
+                ed.work.asset_filter = super::workbench::AssetFilter::All;
+                ed.work.tab = 8;
+                ed.info = tr("Импортировано без замены файлов").into();
+            }
+            Some(Err(e)) => ed.work.ai.status = e,
+            None => {}
+        }
+    }
+}
+
+pub fn open(ed: &mut Editor, settings: bool) {
+    ed.work.tab = TAB;
+    ed.work.hide_bottom = false;
+    ed.work.focus_mode = false;
+    ed.work.code = false;
+    ed.work.animate = false;
+    ed.work.scrub = false;
+    if settings {
+        ed.work.ai.page = 3;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fixture(path: &Path, metadata: Value) {
+        let mut data = serde_json::to_vec(&metadata).unwrap();
+        while !data.len().is_multiple_of(4) {
+            data.push(b' ');
+        }
+        let mut raw = b"glTF".to_vec();
+        raw.extend(2u32.to_le_bytes());
+        raw.extend((20u32 + data.len() as u32).to_le_bytes());
+        raw.extend((data.len() as u32).to_le_bytes());
+        raw.extend(b"JSON");
+        raw.extend(data);
+        fs::write(path, raw).unwrap();
+    }
+    #[test]
+    fn inspect_rejects_external_resources_and_copies_without_overwrite() {
+        let root = std::env::temp_dir().join(format!("rill-ai-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let file = root.join("test.glb");
+        fixture(
+            &file,
+            json!({"asset":{"version":"2.0"},"meshes":[{}],"images":[{"uri":"https://example.test/texture.png"}]}),
+        );
+        assert!(inspect(&file).unwrap_err().contains("self-contained"));
+        fixture(
+            &file,
+            json!({"asset":{"version":"2.0"},"meshes":[{}],"animations":[{"name":"Idle"},{"name":"Move"}]}),
+        );
+        let p = inspect(&file).unwrap();
+        assert_eq!(p.clips, ["Idle", "Move"]);
+        assert!(!root.join("assets").exists());
+        let a = import_preview(&p, &root).unwrap();
+        let b = import_preview(&p, &root).unwrap();
+        assert_ne!(a, b);
+        assert_eq!(
+            fs::read(root.join("assets").join(a)).unwrap(),
+            fs::read(&file).unwrap()
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+    fn pending_local_chat(p: &mut Panel, content: &str) -> mpsc::Sender<Result<Reply, String>> {
+        p.local_chat.push(Turn {
+            role: "user",
+            content: content.into(),
+        });
+        let (tx, rx) = mpsc::channel();
+        p.pending = Some(Pending {
+            kind: Task::Chat { remote: false },
+            rx: Mutex::new(rx),
+        });
+        tx
+    }
+
+    #[test]
+    fn local_timeout_restores_the_draft_and_allows_a_successful_retry() {
+        let mut p = Panel::default();
+        let tx = pending_local_chat(&mut p, "local draft");
+        p.poll();
+        assert!(p.pending.is_some());
+        tx.send(Err("Local request exceeded its time limit.".into()))
+            .unwrap_or_else(|_| panic!("panel dropped the pending receiver"));
+        p.poll();
+        assert!(p.pending.is_none());
+        assert_eq!(p.draft, "local draft");
+        assert_eq!(p.status, "Local request exceeded its time limit.");
+        assert!(p.local_chat.is_empty());
+        assert!(p.remote_chat.is_empty());
+
+        let draft = std::mem::take(&mut p.draft);
+        let retry = pending_local_chat(&mut p, &draft);
+        retry
+            .send(Ok(Reply {
+                text: "local answer".into(),
+                ..Reply::default()
+            }))
+            .unwrap_or_else(|_| panic!("panel dropped the retry receiver"));
+        p.poll();
+        assert!(p.pending.is_none());
+        assert!(p.draft.is_empty());
+        assert_eq!(p.local_chat.len(), 2);
+        assert_eq!(p.local_chat[1].role, "assistant");
+        assert_eq!(p.local_chat[1].content, "local answer");
+        assert!(p.remote_chat.is_empty());
+    }
+
+    #[test]
+    fn a_failed_local_request_never_refills_the_cloud_composer() {
+        let mut p = Panel {
+            remote: true,
+            ..Panel::default()
+        };
+        let tx = pending_local_chat(&mut p, "local draft");
+        tx.send(Err("Local request failed.".into()))
+            .unwrap_or_else(|_| panic!("panel dropped the pending receiver"));
+        p.poll();
+        assert!(p.pending.is_none());
+        assert!(p.draft.is_empty());
+        assert!(p.local_chat.is_empty());
+        assert!(p.remote_chat.is_empty());
+    }
+
+    #[test]
+    fn chat_start_failure_keeps_draft_without_a_ghost_turn() {
+        for remote in [false, true] {
+            let mut p = Panel {
+                remote,
+                approve_remote: remote,
+                draft: "unsent draft".into(),
+                ..Panel::default()
+            };
+            p.send_chat("fixture", "", |p, kind, args| {
+                assert!(matches!(kind, Task::Chat { remote: mode } if mode == remote));
+                assert_eq!(args["messages"][0]["content"], "unsent draft");
+                assert_eq!(args["approved_remote"], remote);
+                p.status = "Could not start AI worker.".into();
+                false
+            });
+            assert_eq!(p.draft, "unsent draft");
+            assert!(p.local_chat.is_empty() && p.remote_chat.is_empty());
+            assert!(!p.approve_remote);
+            assert!(p.pending.is_none());
+            p.approve_remote = remote;
+            p.send_chat("fixture", "", |_, _, args| {
+                assert_eq!(args["messages"].as_array().unwrap().len(), 1);
+                true
+            });
+            assert!(p.draft.is_empty());
+            let chat = if remote {
+                &p.remote_chat
+            } else {
+                &p.local_chat
+            };
+            assert_eq!(chat.len(), 1);
+            assert_eq!(chat[0].content, "unsent draft");
+        }
+    }
+
+    #[test]
+    fn bvh_needs_retargeting() {
+        let root = std::env::temp_dir().join(format!("rill-bvh-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let file = root.join("walk.bvh");
+        fs::write(&file, b"HIERARCHY\nROOT Hips\n").unwrap();
+        assert!(import_preview(&inspect(&file).unwrap(), &root).is_err());
+        assert!(!root.join("assets").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+}

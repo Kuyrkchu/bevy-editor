@@ -81,6 +81,7 @@ pub(crate) fn tab_icon(u: &e::Ui, i: usize) -> e::Image<'static> {
         14 => ico!(u, "BoxMesh"),
         15 => ico!(u, "AnimationPlayer"),
         16 => ico!(u, "Script"),
+        super::ai_studio::TAB => ico!(u, "Script"),
         _ => ico!(u, "StatusSuccess"),
     }
 }
@@ -2203,12 +2204,15 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             s.actors.push(a);
         }
     }
+    // AI settings is explicitly reachable from the Project dialog even in a short window.
+    let ai_open = ed.work.tab == super::ai_studio::TAB && !ed.work.hide_bottom;
     if !ed.work.focus_mode
         && !ed.work.code
-        && (!narrow || ed.work.compact_panel == 0)
-        && ctx.content_rect().height() > 530.
+        && (ai_open
+            || ((!narrow || ed.work.compact_panel == 0) && ctx.content_rect().height() > 530.))
     {
-        let max_height = (ctx.content_rect().height() * 0.48).max(100.);
+        let ratio = if ai_open { 0.60 } else { 0.48 };
+        let max_height = (ctx.content_rect().height() * ratio).max(100.);
         if ed.work.hide_bottom {
             e::Panel::bottom(e::Id::new(("assets_collapsed", ed.work.workspace)))
                 .frame(dock(PANEL))
