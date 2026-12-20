@@ -406,7 +406,11 @@ impl Panel {
             }
             (Task::Asset, Ok(r)) => {
                 if let Some(path) = r.artifact {
+                    let previous = self.preview.take();
                     self.stage(path);
+                    if self.preview.is_none() {
+                        self.preview = previous;
+                    }
                 } else {
                     self.status = "No output artifact.".into();
                 }
@@ -775,7 +779,6 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                     .clicked()
                 {
                     let args = json!({"op":op,"source":source,"bridge":profile.bridge,"trusted_bridge":p.trusted_bridge});
-                    p.preview = None;
                     p.launch(u.ctx(), Task::Asset, args);
                 }
                 if op != "existing" && !p.trusted_bridge {
@@ -786,6 +789,7 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
             }
             if let Some(asset) = &p.preview {
                 u.separator();
+                u.weak(tr("Последний проверенный файл"));
                 u.strong(asset.path.file_name().unwrap_or_default().to_string_lossy());
                 if asset.bvh {
                     u.label(format!("BVH · {}", asset.size_label()));
@@ -1043,6 +1047,53 @@ mod tests {
             assert!(!p.anim_backup && !p.mesh_backup);
         }
         assert!(!root.join("assets").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn failed_asset_generation_keeps_last_checked_file() {
+        let root = std::env::temp_dir().join(format!("rill-ai-keep-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let first = root.join("first.glb");
+        let next = root.join("next.glb");
+        for file in [&first, &next] {
+            fixture(file, json!({"asset":{"version":"2.0"},"meshes":[{}]}));
+        }
+        let mut p = Panel::default();
+        p.stage(first.clone());
+        let reply = |p: &mut Panel, response| {
+            let (tx, rx) = mpsc::channel();
+            p.pending = Some(Pending {
+                kind: Task::Asset,
+                rx: Mutex::new(rx),
+            });
+            tx.send(response)
+                .unwrap_or_else(|_| panic!("panel dropped the pending receiver"));
+            p.poll();
+        };
+        reply(&mut p, Err("Asset generation failed.".into()));
+        assert_eq!(p.status, "Asset generation failed.");
+        assert_eq!(p.preview.as_ref().unwrap().path, first);
+        reply(&mut p, Ok(Reply::default()));
+        assert_eq!(p.status, "No output artifact.");
+        assert_eq!(p.preview.as_ref().unwrap().path, first);
+        reply(
+            &mut p,
+            Ok(Reply {
+                artifact: Some(root.join("missing.glb")),
+                ..Reply::default()
+            }),
+        );
+        assert_eq!(p.status, "File is unavailable.");
+        assert_eq!(p.preview.as_ref().unwrap().path, first);
+        reply(
+            &mut p,
+            Ok(Reply {
+                artifact: Some(next.clone()),
+                ..Reply::default()
+            }),
+        );
+        assert_eq!(p.preview.as_ref().unwrap().path, next);
         fs::remove_dir_all(root).unwrap();
     }
 
