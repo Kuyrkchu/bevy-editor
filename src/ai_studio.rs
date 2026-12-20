@@ -129,6 +129,15 @@ struct Turn {
     content: String,
 }
 
+fn chat_context(chat: &[Turn]) -> &[Turn] {
+    let tail = &chat[chat.len().saturating_sub(8)..];
+    if tail.first().is_some_and(|turn| turn.role == "assistant") {
+        &tail[1..]
+    } else {
+        tail
+    }
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Reply {
@@ -301,10 +310,7 @@ impl Panel {
         } else {
             &self.local_chat
         };
-        let mut messages = chat[chat.len().saturating_sub(8)..].to_vec();
-        if messages.first().is_some_and(|t| t.role == "assistant") {
-            messages.remove(0);
-        }
+        let mut messages = chat_context(chat).to_vec();
         let turn = Turn {
             role: "user",
             content: self.draft.clone(),
@@ -764,7 +770,7 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                 ));
                 u.checkbox(
                     &mut p.approve_remote,
-                    tr("Разрешаю отправить этот запрос и видимую историю"),
+                    tr("Разрешаю отправить этот запрос и указанный объём истории"),
                 );
             } else {
                 u.checkbox(&mut p.backup, tr("Использовать резервную модель"));
@@ -782,6 +788,12 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
             } else {
                 &mut p.local_chat
             };
+            u.weak(format!(
+                "{}: {}/{}",
+                tr("Предыдущих сообщений в следующем запросе"),
+                chat_context(chat).len(),
+                chat.len()
+            ));
             e::ScrollArea::vertical()
                 .id_salt("ai chat log")
                 .max_height(140.)
@@ -1027,6 +1039,47 @@ mod tests {
         assert!(!p.approve_remote);
         p.set_remote_mode(false);
         assert_eq!(p.draft, "local unsent");
+    }
+
+    #[test]
+    fn chat_context_counter_matches_payload_for_both_modes() {
+        for remote in [false, true] {
+            let history = (0..14)
+                .map(|n| Turn {
+                    role: if n % 2 == 0 { "user" } else { "assistant" },
+                    content: format!("turn {n}"),
+                })
+                .collect::<Vec<_>>();
+            assert!(chat_context(&[]).is_empty());
+            assert_eq!(chat_context(&history[1..]).len(), 8);
+            assert_eq!(chat_context(&history[..13]).len(), 7);
+            assert_eq!(chat_context(&history[..13])[0].content, "turn 6");
+
+            let mut p = Panel {
+                remote,
+                approve_remote: remote,
+                draft: "new prompt".into(),
+                ..Panel::default()
+            };
+            let (active, inactive) = if remote {
+                (&mut p.remote_chat, &mut p.local_chat)
+            } else {
+                (&mut p.local_chat, &mut p.remote_chat)
+            };
+            active.extend(history);
+            inactive.push(Turn {
+                role: "user",
+                content: "other mode".into(),
+            });
+            let expected = serde_json::to_value(chat_context(active)).unwrap();
+            p.send_chat("fixture", "", |_, _, args| {
+                let sent = args["messages"].as_array().unwrap();
+                assert_eq!(&sent[..8], expected.as_array().unwrap().as_slice());
+                assert_eq!(sent.len(), 9);
+                assert_eq!(sent[8]["content"], "new prompt");
+                true
+            });
+        }
     }
 
     #[test]
