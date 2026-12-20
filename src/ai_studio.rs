@@ -164,6 +164,7 @@ struct Preview {
     path: PathBuf,
     bytes: u64,
     meshes: usize,
+    skins: usize,
     materials: usize,
     images: usize,
     clips: Vec<String>,
@@ -473,6 +474,7 @@ fn inspect(p: &Path) -> Result<Preview, String> {
                 path: p.into(),
                 bytes: meta.len(),
                 meshes: 0,
+                skins: 0,
                 materials: 0,
                 images: 0,
                 clips: vec![],
@@ -517,6 +519,7 @@ fn inspect(p: &Path) -> Result<Preview, String> {
                 path: p.into(),
                 bytes: meta.len(),
                 meshes,
+                skins: data["skins"].as_array().map_or(0, Vec::len),
                 materials: data["materials"].as_array().map_or(0, Vec::len),
                 images: data["images"].as_array().map_or(0, Vec::len),
                 clips,
@@ -774,6 +777,15 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                         tr("Изображений в GLB"),
                         asset.images
                     ));
+                    if asset.skins == 0 {
+                        u.weak(tr("Нет данных привязки меша к костям (GLB skins)."));
+                    } else {
+                        u.label(format!(
+                            "{}: {}",
+                            tr("Привязок к скелету (skins)"),
+                            asset.skins
+                        ));
+                    }
                     if asset.clips.is_empty() {
                         u.label(tr("GLB без клипов"));
                     } else {
@@ -1194,6 +1206,7 @@ mod tests {
             path: PathBuf::from("hero.glb"),
             bytes: 42,
             meshes: 1,
+            skins: 0,
             materials: 0,
             images: 0,
             clips: (1..=12).map(|i| format!("Move{i:02}")).collect(),
@@ -1251,6 +1264,31 @@ mod tests {
         let p = inspect(&file).unwrap();
         assert_eq!((p.materials, p.images), (2, 1));
         assert!(!root.join("assets").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn glb_skin_count_is_independent_of_clips_and_refreshes_before_copy() {
+        let root = std::env::temp_dir().join(format!("rill-ai-skin-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let file = root.join("rig.glb");
+        fixture(
+            &file,
+            json!({"asset":{"version":"2.0"},"meshes":[{}],"other":[{"joints":[0]}]}),
+        );
+        let mut p = inspect(&file).unwrap();
+        assert_eq!(p.skins, 0);
+        assert!(p.clips.is_empty());
+        fixture(
+            &file,
+            json!({"asset":{"version":"2.0"},"meshes":[{}],"skins":[{"joints":[0]}]}),
+        );
+        assert_eq!(fs::metadata(&file).unwrap().len(), p.bytes);
+        assert!(import_preview(&mut p, &root).is_err());
+        assert_eq!(p.skins, 1);
+        assert!(p.clips.is_empty());
+        assert!(!root.join("assets").exists());
+        assert!(import_preview(&mut p, &root).is_ok());
         fs::remove_dir_all(root).unwrap();
     }
 
