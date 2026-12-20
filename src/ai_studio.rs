@@ -518,6 +518,7 @@ fn inspect(p: &Path) -> Result<Preview, String> {
                 || word(8) != meta.len()
                 || &header[16..20] != b"JSON"
                 || n == 0
+                || !n.is_multiple_of(4)
                 || n > 4_194_304
                 || n + 20 > meta.len()
             {
@@ -1337,6 +1338,29 @@ mod tests {
         assert!(label.ends_with("Move12 (+2)"));
         assert!(!label.contains("Cast"));
         assert!(p.clips.join("\n").ends_with("Cast\nLanding"));
+    }
+
+    #[test]
+    fn glb_preview_rejects_misaligned_json_chunk() {
+        let root = std::env::temp_dir().join(format!("rill-ai-align-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let file = root.join("asset.glb");
+        fixture(&file, json!({"asset":{"version":"2.0"},"meshes":[{}]}));
+        assert!(inspect(&file).is_ok());
+
+        let mut raw = fs::read(&file).unwrap();
+        raw.push(b' ');
+        let len = raw.len() as u32;
+        raw[8..12].copy_from_slice(&len.to_le_bytes());
+        raw[12..16].copy_from_slice(&(len - 20).to_le_bytes());
+        fs::write(&file, raw).unwrap();
+
+        let mut panel = Panel::default();
+        panel.stage(file);
+        assert!(panel.preview.is_none());
+        assert!(panel.status.contains("Invalid GLB"));
+        assert!(!root.join("assets").exists());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
