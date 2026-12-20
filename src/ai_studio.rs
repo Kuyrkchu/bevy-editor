@@ -548,15 +548,18 @@ fn inspect(p: &Path) -> Result<Preview, String> {
     }
 }
 
-fn import_preview(preview: &mut Preview, project: &Path) -> Result<String, String> {
+fn import_preview(staged: &mut Option<Preview>, project: &Path) -> Result<String, String> {
+    let preview = staged.take().ok_or("Check the file before importing.")?;
+    // Keep a preview only while the source still passes inspection.
     let checked = inspect(&preview.path)?;
+    let changed = checked != preview;
+    let checked = staged.insert(checked);
     if checked.bvh {
         return Err(
             "BVH requires retargeting in Blender; import the resulting animated GLB.".into(),
         );
     }
-    if checked != *preview {
-        *preview = checked;
+    if changed {
         return Err(tr("Файл изменился. Проверьте предпросмотр перед импортом.").into());
     }
     let dir = project.join("assets");
@@ -923,14 +926,8 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
         ed.work.hide_bottom = false;
     }
     if import {
-        let result = ed
-            .work
-            .ai
-            .preview
-            .as_mut()
-            .map(|preview| import_preview(preview, &ed.dir));
-        match result {
-            Some(Ok(name)) => {
+        match import_preview(&mut ed.work.ai.preview, &ed.dir) {
+            Ok(name) => {
                 ed.refresh();
                 ed.work.selected_asset = Some(name);
                 ed.work.file_filter.clear();
@@ -938,8 +935,7 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                 ed.work.tab = 8;
                 ed.info = tr("Импортировано без замены файлов").into();
             }
-            Some(Err(e)) => ed.work.ai.status = e,
-            None => {}
+            Err(e) => ed.work.ai.status = e,
         }
     }
 }
@@ -1060,8 +1056,8 @@ mod tests {
             &file,
             json!({"asset":{"version":"2.0"},"meshes":[{}],"animations":[{"name":"Idle"},{"name":"Move"}]}),
         );
-        let mut p = inspect(&file).unwrap();
-        assert_eq!(p.clips, ["Idle", "Move"]);
+        let mut p = Some(inspect(&file).unwrap());
+        assert_eq!(p.as_ref().unwrap().clips, ["Idle", "Move"]);
         assert!(!root.join("assets").exists());
         let a = import_preview(&mut p, &root).unwrap();
         let b = import_preview(&mut p, &root).unwrap();
@@ -1342,17 +1338,17 @@ mod tests {
             &file,
             json!({"asset":{"version":"2.0"},"meshes":[{}],"other":[{"joints":[0]}]}),
         );
-        let mut p = inspect(&file).unwrap();
-        assert_eq!(p.skins, 0);
-        assert!(p.clips.is_empty());
+        let mut p = Some(inspect(&file).unwrap());
+        assert_eq!(p.as_ref().unwrap().skins, 0);
+        assert!(p.as_ref().unwrap().clips.is_empty());
         fixture(
             &file,
             json!({"asset":{"version":"2.0"},"meshes":[{}],"skins":[{"joints":[0]}]}),
         );
-        assert_eq!(fs::metadata(&file).unwrap().len(), p.bytes);
+        assert_eq!(fs::metadata(&file).unwrap().len(), p.as_ref().unwrap().bytes);
         assert!(import_preview(&mut p, &root).is_err());
-        assert_eq!(p.skins, 1);
-        assert!(p.clips.is_empty());
+        assert_eq!(p.as_ref().unwrap().skins, 1);
+        assert!(p.as_ref().unwrap().clips.is_empty());
         assert!(!root.join("assets").exists());
         assert!(import_preview(&mut p, &root).is_ok());
         fs::remove_dir_all(root).unwrap();
@@ -1387,14 +1383,17 @@ mod tests {
             &file,
             json!({"asset":{"version":"2.0"},"meshes":[{}],"animations":[{"name":"Idle"}]}),
         );
-        let mut preview = inspect(&file).unwrap();
+        let mut preview = Some(inspect(&file).unwrap());
         fixture(
             &file,
             json!({"asset":{"version":"2.0"},"meshes":[{}],"animations":[{"name":"Walk"}]}),
         );
-        assert_eq!(fs::metadata(&file).unwrap().len(), preview.bytes);
+        assert_eq!(
+            fs::metadata(&file).unwrap().len(),
+            preview.as_ref().unwrap().bytes
+        );
         assert!(import_preview(&mut preview, &root).is_err());
-        assert_eq!(preview.clips, ["Walk"]);
+        assert_eq!(preview.as_ref().unwrap().clips, ["Walk"]);
         assert!(!root.join("assets").exists());
         let name = import_preview(&mut preview, &root).unwrap();
         assert_eq!(
@@ -1405,12 +1404,41 @@ mod tests {
     }
 
     #[test]
+    fn invalid_source_clears_asset_preview_but_destination_error_does_not() {
+        let root = std::env::temp_dir().join(format!("rill-ai-source-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let file = root.join("asset.glb");
+        let assets = root.join("assets");
+        fixture(&file, json!({"asset":{"version":"2.0"},"meshes":[{}]}));
+        let mut preview = Some(inspect(&file).unwrap());
+        fs::write(&assets, "blocked").unwrap();
+        assert!(import_preview(&mut preview, &root).is_err());
+        assert!(preview.is_some());
+        fs::remove_file(&assets).unwrap();
+
+        fs::write(&file, b"not a GLB").unwrap();
+        assert!(import_preview(&mut preview, &root).is_err());
+        assert!(preview.is_none());
+        assert!(!assets.exists());
+
+        fixture(&file, json!({"asset":{"version":"2.0"},"meshes":[{}]}));
+        preview = Some(inspect(&file).unwrap());
+        fs::remove_file(&file).unwrap();
+        assert!(import_preview(&mut preview, &root).is_err());
+        assert!(preview.is_none());
+        assert!(!assets.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn bvh_needs_retargeting() {
         let root = std::env::temp_dir().join(format!("rill-bvh-{}", uuid::Uuid::new_v4()));
         fs::create_dir(&root).unwrap();
         let file = root.join("walk.bvh");
         fs::write(&file, b"HIERARCHY\nROOT Hips\n").unwrap();
-        assert!(import_preview(&mut inspect(&file).unwrap(), &root).is_err());
+        let mut preview = Some(inspect(&file).unwrap());
+        assert!(import_preview(&mut preview, &root).is_err());
+        assert!(preview.is_some());
         assert!(!root.join("assets").exists());
         fs::remove_dir_all(root).unwrap();
     }
