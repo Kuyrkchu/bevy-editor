@@ -1345,7 +1345,10 @@ mod tests {
             &file,
             json!({"asset":{"version":"2.0"},"meshes":[{}],"skins":[{"joints":[0]}]}),
         );
-        assert_eq!(fs::metadata(&file).unwrap().len(), p.as_ref().unwrap().bytes);
+        assert_eq!(
+            fs::metadata(&file).unwrap().len(),
+            p.as_ref().unwrap().bytes
+        );
         assert!(import_preview(&mut p, &root).is_err());
         assert_eq!(p.as_ref().unwrap().skins, 1);
         assert!(p.as_ref().unwrap().clips.is_empty());
