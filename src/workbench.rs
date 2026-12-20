@@ -302,6 +302,7 @@ pub struct Workbench {
     pub import: String,
     pub report: Vec<String>,
     pub forma: super::forma_ui::Panel,
+    pub ai: super::ai_studio::Panel,
     pub studio: super::studio_ui::Panel,
     pub graph: super::graph_ui::Panel,
     pub ecs: Option<super::studio_ui::EcsSnapshot>,
@@ -404,7 +405,7 @@ impl Workbench {
             swap_docks: self.swap_docks,
             files_pane: self.files_pane,
             hide_bottom: self.hide_bottom,
-            tab: self.tab.min(16),
+            tab: self.tab.min(super::ai_studio::TAB),
         }
     }
 
@@ -423,7 +424,7 @@ impl Workbench {
         self.swap_docks = layout.swap_docks;
         self.files_pane = layout.files_pane;
         self.hide_bottom = layout.hide_bottom;
-        self.tab = layout.tab.min(16);
+        self.tab = layout.tab.min(super::ai_studio::TAB);
         self.choose_tool = false;
     }
 
@@ -529,7 +530,7 @@ pub fn workspaces(u: &mut e::Ui, ed: &mut Editor) {
 // IDs are persisted in existing pane layouts. Do not renumber.
 const GROUPS: [(&str, &[usize]); 4] = [
     ("Сцена", &[8, 0, 1, 5]),
-    ("Моделирование", &[7, 9, 11, 15]),
+    ("Моделирование", &[7, 9, 11, 15, super::ai_studio::TAB]),
     ("Поведение", &[2, 13, 12, 3, 4]),
     ("Отладка", &[6, 10, 14, 16]),
 ];
@@ -556,7 +557,7 @@ fn show_tab(work: &mut Workbench, id: usize, toggle: bool) {
     work.scrub = false;
 }
 
-fn tool_labels() -> [&'static str; 17] {
+fn tool_labels() -> [&'static str; 18] {
     [
         tr("Модели"),
         tr("Сборки"),
@@ -575,7 +576,15 @@ fn tool_labels() -> [&'static str; 17] {
         tr("Физика 3D"),
         tr("Частицы"),
         tr("Вывод"),
+        tr("Студия ИИ"),
     ]
+}
+fn visible_tools(active: usize) -> Vec<usize> {
+    let mut visible = vec![8, 16, 6, 2, super::ai_studio::TAB];
+    if !visible.contains(&active) {
+        visible.push(active);
+    }
+    visible
 }
 pub fn tool_strip(u: &mut e::Ui, work: &mut Workbench) {
     let tabs = tool_labels();
@@ -584,11 +593,7 @@ pub fn tool_strip(u: &mut e::Ui, work: &mut Workbench) {
     let compact = u.available_width() < 700.;
     u.horizontal_wrapped(|u| {
         ui::toggle_dock(u, &mut work.hide_bottom);
-        let mut visible = vec![8, 16, 6, 2];
-        if !visible.contains(&work.tab) {
-            visible.push(work.tab);
-        }
-        for id in visible {
+        for id in visible_tools(work.tab) {
             let on = id == work.tab && !work.hide_bottom;
             let icon = ui::tab_icon(u, id);
             let b = if compact && !on {
@@ -679,6 +684,7 @@ pub fn tools(u: &mut e::Ui, ed: &mut Editor) {
                 u.monospace(&ed.rust_tools.output);
             }
         }
+        super::ai_studio::TAB => super::ai_studio::draw(u, ed),
         _ => diagnose(u, ed),
     }
 }
@@ -1124,9 +1130,13 @@ mod toolbar_tests {
             .flat_map(|(_, items)| items.iter().copied())
             .collect::<Vec<_>>();
         ids.sort();
-        assert_eq!(ids, (0..17).collect::<Vec<_>>());
+        let count = tool_labels().len();
+        assert_eq!(ids, (0..count).collect::<Vec<_>>());
         let mut work = Workbench::default();
-        for id in 0..17 {
+        for id in 0..count {
+            let visible = visible_tools(id);
+            assert_eq!(visible.iter().filter(|&&tab| tab == id).count(), 1);
+            assert!(visible.iter().all(|&tab| tab < count));
             let group = group_of(id);
             assert!(GROUPS[group].1.contains(&id));
             work.last_tool[group] = Some(id);
