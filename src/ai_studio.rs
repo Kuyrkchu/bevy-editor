@@ -821,15 +821,14 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                         ));
                     }
                 });
-            if u
-                .add(
-                    e::TextEdit::multiline(&mut p.draft)
-                        .char_limit(4096)
-                        .desired_rows(2)
-                        .desired_width(f32::INFINITY)
-                        .hint_text(tr("Напишите сообщение")),
-                )
-                .changed()
+            if u.add(
+                e::TextEdit::multiline(&mut p.draft)
+                    .char_limit(4096)
+                    .desired_rows(2)
+                    .desired_width(f32::INFINITY)
+                    .hint_text(tr("Напишите сообщение")),
+            )
+            .changed()
             {
                 p.approve_remote = false;
             }
