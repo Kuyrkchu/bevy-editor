@@ -298,6 +298,18 @@ impl Panel {
         }
     }
 
+    fn clear_chat(&mut self) {
+        if self.pending.is_some() {
+            return;
+        }
+        if self.remote {
+            self.remote_chat.clear();
+            self.approve_remote = false;
+        } else {
+            self.local_chat.clear();
+        }
+    }
+
     fn send_chat(
         &mut self,
         model: &str,
@@ -305,6 +317,9 @@ impl Panel {
         launch: impl FnOnce(&mut Self, Task, Value) -> bool,
     ) {
         let remote = self.remote;
+        if remote && !self.approve_remote {
+            return;
+        }
         let chat = if remote {
             &self.remote_chat
         } else {
@@ -577,6 +592,9 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
             u.selectable_value(&mut p.page, i as u8, tr(label));
         }
     });
+    if p.page != 0 {
+        p.approve_remote = false;
+    }
     if !p.status.is_empty() {
         u.label(&p.status);
     }
@@ -768,10 +786,6 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                 u.weak(tr(
                     "Только этот облачный чат отправляется в OpenAI API. Возможны расходы.",
                 ));
-                u.checkbox(
-                    &mut p.approve_remote,
-                    tr("Разрешаю отправить этот запрос и указанный объём истории"),
-                );
             } else {
                 u.checkbox(&mut p.backup, tr("Использовать резервную модель"));
             }
@@ -784,9 +798,9 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
             };
             u.weak(model);
             let chat = if p.remote {
-                &mut p.remote_chat
+                &p.remote_chat
             } else {
-                &mut p.local_chat
+                &p.local_chat
             };
             u.weak(format!(
                 "{}: {}/{}",
@@ -807,24 +821,36 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                         ));
                     }
                 });
-            u.add(
-                e::TextEdit::multiline(&mut p.draft)
-                    .char_limit(4096)
-                    .desired_rows(2)
-                    .desired_width(f32::INFINITY)
-                    .hint_text(tr("Напишите сообщение")),
-            );
-            let allowed = !busy
-                && !p.draft.trim().is_empty()
-                && !model.trim().is_empty()
-                && (!p.remote || p.approve_remote);
+            if u
+                .add(
+                    e::TextEdit::multiline(&mut p.draft)
+                        .char_limit(4096)
+                        .desired_rows(2)
+                        .desired_width(f32::INFINITY)
+                        .hint_text(tr("Напишите сообщение")),
+                )
+                .changed()
+            {
+                p.approve_remote = false;
+            }
+            let ready = !busy && !p.draft.trim().is_empty() && !model.trim().is_empty();
+            if p.remote {
+                u.add_enabled(
+                    ready,
+                    e::Checkbox::new(
+                        &mut p.approve_remote,
+                        tr("Разрешаю отправить этот запрос и указанный объём истории"),
+                    ),
+                );
+            }
             let mut send = false;
             u.horizontal(|u| {
                 if u.add_enabled(!busy, e::Button::new(tr("Очистить чат")))
                     .clicked()
                 {
-                    chat.clear();
+                    p.clear_chat();
                 }
+                let allowed = ready && (!p.remote || p.approve_remote);
                 send = u
                     .add_enabled(allowed, e::Button::new(tr("Отправить")))
                     .clicked();
@@ -1012,6 +1038,35 @@ mod tests {
             assert_eq!(chat.len(), 1);
             assert_eq!(chat[0].content, "unsent draft");
         }
+    }
+
+    #[test]
+    fn clearing_remote_history_requires_fresh_approval() {
+        let turn = Turn {
+            role: "user",
+            content: "previous message".into(),
+        };
+        let mut p = Panel {
+            remote: true,
+            approve_remote: true,
+            draft: "unsent prompt".into(),
+            local_chat: vec![turn.clone()],
+            remote_chat: vec![turn],
+            ..Panel::default()
+        };
+        p.clear_chat();
+        assert!(!p.approve_remote);
+        assert!(p.remote_chat.is_empty());
+        assert_eq!(p.local_chat.len(), 1);
+        p.send_chat("fixture", "", |_, _, _| panic!("unapproved upload"));
+        assert_eq!(p.draft, "unsent prompt");
+        p.approve_remote = true;
+        p.send_chat("fixture", "", |_, _, args| {
+            assert_eq!(args["messages"].as_array().unwrap().len(), 1);
+            assert_eq!(args["messages"][0]["content"], "unsent prompt");
+            true
+        });
+        assert!(!p.approve_remote);
     }
 
     #[test]
