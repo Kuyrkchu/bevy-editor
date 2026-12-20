@@ -10,6 +10,7 @@ use std::sync::{
     Mutex,
     mpsc::{self, Receiver},
 };
+use std::time::SystemTime;
 
 pub const TAB: usize = 17;
 const GLB_CAP: u64 = 64 * 1024 * 1024;
@@ -162,6 +163,7 @@ struct Pending {
 #[derive(Debug, PartialEq, Eq)]
 struct Preview {
     path: PathBuf,
+    modified: Option<SystemTime>,
     bytes: u64,
     meshes: usize,
     skins: usize,
@@ -490,6 +492,7 @@ fn inspect(p: &Path) -> Result<Preview, String> {
             }
             Ok(Preview {
                 path: p.into(),
+                modified: meta.modified().ok(),
                 bytes: meta.len(),
                 meshes: 0,
                 skins: 0,
@@ -535,6 +538,7 @@ fn inspect(p: &Path) -> Result<Preview, String> {
             let clips = rill::forma::animation_names(p)?;
             Ok(Preview {
                 path: p.into(),
+                modified: meta.modified().ok(),
                 bytes: meta.len(),
                 meshes,
                 skins: data["skins"].as_array().map_or(0, Vec::len),
@@ -1402,6 +1406,40 @@ mod tests {
         assert_eq!(
             fs::read(root.join("assets").join(name)).unwrap(),
             fs::read(file).unwrap()
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn same_size_glb_resave_requires_new_import_confirmation() {
+        let root = std::env::temp_dir().join(format!("rill-ai-resave-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let file = root.join("asset.glb");
+        let write_at = |name, seconds| {
+            fixture(
+                &file,
+                json!({"asset":{"version":"2.0"},"meshes":[{"name":name}]}),
+            );
+            let time = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+            fs::OpenOptions::new()
+                .write(true)
+                .open(&file)
+                .unwrap()
+                .set_times(fs::FileTimes::new().set_modified(time))
+                .unwrap();
+        };
+        write_at("Front", 1_700_000_000);
+        let mut preview = Some(inspect(&file).unwrap());
+        write_at("Other", 1_700_000_010);
+        let current = inspect(&file).unwrap();
+        assert_eq!(current.bytes, preview.as_ref().unwrap().bytes);
+        assert!(import_preview(&mut preview, &root).is_err());
+        assert_eq!(preview.as_ref().unwrap().modified, current.modified);
+        assert!(!root.join("assets").exists());
+        let name = import_preview(&mut preview, &root).unwrap();
+        assert_eq!(
+            fs::read(root.join("assets").join(name)).unwrap(),
+            fs::read(&file).unwrap()
         );
         fs::remove_dir_all(root).unwrap();
     }
