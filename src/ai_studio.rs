@@ -411,6 +411,21 @@ impl Panel {
             (_, Err(e)) => self.status = e,
         }
     }
+    fn asset_pending(&self) -> bool {
+        let kind = self.pending.as_ref().map(|p| p.kind);
+        matches!(kind, Some(Task::Asset))
+    }
+
+    fn set_page(&mut self, page: u8) {
+        if self.page == page || self.asset_pending() {
+            return;
+        }
+        self.page = page;
+        if self.preview.take().is_some() {
+            self.status = tr("Вкладка изменена. Проверьте или создайте файл заново.").into();
+        }
+    }
+
     fn clear_stale_preview(&mut self) {
         if self.preview.take().is_some() {
             self.status = tr("Путь изменён. Проверьте файл перед импортом.").into();
@@ -585,12 +600,16 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                 json!({"op":"probe","bridge":profile.bridge}),
             );
         }
-        for (i, label) in ["Чат", "3D-модели", "Анимации", "Настройки ИИ"]
-            .iter()
-            .enumerate()
-        {
-            u.selectable_value(&mut p.page, i as u8, tr(label));
-        }
+        let mut page = p.page;
+        u.add_enabled_ui(!p.asset_pending(), |u| {
+            for (i, label) in ["Чат", "3D-модели", "Анимации", "Настройки ИИ"]
+                .iter()
+                .enumerate()
+            {
+                u.selectable_value(&mut page, i as u8, tr(label));
+            }
+        });
+        p.set_page(page);
     });
     if p.page != 0 {
         p.approve_remote = false;
@@ -916,6 +935,39 @@ mod tests {
         raw.extend(data);
         fs::write(path, raw).unwrap();
     }
+    #[test]
+    fn asset_preview_does_not_follow_tab_switches() {
+        let root = std::env::temp_dir().join(format!("rill-ai-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let file = root.join("asset.glb");
+        fixture(&file, json!({"asset":{"version":"2.0"},"meshes":[{}]}));
+        let mut p = Panel {
+            page: 1,
+            ..Panel::default()
+        };
+        let (tx, rx) = mpsc::channel();
+        p.pending = Some(Pending {
+            kind: Task::Asset,
+            rx: Mutex::new(rx),
+        });
+        p.set_page(2);
+        assert_eq!(p.page, 1);
+        tx.send(Ok(Reply {
+            artifact: Some(file.clone()),
+            ..Reply::default()
+        }))
+        .unwrap_or_else(|_| panic!("panel dropped the pending receiver"));
+        p.poll();
+        assert_eq!(p.preview.as_ref().unwrap().path, file);
+        p.set_page(1);
+        assert!(p.preview.is_some());
+        p.set_page(2);
+        assert_eq!(p.page, 2);
+        assert!(p.preview.is_none());
+        assert!(!root.join("assets").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn inspect_rejects_external_resources_and_copies_without_overwrite() {
         let root = std::env::temp_dir().join(format!("rill-ai-{}", uuid::Uuid::new_v4()));
