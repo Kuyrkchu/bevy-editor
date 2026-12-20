@@ -150,7 +150,7 @@ struct Pending {
     kind: Task,
     rx: Mutex<Receiver<Result<Reply, String>>>,
 }
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 struct Preview {
     path: PathBuf,
     bytes: u64,
@@ -491,12 +491,16 @@ fn inspect(p: &Path) -> Result<Preview, String> {
     }
 }
 
-fn import_preview(preview: &Preview, project: &Path) -> Result<String, String> {
+fn import_preview(preview: &mut Preview, project: &Path) -> Result<String, String> {
     let checked = inspect(&preview.path)?;
     if checked.bvh {
         return Err(
             "BVH requires retargeting in Blender; import the resulting animated GLB.".into(),
         );
+    }
+    if checked != *preview {
+        *preview = checked;
+        return Err(tr("Файл изменился. Проверьте предпросмотр перед импортом.").into());
     }
     let dir = project.join("assets");
     if dir.symlink_metadata().is_ok_and(|m| !m.is_dir()) {
@@ -830,7 +834,7 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
             .work
             .ai
             .preview
-            .as_ref()
+            .as_mut()
             .map(|preview| import_preview(preview, &ed.dir));
         match result {
             Some(Ok(name)) => {
@@ -889,11 +893,11 @@ mod tests {
             &file,
             json!({"asset":{"version":"2.0"},"meshes":[{}],"animations":[{"name":"Idle"},{"name":"Move"}]}),
         );
-        let p = inspect(&file).unwrap();
+        let mut p = inspect(&file).unwrap();
         assert_eq!(p.clips, ["Idle", "Move"]);
         assert!(!root.join("assets").exists());
-        let a = import_preview(&p, &root).unwrap();
-        let b = import_preview(&p, &root).unwrap();
+        let a = import_preview(&mut p, &root).unwrap();
+        let b = import_preview(&mut p, &root).unwrap();
         assert_ne!(a, b);
         assert_eq!(
             fs::read(root.join("assets").join(a)).unwrap(),
@@ -1112,12 +1116,38 @@ mod tests {
     }
 
     #[test]
+    fn changed_glb_metadata_refreshes_preview_before_copy() {
+        let root = std::env::temp_dir().join(format!("rill-ai-refresh-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let file = root.join("test.glb");
+        fixture(
+            &file,
+            json!({"asset":{"version":"2.0"},"meshes":[{}],"animations":[{"name":"Idle"}]}),
+        );
+        let mut preview = inspect(&file).unwrap();
+        fixture(
+            &file,
+            json!({"asset":{"version":"2.0"},"meshes":[{}],"animations":[{"name":"Walk"}]}),
+        );
+        assert_eq!(fs::metadata(&file).unwrap().len(), preview.bytes);
+        assert!(import_preview(&mut preview, &root).is_err());
+        assert_eq!(preview.clips, ["Walk"]);
+        assert!(!root.join("assets").exists());
+        let name = import_preview(&mut preview, &root).unwrap();
+        assert_eq!(
+            fs::read(root.join("assets").join(name)).unwrap(),
+            fs::read(file).unwrap()
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn bvh_needs_retargeting() {
         let root = std::env::temp_dir().join(format!("rill-bvh-{}", uuid::Uuid::new_v4()));
         fs::create_dir(&root).unwrap();
         let file = root.join("walk.bvh");
         fs::write(&file, b"HIERARCHY\nROOT Hips\n").unwrap();
-        assert!(import_preview(&inspect(&file).unwrap(), &root).is_err());
+        assert!(import_preview(&mut inspect(&file).unwrap(), &root).is_err());
         assert!(!root.join("assets").exists());
         fs::remove_dir_all(root).unwrap();
     }
