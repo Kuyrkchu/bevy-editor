@@ -427,6 +427,24 @@ impl Panel {
         }
     }
 
+    fn set_asset_backup(&mut self, motion: bool, backup: bool) {
+        if self.asset_pending() {
+            return;
+        }
+        let current = if motion {
+            &mut self.anim_backup
+        } else {
+            &mut self.mesh_backup
+        };
+        if *current == backup {
+            return;
+        }
+        *current = backup;
+        if self.preview.take().is_some() {
+            self.status = tr("Инструмент изменён. Проверьте или создайте файл заново.").into();
+        }
+    }
+
     fn clear_stale_preview(&mut self) {
         if self.preview.take().is_some() {
             self.status = tr("Путь изменён. Проверьте файл перед импортом.").into();
@@ -668,8 +686,16 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
         }
         1 | 2 => {
             let motion = p.page == 2;
+            let mut backup = if motion { p.anim_backup } else { p.mesh_backup };
+            if u.add_enabled(
+                !busy,
+                e::Checkbox::new(&mut backup, tr("Использовать резервный инструмент")),
+            )
+            .changed()
+            {
+                p.set_asset_backup(motion, backup);
+            }
             let (op, id) = if motion {
-                u.checkbox(&mut p.anim_backup, tr("Использовать резервный инструмент"));
                 let model = if p.anim_backup {
                     profile.motion_backup
                 } else {
@@ -684,7 +710,6 @@ pub fn draw(u: &mut e::Ui, ed: &mut Editor) {
                     model.label(),
                 )
             } else {
-                u.checkbox(&mut p.mesh_backup, tr("Использовать резервный инструмент"));
                 let model = if p.mesh_backup {
                     profile.mesh_backup
                 } else {
@@ -976,6 +1001,47 @@ mod tests {
         p.set_page(2);
         assert_eq!(p.page, 2);
         assert!(p.preview.is_none());
+        assert!(!root.join("assets").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn switching_asset_tools_invalidates_preview_but_not_pending_work() {
+        let root = std::env::temp_dir().join(format!("rill-ai-tool-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let file = root.join("asset.glb");
+        fixture(&file, json!({"asset":{"version":"2.0"},"meshes":[{}]}));
+        for motion in [false, true] {
+            let mut p = Panel::default();
+            p.stage(file.clone());
+            p.set_asset_backup(motion, false);
+            assert!(p.preview.is_some());
+
+            let (tx, rx) = mpsc::channel();
+            p.pending = Some(Pending {
+                kind: Task::Asset,
+                rx: Mutex::new(rx),
+            });
+            p.set_asset_backup(motion, true);
+            assert!(!p.anim_backup && !p.mesh_backup);
+            assert!(p.preview.is_some());
+            tx.send(Ok(Reply {
+                artifact: Some(file.clone()),
+                ..Reply::default()
+            }))
+            .unwrap_or_else(|_| panic!("panel dropped the pending receiver"));
+            p.poll();
+            assert!(p.preview.is_some());
+
+            p.set_asset_backup(motion, true);
+            assert_eq!(p.anim_backup, motion);
+            assert_eq!(p.mesh_backup, !motion);
+            assert!(p.preview.is_none());
+            p.stage(file.clone());
+            p.set_asset_backup(motion, false);
+            assert!(p.preview.is_none());
+            assert!(!p.anim_backup && !p.mesh_backup);
+        }
         assert!(!root.join("assets").exists());
         fs::remove_dir_all(root).unwrap();
     }
