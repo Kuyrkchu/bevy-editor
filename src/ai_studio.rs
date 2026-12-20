@@ -1270,6 +1270,7 @@ mod tests {
     fn asset_clip_summary_marks_names_omitted_from_preview() {
         let mut p = Preview {
             path: PathBuf::from("hero.glb"),
+            modified: None,
             bytes: 42,
             meshes: 1,
             skins: 0,
