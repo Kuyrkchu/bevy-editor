@@ -2,13 +2,18 @@
 # Run only under a disposable X display, never on a developer's desktop.
 set -euo pipefail
 
-if [[ $# != 2 || -z "${DISPLAY:-}" || "${BEVY_SMOKE_PRIVATE_X11:-}" != 1 ]]; then
-    echo "Usage: BEVY_SMOKE_PRIVATE_X11=1 xvfb-run -a bash $0 RILL OUTPUT" >&2
+if [[ $# -lt 2 || $# -gt 3 || -z "${DISPLAY:-}" || "${BEVY_SMOKE_PRIVATE_X11:-}" != 1 ]]; then
+    echo "Usage: BEVY_SMOKE_PRIVATE_X11=1 xvfb-run -a bash $0 RILL OUTPUT [SKYLINE_PROJECT_JSON]" >&2
     exit 2
 fi
 binary=$(realpath "$1")
 out=$(realpath -m "$2")
 test -x "$binary"
+fixture=${3:-}
+if [[ -n "$fixture" ]]; then
+    fixture=$(realpath "$fixture")
+    test -f "$fixture"
+fi
 for tool in xdotool import convert tesseract timeout python3; do
     command -v "$tool" >/dev/null || { echo "Missing tool: $tool" >&2; exit 2; }
 done
@@ -16,6 +21,7 @@ mkdir -p "$out"
 root=$(mktemp -d)
 pid=
 ctrl_down=0
+space_down=0
 stop_game() {
     if [[ -n "$pid" ]]; then
         kill "$pid" 2>/dev/null || true
@@ -26,6 +32,9 @@ stop_game() {
 cleanup() {
     if (( ctrl_down )); then
         xdotool keyup Control_L 2>/dev/null || true
+    fi
+    if (( space_down )); then
+        xdotool keyup space 2>/dev/null || true
     fi
     stop_game
     rm -rf -- "$root"
@@ -56,16 +65,22 @@ window() {
     return 1
 }
 capture() {
-    local name=$1 first=$2 second=$3
+    local name=$1 first=$2 second=$3 band=${4:-header} require_scene=${5:-0}
     local candidate="$root/snapshot.png" header="$root/header.png" found
+    local crop=1440x110+0+0 gravity=NorthWest
+    if [[ "$band" == footer ]]; then
+        gravity=South
+        crop=900x135+0+0
+    fi
     for _ in {1..24}; do
         kill -0 "$pid" 2>/dev/null || { echo "$name: application exited" >&2; return 1; }
         if timeout 4s import -window "$wid" "$candidate" 2>/dev/null &&
-            convert "$candidate" -crop 1440x110+0+0 +repage -resize 200% "$header" &&
+            convert "$candidate" -gravity "$gravity" -crop "$crop" +repage -resize 200% "$header" &&
             found=$(tesseract "$header" stdout --psm 11 -l eng 2>/dev/null); then
             cp "$candidate" "$out/last-frame.png"
             printf '%s\n' "$found" >"$out/$name.ocr.txt"
-            if grep -Fqw "$first" <<<"$found" && grep -Fqw "$second" <<<"$found"; then
+            if grep -Fqw "$first" <<<"$found" && grep -Fqw "$second" <<<"$found" &&
+                { [[ "$require_scene" == 0 ]] || skyline_frame "$candidate" "$name"; }; then
                 cp "$candidate" "$out/$name.png"
                 printf '%s: visible %s and %s\n' "$name" "$first" "$second" | tee -a "$out/checks.txt"
                 return
@@ -77,17 +92,83 @@ capture() {
     return 1
 }
 
+# Separate detection of scene pixels from chrome and the scripted HUD marker.
+skyline_frame() {
+    local frame=$1 label=${2:-${1##*/}} counts
+    counts=$(convert "$frame" -gravity Center -crop 92%x62%+0+0 +repage -depth 8 rgb:- |
+        python3 -c '
+import sys
+pixels = iter(sys.stdin.buffer.read())
+rgb = zip(pixels, pixels, pixels)
+mint = amber = 0
+for r, g, b in rgb:
+    mint += g > 110 and g > r + 35 and b > r + 25 and g >= b
+    amber += r > 135 and g > 80 and r > g + 15 and g > b + 40
+print(mint, amber)
+if mint < 25 or amber < 25:
+    sys.exit(1)
+') || { printf 'Skyline scene pixels not confirmed: %s (%s)\n' "$frame" "$counts" >&2; return 1; }
+    printf 'Skyline scene pixels (pilot, beacon): %s (%s)\n' "$counts" "$label" | tee -a "$out/checks.txt"
+}
+
+skyline_jump() {
+    local name=$1
+    timeout 5s xdotool windowfocus --sync "$wid"
+    capture "$name-ready" SKYLINE READY footer 1
+    # The Rhai marker requires grounded -> upward velocity -> actual landing.
+    space_down=1
+    timeout 5s xdotool keydown space
+    sleep 0.18
+    timeout 5s xdotool keyup space
+    space_down=0
+    capture "$name-landed" SKYLINE LANDED footer
+}
+
 sha256sum "$binary" >"$out/checks.txt"
-project="$root/WindowSmoke"
-"$binary" --demo "$project"
+title=WindowSmoke
+if [[ -n "$fixture" ]]; then
+    title=Skyline
+fi
+project="$root/$title"
+if [[ -n "$fixture" ]]; then
+    mkdir "$project"
+    sha256sum "$fixture" >>"$out/checks.txt"
+    python3 - "$fixture" "$project/project.json" <<'PYFIX'
+import json
+import sys
+from pathlib import Path
+source, target = map(Path, sys.argv[1:])
+project = json.loads(source.read_text(encoding="utf-8"))
+assert project["title"] == "Skyline"
+scene, = project["scenes"]
+assert scene["platform"]
+# Old Skyline omits this serde default; save writes it for every actor.
+# Make it explicit in the test copy so the strict scene diff stays useful.
+for actor in scene["actors"]:
+    actor.setdefault("model_animation_loop", True)
+pilot, = (a for a in scene["actors"] if a["role"] == "Player")
+assert pilot["name"] == "Pilot"
+pilot["script"] = """
+if state == 0 && grounded { state = 1; }
+if state == 1 && vy > 1.0 { state = 2; }
+if state == 2 && landed { state = 3; log = "SKYLINE LANDED"; }
+if state == 1 { hint = "SKYLINE READY"; }
+if state == 3 { hint = "SKYLINE LANDED"; }
+""".strip()
+target.write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
+PYFIX
+else
+    "$binary" --demo "$project"
+fi
 cp "$project/project.json" "$root/before.json"
 "$binary" --edit "$project" >"$out/editor.log" 2>&1 &
 pid=$!
-wid=$(window '^Bevy Editor.*WindowSmoke')
+wid=$(window "^Bevy Editor.*$title")
 xdotool windowfocus --sync "$wid"
 capture 01-editor File Project
 xdotool key F5
 capture 02-f5 Pause Restart
+if [[ -n "$fixture" ]]; then skyline_jump 02a-f5; fi
 xdotool key Escape
 capture 03-escape File Project
 
@@ -133,7 +214,7 @@ stop_game
 
 "$binary" --edit "$project" >"$out/reopen.log" 2>&1 &
 pid=$!
-wid=$(window '^Bevy Editor.*WindowSmoke')
+wid=$(window "^Bevy Editor.*$title")
 capture 04-reopened File Project
 stop_game
 
@@ -143,8 +224,13 @@ mv "$root/Export" "$root/RelocatedGame"
 mkdir "$root/unrelated-cwd"
 (cd "$root/unrelated-cwd" && exec "$root/RelocatedGame/Game") >"$out/exported-game.log" 2>&1 &
 pid=$!
-wid=$(window '^WindowSmoke$')
+wid=$(window "^$title$")
 capture 05-exported-game Restart Quit
+if [[ -n "$fixture" ]]; then
+    skyline_jump 05a-exported
+    # Footer captures reuse the OCR temporary file. Refresh the header for Quit.
+    capture 05-exported-game Restart Quit
+fi
 
 # The captured header is the window origin cropped and scaled by 2.
 # Click the English test fixture's Quit label by OCR position.
