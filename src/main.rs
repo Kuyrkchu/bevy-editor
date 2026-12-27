@@ -6,6 +6,8 @@ use bevy::{
 use bevy_egui::{EguiContexts, EguiPlugin, EguiPrimaryContextPass, egui as e};
 use rill::{Node as Actor, Scene, *};
 use std::path::PathBuf;
+#[path = "ai_studio.rs"]
+mod ai_studio;
 #[path = "command_palette.rs"]
 mod command_palette;
 #[path = "forma_ui.rs"]
@@ -1140,6 +1142,18 @@ fn forma_panel_preview() {
     ed.work.hide_bottom = false;
     ed.work.tab = 7;
     preview_test::capture("Forma", |ctx| {
+        ui::draw(ctx, &mut ed);
+    });
+    assert_eq!(ed.saved, ed.p);
+}
+
+#[test]
+fn ai_studio_panel_preview_keeps_project_unchanged() {
+    let dir = std::env::temp_dir().join(format!("rill-ai-preview-{}", uuid::Uuid::new_v4()));
+    let mut ed = Editor::new(Project::template("AI Studio Preview", false), dir, false);
+    ai_studio::open(&mut ed, true);
+    ed.work.bottom_height = 320.;
+    preview_test::capture("AIStudio", |ctx| {
         ui::draw(ctx, &mut ed);
     });
     assert_eq!(ed.saved, ed.p);

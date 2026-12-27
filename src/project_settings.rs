@@ -160,6 +160,7 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     let mut draft = ed.settings.take().unwrap_or_else(|| Draft::new(ed));
     let mut save = false;
     let mut cancel = false;
+    let mut ai_settings = false;
     let resp = e::Modal::new("project_settings".into()).show(ctx, |u| {
         let width = (ctx.content_rect().width() - 60.).clamp(280., 740.);
         u.set_width(width);
@@ -167,6 +168,11 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
         u.horizontal(|u| {
             u.add(ui::logo(u).fit_to_exact_size(e::Vec2::splat(28.)));
             u.heading(tr("Настройки проекта"));
+            let unsaved = draft.project != ed.p || draft.initial != draft.display;
+            ai_settings = u
+                .add_enabled(!unsaved, e::Button::new(tr("Настройки ИИ")))
+                .on_disabled_hover_text(tr("Сначала сохраните или отмените изменения."))
+                .clicked();
         });
         u.add(
             e::TextEdit::singleline(&mut draft.search)
@@ -242,7 +248,10 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
             Err(msg) => draft.error = msg,
         }
     }
-    ed.manager = !(cancel || applied || resp.should_close());
+    if ai_settings {
+        super::ai_studio::open(ed, true);
+    }
+    ed.manager = !(cancel || ai_settings || applied || resp.should_close());
     if ed.manager {
         ed.settings = Some(draft);
     }
