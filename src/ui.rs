@@ -436,7 +436,78 @@ fn inspector(u: &mut e::Ui, ed: &mut Editor) {
         u.text_edit_singleline(&mut ed.p.title);
         u.label(ed.dir.display().to_string());
         title(u, tr("СЦЕНА"));
-        u.text_edit_singleline(&mut s.name);
+        let scene_name = u.text_edit_singleline(&mut s.name);
+        // Diagnostics for the disposable GUI fixture only. Do not log scene names or typed text.
+        if let Some(expected) =
+            INSPECTOR_SMOKE.get_or_init(|| std::env::var("RILL_INSPECTOR_SMOKE").ok())
+        {
+            let scale = u.ctx().pixels_per_point();
+            let rect = scene_name.rect.intersect(u.clip_rect());
+            let bounds = [
+                (rect.min.x * scale).floor() as i32,
+                (rect.min.y * scale).floor() as i32,
+                (rect.max.x * scale).ceil() as i32,
+                (rect.max.y * scale).ceil() as i32,
+            ];
+            if rect.is_positive()
+                && u.data_mut(|data| {
+                    let key = scene_name.id.with("windows-inspector-bounds");
+                    let previous = data.get_temp::<[i32; 4]>(key);
+                    data.insert_temp(key, bounds);
+                    previous != Some(bounds)
+                })
+            {
+                let [left, top, right, bottom] = bounds;
+                eprintln!(
+                    "RILL_INSPECTOR_FIELD: left={left} top={top} right={right} bottom={bottom}"
+                );
+            }
+            let selected = e::TextEdit::load_state(u.ctx(), scene_name.id)
+                .and_then(|state| state.cursor.char_range())
+                .is_some_and(|range| !range.is_empty());
+            let state = (
+                scene_name.hovered(),
+                scene_name.is_pointer_button_down_on(),
+                scene_name.has_focus(),
+                selected,
+            );
+            let changed_state = u.data_mut(|data| {
+                let key = scene_name.id.with("windows-inspector-smoke");
+                let previous = data.get_temp::<(bool, bool, bool, bool)>(key);
+                data.insert_temp(key, state);
+                previous != Some(state)
+            });
+            let (keys, texts) = u.input(|input| {
+                (
+                    input
+                        .events
+                        .iter()
+                        .filter(|event| matches!(event, e::Event::Key { pressed: true, .. }))
+                        .count(),
+                    input
+                        .events
+                        .iter()
+                        .filter(|event| matches!(event, e::Event::Text(_)))
+                        .count(),
+                )
+            });
+            if changed_state || scene_name.changed() || (state.2 && keys + texts > 0) {
+                let ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis();
+                eprintln!(
+                    "RILL_INSPECTOR_SMOKE: ms={ms} hovered={} down={} focus={} selected={} changed={} keys={keys} text_events={texts} length={} expected_match={}",
+                    state.0,
+                    state.1,
+                    state.2,
+                    state.3,
+                    scene_name.changed(),
+                    s.name.chars().count(),
+                    s.name.as_str() == expected.as_str()
+                );
+            }
+        }
         if u.selectable_label(ed.index == ed.p.start, tr("Стартовая сцена"))
             .clicked()
         {
@@ -905,9 +976,9 @@ fn hierarchy(u: &mut e::Ui, ed: &mut Editor) {
         order[a.parent.map_or(0, |p| p + 1)].push(i)
     }
     let mut stack: Vec<_> = order[0].iter().rev().map(|&i| (i, 0)).collect();
-    e::ScrollArea::vertical()
+    let tree = e::ScrollArea::vertical()
         .auto_shrink([false, false])
-        .max_height(u.available_height().max(40.))
+        .max_height(u.available_height().max(0.))
         .id_salt("tree")
         .show(u, |u| {
             while let Some((i, depth)) = stack.pop() {
@@ -982,6 +1053,25 @@ fn hierarchy(u: &mut e::Ui, ed: &mut Editor) {
                 }
             }
         });
+    if *TREE_SCROLL_SMOKE.get_or_init(|| std::env::var_os("RILL_TREE_SCROLL_SMOKE").is_some()) {
+        let scale = u.ctx().pixels_per_point();
+        let visible = tree.inner_rect.intersect(u.clip_rect());
+        if visible.width() > 0. && visible.height() > 0. {
+            let at = visible.center();
+            let x = (at.x * scale).round() as i32;
+            let y = (at.y * scale).round() as i32;
+            let scroll = (tree.state.offset.y * scale).round() as i32;
+            let view = (visible.height() * scale).round() as i32;
+            let content = (tree.content_size.y * scale).round() as i32;
+            let ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis();
+            eprintln!(
+                "RILL_TREE_SCROLL_SMOKE: ms={ms} x={x} y={y} offset={scroll} view={view} content={content}"
+            );
+        }
+    }
     if let Some((i, v)) = visibility {
         ed.p.scenes[ed.index].actors[i].visible = v;
     }
@@ -1360,6 +1450,29 @@ pub(crate) fn asset_browser(u: &mut e::Ui, ed: &mut Editor) {
     }
 }
 
+static TREE_SCROLL_SMOKE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+static INSPECTOR_SMOKE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+static QUIT_SMOKE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+// Instrumentation only: input still enters through the real egui button.
+fn trace_quit_pointer(ctx: &e::Context, quit: &e::Response) {
+    let hovered = quit.hovered();
+    let id = e::Id::new("native-quit-smoke-hover");
+    let changed = ctx.data_mut(|data| {
+        let changed = data.get_temp::<bool>(id) != Some(hovered);
+        data.insert_temp(id, hovered);
+        changed
+    });
+    let edge = ctx.input(|i| i.pointer.any_pressed() || i.pointer.any_released());
+    if changed || edge {
+        eprintln!(
+            "RILL_NATIVE_WINDOW_SMOKE: quit hovered={hovered} down={} clicked={}",
+            ctx.input(|i| i.pointer.primary_down()),
+            quit.clicked()
+        );
+    }
+}
+
 pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
     locale::ensure_fonts(ctx);
     if !ed.styled {
@@ -1439,16 +1552,22 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                             .add(e::Button::image_and_text(ico!(u, "Reload"), tr("Заново")))
                             .on_hover_text("R")
                             .clicked();
-                        stop |= u
-                            .add(e::Button::image_and_text(
-                                ico!(u, "Stop"),
-                                if ed.standalone {
-                                    tr("Выход")
-                                } else {
-                                    tr("Стоп  Esc")
-                                },
-                            ))
-                            .clicked();
+                        let quit = u.add(e::Button::image_and_text(
+                            ico!(u, "Stop"),
+                            if ed.standalone {
+                                tr("Выход")
+                            } else {
+                                tr("Стоп  Esc")
+                            },
+                        ));
+                        if ed.standalone
+                            && *QUIT_SMOKE.get_or_init(|| {
+                                std::env::var_os("RILL_NATIVE_WINDOW_SMOKE").is_some()
+                            })
+                        {
+                            trace_quit_pointer(ctx, &quit);
+                        }
+                        stop |= quit.clicked();
                     });
                 });
             });
@@ -1896,16 +2015,32 @@ pub fn draw(ctx: &e::Context, ed: &mut Editor) -> bool {
                 .show(&mut root, |u| {
                     if stacked {
                         let height = u.available_height().max(100.);
-                        let bottom = height * (1. - ed.work.split_ratio());
+                        let min_bottom = height * 0.20;
+                        // Reserve space for the scene controls and several tree rows,
+                        // but keep at least half the dock available for Properties
+                        // when the entire window is short.
+                        let min_top = if ed.work.pane_kind(true) == workbench::PaneKind::Hierarchy {
+                            200.0_f32.min(height * 0.50).max(height * 0.20)
+                        } else {
+                            height * 0.20
+                        };
+                        let max_bottom = height - min_top;
+                        let bottom =
+                            (height * (1. - ed.work.split_ratio())).clamp(min_bottom, max_bottom);
                         let child =
                             e::Panel::bottom(e::Id::new(("secondary_stack", ed.work.workspace)))
                                 .default_size(bottom)
-                                .size_range((height * 0.20)..=(height * 0.80))
+                                .size_range(min_bottom..=max_bottom)
                                 .resizable(true)
                                 .frame(dock(PANEL))
                                 .show(u, |u| side_content(u, ed, false));
                         ed.work
                             .set_split_ratio(1. - child.response.rect.height() / height);
+                        // The nested panel shrinks the cursor, but not the parent's
+                        // paint/input clip. Keep tree rows out of Properties.
+                        let mut tree_clip = u.clip_rect();
+                        tree_clip.max.y = tree_clip.max.y.min(child.response.rect.top());
+                        u.shrink_clip_rect(tree_clip);
                     }
                     if !stacked
                         && !narrow

@@ -42,5 +42,8 @@ pub fn run<P: Plugin>(plugin: P) -> Result<()> {
         return Err("Usage: game PROJECT".into());
     }
     build(dir, plugin)?.run();
+    if std::env::var_os("RILL_NATIVE_WINDOW_SMOKE").is_some() {
+        eprintln!("RILL_NATIVE_WINDOW_SMOKE: native app runner returned");
+    }
     Ok(())
 }

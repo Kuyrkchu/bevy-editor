@@ -383,7 +383,47 @@ pub(crate) fn build_app(p: Project, dir: PathBuf, standalone: bool) -> App {
     if !standalone {
         app.add_systems(Startup, launcher::window_icon);
     }
+    #[cfg(target_os = "windows")]
+    if !standalone && std::env::var_os("RILL_TREE_SCROLL_SMOKE").is_some() {
+        app.insert_resource(bevy::winit::WinitSettings::continuous())
+            .add_systems(Last, smoke_capture_tree);
+        eprintln!("RILL_TREE_CAPTURE: enabled");
+    }
     app
+}
+// Renderer readback for the Windows smoke fixture only; the OS wheel is still real.
+#[cfg(target_os = "windows")]
+fn smoke_capture_tree(mut commands: Commands, mut captured: Local<[bool; 3]>) {
+    use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
+    let Some(dir) = std::env::var_os("RILL_TREE_SCROLL_SMOKE").map(PathBuf::from) else {
+        return;
+    };
+    if !dir.is_absolute() {
+        return;
+    }
+    let Ok(request) = std::fs::read_to_string(dir.join("tree-render-request.txt")) else {
+        return;
+    };
+    let (index, name) = match request.trim() {
+        "before" => (0, "tree-render-before.png"),
+        "down" => (1, "tree-render-down.png"),
+        "top" => (2, "tree-render-top.png"),
+        _ => return,
+    };
+    if !captured[index] {
+        captured[index] = true;
+        eprintln!("RILL_TREE_CAPTURE: requested {name}");
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(move |event: On<ScreenshotCaptured>| {
+                eprintln!(
+                    "RILL_TREE_CAPTURE: readback {name} {}x{}",
+                    event.image.width(),
+                    event.image.height()
+                );
+            })
+            .observe(save_to_disk(dir.join(name)));
+    }
 }
 fn panels(
     mut contexts: EguiContexts,
@@ -426,6 +466,9 @@ fn panels(
     });
     if ui::draw(contexts.ctx_mut()?, &mut ed) {
         exit.write(AppExit::Success);
+        if ed.standalone && std::env::var_os("RILL_NATIVE_WINDOW_SMOKE").is_some() {
+            eprintln!("RILL_NATIVE_WINDOW_SMOKE: AppExit enqueued from standalone HUD");
+        }
     }
     Ok(())
 }
