@@ -20,7 +20,13 @@ jobs:
       - run: rustup update stable --no-self-update
       - run: cargo +stable fmt --check
       - run: cargo +stable test --all-targets --locked
-      - run: cargo +stable check --example native_game --features native-runtime --locked
+      - name: Build and verify Native Rust portable export
+        shell: bash
+        run: |
+          cargo +stable build --example native_game --features native-runtime --locked
+          native=target/debug/examples/native_game
+          if [[ "$RUNNER_OS" == 'Windows' ]]; then native+=.exe; fi
+          python tools/verify_native_export.py "$native" samples/FirstLight
       - run: cargo +stable build --locked
       - run: cargo +stable run --locked -- --check samples/FirstLight
       - name: Install Linux virtual-display smoke tools
