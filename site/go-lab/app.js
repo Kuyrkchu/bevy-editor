@@ -72,7 +72,7 @@ async function login(provider){
 }
 async function logout(){
  try{
- const {error}=await db.auth.signOut({scope:'local'});
+ clearTimeout(syncTimer);const {error}=await db.auth.signOut({scope:'local'});
  if(error)throw error;
  for(const k of ['drafts','answers','attempts','review','last','marked','solved','completed','quizzed'])localStorage.removeItem('golab_'+scope+k);
  switchProfile('')
@@ -148,7 +148,7 @@ const list=m=>lessons.filter(l=>l.module===m);
 const minutes=ls=>ls.reduce((s,l)=>s+l.minutes,0);
 function tools(){
  document.body.classList.toggle('light',!dark);
- $('#profile-link').innerHTML=I('profile')+'<span>'+esc(String(user?.user_metadata?.name||localName||'Кабинет').slice(0,12))+'</span>';
+ $('#profile-link').innerHTML=I('profile')+'<span>'+esc(String(user?(user.user_metadata?.name||'Кабинет'):(localName||'Кабинет')).slice(0,12))+'</span>';
  $('#theme').innerHTML=I(dark?'sun':'moon',20);
  $('#xp').innerHTML=I('bolt',17)+xp()+' XP';
 }
@@ -196,10 +196,38 @@ function home(){
  ${begun?`<a class="resume card" href="#lesson-${next.id}"><span class="badge">${I('course')}</span><div><small>${tracks[trackOf(next)].title} · ${next.minutes} мин</small><h3>${esc(next.title)}</h3></div><b>${pct(sequence)}%</b>${I('arrow')}</a>`:''}
  <div class="between heading"><h2>Курсы</h2><a href="#course">Все уроки ${I('arrow',17)}</a></div>${courseCards()}`
 }
+function capstone(i){
+ if(i===0)return `<details class="card capstone"><summary><span class="badge">${I('award',23)}</span><div><small>Итоговая практика</small><h3>Словарь частот</h3></div>${I('down',18)}</summary>
+ <div class="lab"><p>Напиши программу, которая считает, сколько раз в строке встречается слово go. Не учитывай регистр и лишние пробелы.</p>
+ <ol><li>Приведи строку к нижнему регистру через strings.ToLower.</li><li>Раздели её на слова с помощью strings.Fields.</li><li>В цикле увеличивай счётчик каждого слова в map[string]int.</li></ol>
+ <p>Проверь себя на трёх примерах. Нажми на строку, чтобы увидеть ожидаемый ответ и объяснение.</p>
+ ${[['Go go Linux','2','Go и go после преобразования дают одинаковый ключ.'],['goal  go   gopher','1','Учитывай только целое слово. Двойные пробелы не создают новых слов.'],['Linux','0','Для отсутствующего ключа словарь вернёт нулевое значение.']].map(([str,v,t])=>`<details class="case"><summary><code>${str}</code>${I('down',16)}</summary><p><strong>${v}</strong> · ${t}</p></details>`).join('')}
+ <details class="solution"><summary>Сравнить с решением ${I('down',16)}</summary>
+ ${sample(wordCount)}
+ <div class="actions"><button class="back" data-copy="words">${I('copy',16)} Скопировать</button><a class="back" href="https://go.dev/play/" target="_blank" rel="noopener">Запустить в Go Playground ↗</a></div>
+ <p>Исследуй ограничение. Почему go, с запятой не совпадает с go? Попробуй убрать знаки препинания через strings.Trim.</p></details></div></details>`;
+ const l=lessons[i===1?31:35];
+ return `<a href="#lesson-${l.id}" class="card resume"><span class="badge">${I('award',23)}</span><div><small>Итоговый проект</small><h3>${esc(l.title.split(' · ')[1])}</h3></div><b>${I('arrow')}</b></a>`
+}
+const wordCount=`package main
+
+import (
+    "fmt"
+    "strings"
+)
+
+func main() {
+    text := "Go go Linux"
+    counts := map[string]int{}
+    for _, word := range strings.Fields(strings.ToLower(text)) {
+        counts[word]++
+    }
+    fmt.Println(counts["go"])
+}`;
 function trackPage(i){
  const t=tracks[i],ls=trackLessons(t);
  return `<a href="#home" class="back">${I('back')} Все курсы</a><section class="intro t${i} card"><div><div class="label">${t.level} · ${duration(ls)}</div><h1>${t.title}</h1><p>${t.outcome}</p><p class="note">${t.prereq}</p><a class="btn primary" href="#lesson-${nextIn(ls).id}">${done(ls)===ls.length?'Повторить':done(ls)?'Продолжить':'Начать курс'} ${I('arrow')}</a></div><div class="ring" style="--pct:${pct(ls)}%"><strong>${pct(ls)}%</strong></div></section>
- <div class="between heading"><h2>Программа курса</h2><small>${done(ls)} / ${ls.length}</small></div>${t.mods.map(m=>mod(m,true)).join('')}`
+ <div class="between heading"><h2>Программа курса</h2><small>${done(ls)} / ${ls.length}</small></div>${t.mods.map(m=>mod(m,true)).join('')}${capstone(i)}`
 }
 function challenge(l){
  const [code,right,a,b,explain]=drills[l.id],key=(l.id*7+Math.floor(l.id/3)+1)%3,opts=[a,b];opts.splice(key,0,right);
@@ -209,7 +237,7 @@ function challenge(l){
  <div class="remark" role="status">${choice==null?'':correct?'Верно! '+esc(explain):'Пока неверно. Разбери код по строкам. Этот пример появился в кабинете для повторения.'}</div>${correct?`<button id="again" class="back">${I('reset',16)} Повторить</button>`:''}`
 }
 function profile(){
- const name=String(user?.user_metadata?.name||localName||(user?'Ученик':'Гость')),ls=sequence.filter(l=>review.has(l.id)),n=nextIn(sequence);
+ const name=String(user?(user.user_metadata?.name||'Ученик'):(localName||'Гость')),ls=sequence.filter(l=>review.has(l.id)),n=nextIn(sequence);
  return `<section class="card person"><div class="avatar">${esc([...name][0].toUpperCase())}</div><div><small>${user?'Аккаунт · '+esc(user.app_metadata.provider):'На этом устройстве'}</small><h2>${esc(name)}</h2></div>
  <div class="actions">${user?'<button id="logout" class="btn">Выйти</button>':'<button id="identity" class="btn primary">'+(localName?'Мой профиль':'Войти')+'</button>'}<button class="btn" id="manage">Копия прогресса</button></div></section>
  <div class="stats">${[['Уроки',completed.size+' / '+count],['Задачи',solved.size+' / '+count],['Самопроверка',quizzed.size+' / '+count],['Опыт',xp()+' XP']].map(([t,v])=>'<div class="card"><small>'+t+'</small><b>'+v+'</b></div>').join('')}</div>
@@ -316,7 +344,7 @@ async function copy(code){
 }
 function progressDialog(){
  dialog('Твой прогресс',`<p>За изученный урок ты получаешь 30 XP, за задачу — 15 XP и за правильный ответ — 10 XP. Каждая награда начисляется один раз.</p>
- <p>Результаты и черновики хранятся в этом браузере. Резервная копия включает закладки и написанный тобой код. При импорте отметки объединятся, а твои текущие черновики сохранятся.</p>
+ <p>${user?'Отметки об уроках, задачах и тестах синхронизируются с аккаунтом. Черновики хранятся в этом браузере.':'Результаты и черновики хранятся в этом браузере.'} Резервная копия включает закладки и написанный тобой код. При импорте отметки объединятся, а твои текущие черновики сохранятся.</p>
  <div class="actions"><button id="backup" class="btn primary">Скачать копию</button><button id="restore" class="btn">Импортировать</button></div><input hidden type="file" id="import" accept=".json">`);
 }
 function backup(){
@@ -361,7 +389,7 @@ document.addEventListener('click',e=>{
  else {attempts[n]=+b.dataset.guess; if(attempts[n]===((n*7+Math.floor(n/3)+1)%3))review.delete(n);else review.add(n)}
  persist('attempts',attempts);persist('review',[...review]);$('#drill').innerHTML=challenge(current);return
  }
- if(k!==undefined)return copy(k==='editor'?$('#code').value:k==='example'?current.example:k==='solution'?current.solution:snippets[k][1]);
+ if(k!==undefined)return copy(k==='words'?wordCount:k==='editor'?$('#code').value:k==='example'?current.example:k==='solution'?current.solution:snippets[k][1]);
  if(f){filter=f;document.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',x===b));results();return}
  if(a!==undefined){answers[n]=+a;persist('answers',answers);if(+a===current.quiz.correct)reward('quizzed',n,10);$('.quiz').innerHTML=quiz(current);return}
  switch(b.id){
