@@ -7,6 +7,48 @@ import sys
 import tempfile
 import tomllib
 
+def smoke_exported_games(editor, work, binary_name):
+    """Build two games with the unpacked editor and replay the moved exports."""
+    cwd = work / "separate working directory"
+    cwd.mkdir()
+    blank = work / "New project"
+    tool = editor / binary_name
+    subprocess.run([tool, "--new", blank], cwd=cwd, check=True, timeout=60)
+    subprocess.run([tool, "--check", blank], cwd=cwd, check=True, timeout=60)
+
+    delay = work / "New scripted project"
+    subprocess.run([tool, "--delay", delay], cwd=cwd, check=True, timeout=60)
+    cases = (
+        (delay, "Delay", "right=36,idle=125,right=180", "score=2 events=1 won=true"),
+        (editor / "samples" / "Skyline", "Skyline",
+         "right=32,right+space=50,right=8,right+space=80", "score=1 events=0 won=true"),
+    )
+    exports = work / "Exports"
+    exports.mkdir()
+    for source, name, _, _ in cases:
+        subprocess.run(
+            [tool, "--export", source, exports / name],
+            cwd=cwd, check=True, timeout=60,
+        )
+
+    # Remove the original paths from the replay: the editor and its bundled
+    # samples are now elsewhere, as is the generated project.
+    editor.rename(work / "Moved editor")
+    delay.rename(work / "Moved scripted project")
+    moved = exports.rename(work / "Relocated games")
+    executable = "Game.exe" if binary_name.endswith(".exe") else "Game"
+    for _, name, replay, expected in cases:
+        result = subprocess.run(
+            [moved / name / executable, "--simulate", replay],
+            cwd=cwd, check=True, capture_output=True, timeout=60,
+        )
+        output = result.stdout.decode("utf-8", errors="replace")
+        summary = output.splitlines()[-1] if output.splitlines() else ""
+        if not summary.startswith("ticks=") or not summary.endswith(" " + expected):
+            raise SystemExit(f"{name}: portable replay failed: {output!r}")
+        print(f"{name} portable replay: {summary}", flush=True)
+
+
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
 version = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
@@ -36,4 +78,5 @@ with tempfile.TemporaryDirectory() as work:
     game = extracted / name
     for sample in ("FirstLight", "Delay", "Skyline"):
         subprocess.run([str(game / binary), "--check", f"samples/{sample}"], cwd=game, check=True)
+    smoke_exported_games(game, Path(work), binary)
     print(archive)
